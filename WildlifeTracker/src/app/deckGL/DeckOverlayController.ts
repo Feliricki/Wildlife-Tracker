@@ -158,8 +158,6 @@ export class DeckOverlayController {
   ]);
 
 
-  // TODO:Consider changing this class into a service and then moving of the stateful variable into
-  // a state service class to be used by other components
   aggregatedPoints: AnimalPointEvent[] = [];
   dataChunks: Array<BinaryFeatureWithAttributes> = [];
 
@@ -648,10 +646,6 @@ export class DeckOverlayController {
     return this.aggregationLayers.has(layer);
   }
 
-  private createActiveLayer(
-    layer: LayerTypes,
-    data: (BinaryLineFeature & DeckGlRenderingAttributes) | AnimalPointEvent[]) {
-  }
 
   // make this the helper functions
   private createActiveLayerHelper(

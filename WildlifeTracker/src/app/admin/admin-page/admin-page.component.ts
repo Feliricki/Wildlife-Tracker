@@ -8,44 +8,44 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { SnackbarComponent } from 'src/app/base-maps/snackbar.component';
 
 @Component({
-    selector: 'app-admin-page',
-    imports: [
-        MatButtonModule, MatIconModule
-    ],
-    templateUrl: './admin-page.component.html',
-    styleUrl: './admin-page.component.css'
+  selector: 'app-admin-page',
+  imports: [
+    MatButtonModule, MatIconModule
+  ],
+  templateUrl: './admin-page.component.html',
+  styleUrl: './admin-page.component.css'
 })
 export class AdminPageComponent {
 
-    constructor(private adminService: AdminService) { }
+  constructor(private adminService: AdminService) { }
 
-    updateResult: WritableSignal<UpdateStudiesResult | null> = signal(null);
-    loadingState: WritableSignal<"loading" | "standby" | "error"> = signal("standby");
+  updateResult: WritableSignal<UpdateStudiesResult | null> = signal(null);
+  loadingState: WritableSignal<"loading" | "standby" | "error"> = signal("standby");
 
 
-    private _snackBar = inject(MatSnackBar);
+  private _snackBar = inject(MatSnackBar);
 
-    updateStudies() {
+  updateStudies() {
 
-        this.loadingState.set("loading");
-        this.adminService.updateStudies().pipe(
-            timeout(60 * 60 * 2) // two minutes
-        )
-            .subscribe({
-                next: result => {
-                    this.updateResult.set(result);
-                },
-                error: error => {
-                    console.error(error);
-                    this.loadingState.set("error");
-                },
-                complete: () => {
-                    this.loadingState.set("standby");
-                }
-            });
-    }
+    this.loadingState.set("loading");
+    this.adminService.updateStudies().pipe(
+      timeout(60 * 60 * 2) // two minutes
+    )
+      .subscribe({
+        next: result => {
+          this.updateResult.set(result);
+        },
+        error: error => {
+          console.error(error);
+          this.loadingState.set("error");
+        },
+        complete: () => {
+          this.loadingState.set("standby");
+        }
+      });
+  }
 
-    openSnackBar(message: string, timeLimit: number = 2) {
-        this._snackBar.openFromComponent(SnackbarComponent, { duration: timeLimit * 2000, data: message });
-    }
+  openSnackBar(message: string, timeLimit: number = 2) {
+    this._snackBar.openFromComponent(SnackbarComponent, { duration: timeLimit * 2000, data: message });
+  }
 }

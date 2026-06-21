@@ -4,7 +4,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace WildlifeTrackerAPI.Attributes
 {
-    public class EventRequestValidatorAttribute: ValidationAttribute
+    public class EventRequestValidatorAttribute : ValidationAttribute
     {
         public string[] GeometryTypes = ["linestring", "point"];
         private readonly int maxIndividuals = 100;
