@@ -12,19 +12,14 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { NgIf } from '@angular/common';
+
 
 
 @Component({
     selector: 'app-studies',
     templateUrl: './studies.component.html',
     styleUrls: ['./studies.component.css'],
-    imports: [NgIf,
-        MatFormFieldModule, MatInputModule,
-        MatButtonModule, MatIconModule,
-        MatTableModule, MatSortModule,
-        MatPaginatorModule, DefaultPipe,
-        TruncatePipe]
+    imports: [MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatTableModule, MatSortModule, MatPaginatorModule, DefaultPipe, TruncatePipe]
 })
 export class StudiesComponent implements OnInit, AfterViewInit, OnDestroy {
   public displayedColumns: string[] = ['name'];

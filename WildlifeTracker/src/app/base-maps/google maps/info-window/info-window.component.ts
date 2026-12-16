@@ -1,5 +1,5 @@
 import { Component, Input } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { StudyDTO } from 'src/app/studies/study';
@@ -9,7 +9,7 @@ import { MapStateService } from 'src/app/services/map-state.service';
 // This component is registered as a custom element in app.component
 @Component({
     selector: 'app-info-window',
-    imports: [CommonModule, MatButtonModule, MatIconModule],
+    imports: [MatButtonModule, MatIconModule],
     template: `
       <div class="container">
       <h4>{{ currentStudy?.name }}</h4>
