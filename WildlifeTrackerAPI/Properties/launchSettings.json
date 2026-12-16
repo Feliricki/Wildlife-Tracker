@@ -9,6 +9,16 @@
       "dotnetRunMessages": true,
       "applicationUrl": "https://localhost:40443;http://localhost:40080"
     },
+    "DummyData": {
+      "commandName": "Project",
+      "launchUrl": "swagger",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "DataSource": "Fake"
+      },
+      "dotnetRunMessages": true,
+      "applicationUrl": "https://localhost:40443;http://localhost:40080"
+    },
     "IIS Express": {
       "commandName": "IISExpress",
       "launchUrl": "swagger",

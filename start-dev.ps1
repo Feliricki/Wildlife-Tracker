@@ -16,6 +16,9 @@
 .PARAMETER ApiOnly
     Only start the backend API
 
+.PARAMETER Dummy
+    Use generated data (no MoveBank, AWS, database or secrets needed)
+
 .PARAMETER FrontendOnly
     Only start the frontend Angular app
 
@@ -30,12 +33,19 @@
 .EXAMPLE
     .\start-dev.ps1 -ApiOnly
     Starts only the backend API
+
+.EXAMPLE
+    .\start-dev.ps1 -Dummy
+    Starts both projects with generated data
 #>
 
+# CmdletBinding rejects unknown arguments, so a typo can't silently start against real data
+[CmdletBinding()]
 param(
     [switch]$NoWatch,
     [switch]$ApiOnly,
-    [switch]$FrontendOnly
+    [switch]$FrontendOnly,
+    [switch]$Dummy
 )
 
 # Colors for output
@@ -72,14 +82,21 @@ function Start-Backend {
         exit 1
     }
     
+    # Profile names have no spaces: Start-Process doesn't preserve quotes in its arguments
+    $LaunchProfile = "WildlifeTrackerAPI"
+    if ($Dummy) {
+        $LaunchProfile = "DummyData"
+        Write-ColorText "🧪 Using generated dummy data" $WarningColor
+    }
+
     Set-Location "WildlifeTrackerAPI"
     
     if ($NoWatch) {
-        Write-ColorText "▶️  Running: dotnet run" $InfoColor
-        Start-Process powershell -ArgumentList "-Command", "dotnet run; Read-Host 'Press Enter to close...'" -NoNewWindow
+        Write-ColorText "▶️  Running: dotnet run --launch-profile $LaunchProfile" $InfoColor
+        Start-Process powershell -ArgumentList "-Command", "dotnet run --launch-profile $LaunchProfile; Read-Host 'Press Enter to close...'" -NoNewWindow
     } else {
-        Write-ColorText "▶️  Running: dotnet watch run (with file watching)" $InfoColor
-        Start-Process powershell -ArgumentList "-Command", "dotnet watch run; Read-Host 'Press Enter to close...'" -NoNewWindow
+        Write-ColorText "▶️  Running: dotnet watch run --launch-profile $LaunchProfile (with file watching)" $InfoColor
+        Start-Process powershell -ArgumentList "-Command", "dotnet watch run --launch-profile $LaunchProfile; Read-Host 'Press Enter to close...'" -NoNewWindow
     }
     
     Set-Location ".."
@@ -126,6 +143,11 @@ Write-ColorText "===============================================" $InfoColor
 # Check if we're in the right directory
 if (-not (Test-Path "WildlifeTrackerProject.sln")) {
     Write-ColorText "❌ Error: WildlifeTrackerProject.sln not found. Please run this script from the project root directory." $ErrorColor
+    exit 1
+}
+
+if ($Dummy -and $FrontendOnly) {
+    Write-ColorText "❌ Error: -Dummy configures the backend, so it can't be combined with -FrontendOnly." $ErrorColor
     exit 1
 }
 

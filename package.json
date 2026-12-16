@@ -4,6 +4,8 @@
   "description": "Wildlife Tracker - Full Stack Development Environment",
   "scripts": {
     "dev": "concurrently \"npm run dev:api\" \"npm run dev:frontend\"",
+    "dev:dummy": "concurrently \"npm run dev:api:dummy\" \"npm run dev:frontend\"",
+    "dev:api:dummy": "cd WildlifeTrackerAPI && dotnet watch run --launch-profile DummyData",
     "dev:api": "cd WildlifeTrackerAPI && dotnet watch run",
     "dev:frontend": "cd WildlifeTracker && npm start",
     "dev:api-only": "cd WildlifeTrackerAPI && dotnet watch run",

@@ -1,0 +1,32 @@
+[
+  {
+    "Name": "Full stack (Dummy)",
+    "Projects": [
+      {
+        "Path": "WildlifeTrackerAPI\\WildlifeTrackerAPI.csproj",
+        "Action": "Start",
+        "DebugTarget": "DummyData"
+      },
+      {
+        "Path": "WildlifeTracker\\WildlifeTracker.esproj",
+        "Action": "Start",
+        "DebugTarget": "localhost (Edge)"
+      }
+    ]
+  },
+  {
+    "Name": "Full stack (MoveBank)",
+    "Projects": [
+      {
+        "Path": "WildlifeTrackerAPI\\WildlifeTrackerAPI.csproj",
+        "Action": "Start",
+        "DebugTarget": "WildlifeTrackerAPI"
+      },
+      {
+        "Path": "WildlifeTracker\\WildlifeTracker.esproj",
+        "Action": "Start",
+        "DebugTarget": "localhost (Edge)"
+      }
+    ]
+  }
+]
