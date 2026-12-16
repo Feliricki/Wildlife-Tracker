@@ -15,13 +15,25 @@ namespace WildlifeTrackerAPI.Services
     }
 
     // Reads the MoveBank API token from AWS Secrets Manager, rotating it once it expires.
+    // Registered as a singleton, because it holds the cached token.
+    //
+    // SecretsManagerCache isn't used for the caching: version 2.0.0 keeps serving an expired token
+    // until its TTL is up, and one dropped connection breaks it for that long. Here only a token
+    // known to be valid is cached, and never past its own expiry.
     public class MoveBankTokenProvider : IMoveBankTokenProvider
     {
         private readonly IConfiguration _configuration;
         private readonly IAmazonSecretsManager _amazonSecretsManager;
         private readonly IDataProtectionProvider _provider;
         private readonly ITimeLimitedDataProtector _protector;
-        private readonly SecretsManagerCache _secretsCache;
+        private readonly SecretCacheConfiguration _secretConfiguration;
+        private readonly SemaphoreSlim _loadLock = new(1, 1);
+        private volatile CachedToken? _cachedToken;
+
+        // Also the longest it takes to notice a token that was rotated outside of this app.
+        private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(15);
+
+        private sealed record CachedToken(string ProtectedSecret, DateTime ExpiresUtc);
 
         public MoveBankTokenProvider(
             IConfiguration configuration,
@@ -33,30 +45,74 @@ namespace WildlifeTrackerAPI.Services
             _provider = provider;
 
             _protector = _provider.CreateProtector("API Token").ToTimeLimitedDataProtector();
-            uint durationMinutes = 1;
-            _secretsCache = new SecretsManagerCache(
-                _amazonSecretsManager,
-                new SecretCacheConfiguration
-                {
-                    CacheItemTTL = durationMinutes,
-                    MaxCacheSize = 1024,
-                    VersionStage = "AWSCURRENT",
-                    Client = _amazonSecretsManager,
-                    CacheHook = new MySecretCacheHook(_protector, durationMinutes)
-                });
+            _secretConfiguration = new SecretCacheConfiguration
+            {
+                VersionStage = "AWSCURRENT",
+                Client = _amazonSecretsManager,
+                CacheHook = new MySecretCacheHook(_protector)
+            };
         }
 
         public async Task<ApiTokenResultDTO?> GetApiToken()
         {
-            var secretCache = _secretsCache.GetCachedSecret(_configuration["ConnectionStrings:AWSKeyVault2ARN"]);
-            var secretValue = await secretCache.GetSecretValue(CancellationToken.None);
+            if (GetCachedToken() is { } cached)
+            {
+                return cached;
+            }
 
+            // One caller loads or rotates the token, and the others wait to use its result.
+            await _loadLock.WaitAsync();
+            try
+            {
+                return GetCachedToken() ?? await LoadToken();
+            }
+            finally
+            {
+                _loadLock.Release();
+            }
+        }
 
+        private ApiTokenResultDTO? GetCachedToken()
+        {
+            var cached = _cachedToken;
+            if (cached is null || cached.ExpiresUtc <= DateTime.UtcNow)
+            {
+                return null;
+            }
+
+            return JsonSerializer.Deserialize<ApiTokenResultDTO>(_protector.Unprotect(cached.ProtectedSecret));
+        }
+
+        private void CacheToken(string secret, DateTime tokenExpiration)
+        {
+            var cacheUntil = DateTime.UtcNow + CacheDuration;
+            var tokenExpiresUtc = tokenExpiration.ToUniversalTime();
+
+            _cachedToken = new CachedToken(
+                _protector.Protect(secret),
+                tokenExpiresUtc < cacheUntil ? tokenExpiresUtc : cacheUntil);
+        }
+
+        // A new SecretCacheItem each time, so this always reads the current version from AWS.
+        private Task<GetSecretValueResponse> ReadSecret()
+        {
+            var secret = new SecretCacheItem(
+                _configuration["ConnectionStrings:AWSKeyVault2ARN"],
+                _amazonSecretsManager,
+                _secretConfiguration);
+
+            return secret.GetSecretValue(CancellationToken.None);
+        }
+
+        private async Task<ApiTokenResultDTO?> LoadToken()
+        {
+            var secretValue = await ReadSecret();
             var secretObj = JsonSerializer.Deserialize<ApiTokenResultDTO>(secretValue.SecretString);
             var expirationDate = GetDateTime(secretObj?.ExpirationDate!);
 
             if (expirationDate != null && expirationDate > DateTime.Now)
             {
+                CacheToken(secretValue.SecretString, expirationDate.Value);
                 return secretObj;
             }            
 
@@ -68,8 +124,9 @@ namespace WildlifeTrackerAPI.Services
 
             await _amazonSecretsManager.RotateSecretAsync(rotationRequest);            
 
-            secretCache = _secretsCache.GetCachedSecret(_configuration["ConnectionStrings:AWSKeyVault2ARN"]);
-            secretValue = await secretCache.GetSecretValue(CancellationToken.None);
+            // Not cached here: rotation is asynchronous, so this may still be the expired token.
+            // The next call reads it again and caches it once it is valid.
+            secretValue = await ReadSecret();
 
             secretObj = JsonSerializer.Deserialize<ApiTokenResultDTO>(secretValue.SecretString)!;
 

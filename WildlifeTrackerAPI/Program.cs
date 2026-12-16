@@ -85,7 +85,7 @@ builder.Services.AddHttpClient<IMoveBankService, MoveBankService>(client =>
     client.Timeout = TimeSpan.FromSeconds(20);
 });
 
-builder.Services.AddTransient<IMoveBankTokenProvider, MoveBankTokenProvider>();
+builder.Services.AddSingleton<IMoveBankTokenProvider, MoveBankTokenProvider>();
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
