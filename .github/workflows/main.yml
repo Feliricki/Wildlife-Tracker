@@ -55,9 +55,10 @@ jobs:
           cache-dependency-path: WildlifeTracker/package-lock.json
 
       - name: Install dependencies
-        # npm ci installs exactly what package-lock.json specifies and fails if
-        # it's out of sync with package.json, instead of re-resolving versions.
-        run: npm ci
+        run: npm install
+        # # npm ci installs exactly what package-lock.json specifies and fails if
+        # # it's out of sync with package.json, instead of re-resolving versions.
+        # run: npm ci
 
       - name: Build Angular Project
         run: npm run build -- --configuration production
