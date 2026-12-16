@@ -1,5 +1,5 @@
 import { Component, Input, Output, EventEmitter, Signal, ChangeDetectionStrategy, OnInit, OnDestroy, effect, DestroyRef, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { FormGroup, ReactiveFormsModule, FormControl } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -40,16 +40,15 @@ interface AggregationControlChangeEvent {
     selector: 'app-control-panel',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
-        CommonModule,
-        ReactiveFormsModule,
-        MatFormFieldModule,
-        MatSelectModule,
-        MatSliderModule,
-        MatTooltipModule,
-        MatCardModule,
-        MtxColorpickerModule,
-        MatInputModule
-    ],
+    ReactiveFormsModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatSliderModule,
+    MatTooltipModule,
+    MatCardModule,
+    MtxColorpickerModule,
+    MatInputModule
+],
     template: `
     <div class="control-panel">
       @switch (currentActiveForms()) {

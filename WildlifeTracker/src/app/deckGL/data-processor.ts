@@ -74,14 +74,14 @@ export class DataProcessor {
 
         return {
             type: "AggregatedEvents",
-            featureId: mergedFeatureIds,
-            globalFeatureIds: mergedGlobalFeatureIds,
-            position: mergedPositions,
+            featureId: { size: mergedFeatureIds.size, value: mergedFeatureIds.value.buffer },
+            globalFeatureIds: { size: mergedGlobalFeatureIds.size, value: mergedGlobalFeatureIds.value.buffer },
+            position: { size: mergedPositions.size, value: mergedPositions.value.buffer },
             index: 0,
-            pathIndices: mergedPathIndices,
+            pathIndices: { size: mergedPathIndices.size, value: mergedPathIndices.value.buffer },
             length: prev.length + cur.length,
             content: mergedContent,
-            colors: mergedColors,
+            colors: { size: mergedColors.size, value: mergedColors.value.buffer },
             individualLocalIdentifier: "N/A",
             numericProps: mergedNumericProps as BinaryAttributeMap<AnimalMovementEvent>,
         };

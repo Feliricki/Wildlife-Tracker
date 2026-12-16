@@ -1,4 +1,4 @@
-import { importProvidersFrom, isDevMode, inject, provideAppInitializer } from '@angular/core';
+import { importProvidersFrom, isDevMode, inject, provideAppInitializer, provideZoneChangeDetection } from '@angular/core';
 import { AppComponent } from './app/app.component';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { AppRoutingModule } from './app/app-routing.module';
@@ -13,7 +13,7 @@ import { AuthService } from './app/auth/auth.service';
 
 bootstrapApplication(AppComponent, {
   providers: [
-    importProvidersFrom(BrowserModule, FormsModule, ReactiveFormsModule, AppRoutingModule),
+    provideZoneChangeDetection(),importProvidersFrom(BrowserModule, FormsModule, ReactiveFormsModule, AppRoutingModule),
     { provide: HTTP_INTERCEPTORS, useClass: AuthInterceptor, multi: true },
     provideAppInitializer(() => {
         const initializerFn = (authInitializer)(inject(AuthService));

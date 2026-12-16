@@ -1,0 +1,52 @@
+<Project>
+  <!--
+    Central Package Management: every NuGet version for every project lives here.
+    Update with:  dotnet package update <Package>@<version>
+    (always pass a version: without one it jumps to the newest major, e.g. .NET 11 STS)
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Lets a PackageVersion below also pin a transitive (indirect) package. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ASP.NET Core / EF Core: released together, keep on the same 10.0.x patch -->
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+
+    <!-- AWS -->
+    <PackageVersion Include="AWSSDK.Extensions.NETCore.Setup" Version="4.0.3.17" />
+    <PackageVersion Include="AWSSDK.SecretsManager" Version="4.0.4.1" />
+    <PackageVersion Include="AWSSDK.SecretsManager.Caching" Version="2.0.0" />
+    <PackageVersion Include="AWSSDK.SecurityToken" Version="4.0.5.4" />
+
+    <!-- Testing -->
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageVersion Include="Xunit.DependencyInjection" Version="9.7.0" />
+    <PackageVersion Include="coverlet.collector" Version="6.0.2" />
+    <PackageVersion Include="xunit" Version="2.9.2" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
+
+    <!-- Other -->
+    <PackageVersion Include="CsvHelper" Version="33.1.0" />
+    <PackageVersion Include="Mapster" Version="7.4.0" />
+    <PackageVersion Include="Mapster.DependencyInjection" Version="1.0.1" />
+    <PackageVersion Include="MessagePack" Version="3.1.12" />
+    <PackageVersion Include="MessagePackAnalyzer" Version="3.1.12" />
+    <PackageVersion Include="Microsoft.ApplicationInsights.AspNetCore" Version="2.23.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.ApplicationInsights" Version="2.23.0" />
+    <PackageVersion Include="Swashbuckle.AspNetCore" Version="10.3.1" />
+    <PackageVersion Include="System.Linq.Dynamic.Core" Version="1.7.1" />
+
+    <!--
+      Transitive pins: not referenced by any project, only raised above what
+      dependencies would pick. Remove once upstream packages require the fixed version.
+    -->
+    <!-- via JwtBearer -> Microsoft.IdentityModel.Tokens; GHSA-jhxf-6qff-p2jg -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+</Project>
