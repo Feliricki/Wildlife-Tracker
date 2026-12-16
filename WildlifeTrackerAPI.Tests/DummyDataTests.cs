@@ -23,6 +23,7 @@ public sealed class DummyDataFactory : WebApplicationFactory<MoveBankHub>
 }
 
 // Smoke tests for dummy data mode. They need no secrets, database or network.
+[Collection(AppHostCollection.Name)]
 public class DummyDataTests(DummyDataFactory factory) : IClassFixture<DummyDataFactory>
 {
     // An empty Startup, like the one in TrieTests, to opt out of shared DI setup.

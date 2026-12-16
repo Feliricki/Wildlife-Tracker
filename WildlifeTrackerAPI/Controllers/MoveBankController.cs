@@ -41,7 +41,7 @@ namespace WildlifeTrackerAPI.Controllers
         }
 
         [HttpGet(Name = "GetStudy")]
-        [ResponseCache(CacheProfileName = "Any-60")]
+        [ResponseCache(CacheProfileName = "Private-60")]
         public async Task<ActionResult<StudyDTO>> GetStudy(long studyId)
         {
             var studyDto = await _moveBankService.GetStudyAsync(studyId, User.IsInRole(RoleNames.Administrator));
@@ -53,7 +53,7 @@ namespace WildlifeTrackerAPI.Controllers
         }
 
         [HttpGet(Name = "GetStudies")]
-        [ResponseCache(CacheProfileName = "Any-60")]
+        [ResponseCache(CacheProfileName = "Private-60")]
         public async Task<ActionResult<ApiResult<StudyDTO>>> GetStudies(
             int pageIndex = 0,
             [Range(1, 50)] int pageSize = 10,
@@ -80,7 +80,7 @@ namespace WildlifeTrackerAPI.Controllers
         }
 
         [HttpGet(Name = "GetAllStudies")]
-        [ResponseCache(CacheProfileName = "Any-60")]
+        [ResponseCache(CacheProfileName = "Private-60")]
         public async Task<IActionResult> GetAllStudies(bool geojsonFormat = false)
         {
             var result = await _moveBankService.GetAllStudiesAsync(User.IsInRole(RoleNames.Administrator), geojsonFormat);
@@ -88,7 +88,7 @@ namespace WildlifeTrackerAPI.Controllers
         }
 
         [HttpGet(Name = "GetJsonData")]
-        [ResponseCache(CacheProfileName = "Any-60")]
+        [ResponseCache(CacheProfileName = "Private-60")]
         public async Task<IActionResult> GetJsonData(
             [Required][EntityTypeValidator] string entityType,
             [Required] long studyId,

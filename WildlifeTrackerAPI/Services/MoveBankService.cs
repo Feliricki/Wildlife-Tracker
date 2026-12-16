@@ -82,7 +82,7 @@ namespace WildlifeTrackerAPI.Services
 
         public async Task<StudyDTO?> GetStudyAsync(long studyId, bool isUserAdmin)
         {
-            var cacheKey = $"GetStudy:{studyId}";
+            var cacheKey = $"GetStudy:{isUserAdmin}-{studyId}";
             return await _cachingService.GetOrCreateAsync(cacheKey, async () =>
             {
                 var study = await _studyRepository.GetStudyByIdAsync(studyId);
@@ -159,7 +159,7 @@ namespace WildlifeTrackerAPI.Services
         // This method retrieves entity data from MoveBank API and returns it as JSON
         public async Task<string> GetJsonDataAsync(string entityType, long studyId, string sortOrder, bool isUserAdmin)
         {
-            var cacheKey = $"GetJsonData:{entityType}-{studyId}";
+            var cacheKey = $"GetJsonData:{isUserAdmin}-{entityType}-{studyId}-{sortOrder.ToUpperInvariant()}";
             return await _cachingService.GetOrCreateAsync(cacheKey, async () =>
             {
                 var data = await GetEntityDataAsync(entityType, studyId, isUserAdmin);

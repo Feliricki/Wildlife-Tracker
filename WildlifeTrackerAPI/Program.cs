@@ -64,8 +64,9 @@ builder.Services.AddControllers(options =>
 {
     options.CacheProfiles.Add("NoCache",
         new CacheProfile() { NoStore = true });
-    options.CacheProfiles.Add("Any-60",
-        new CacheProfile() { Location = ResponseCacheLocation.Any, Duration = 60 });
+    // For responses that depend on the caller's role: no shared caches, and one browser entry per login.
+    options.CacheProfiles.Add("Private-60",
+        new CacheProfile() { Location = ResponseCacheLocation.Client, Duration = 60, VaryByHeader = "Authorization" });
     options.CacheProfiles.Add("5-Minutes",
         new CacheProfile() { Location = ResponseCacheLocation.Any, Duration = 60 * 5 });
 });
