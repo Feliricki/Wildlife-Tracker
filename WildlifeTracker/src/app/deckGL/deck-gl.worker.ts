@@ -83,11 +83,12 @@ export async function setData(
         const url = isDevMode() ? "https://localhost:4200/api/MoveBank-Hub"
             : "https://api.wildlife-tracker.com/api/MoveBank-Hub";
 
+        // Don't add withStatefulReconnect(): the server then pauses whenever 100 KB is unacknowledged,
+        // and acks are sent once a second, so streaming drops to about one chunk per second.
         hubConnection = new signalR.HubConnectionBuilder()
             .configureLogging(signalR.LogLevel.Debug)
             .withUrl(url, { withCredentials: false })
             .withHubProtocol(new MessagePackHubProtocol())
-            .withStatefulReconnect()
             .build();
 
         await hubConnection.start();
@@ -99,23 +100,29 @@ export async function setData(
 
         const streamResponse = hubConnection.stream<TypedArray>("StreamEvents", fetchRequest.request);
 
+        // Chunks finish processing asynchronously, so "StreamEnded" has to wait for the last one.
+        let pendingChunks = Promise.resolve();
+
         streamSubscription = streamResponse.subscribe({
             next: response => {
                 // this operation should only be performed once.
                 const decoded = msgPack.decode(response) as Array<number | string | unknown[]>;
                 const featuresRes: AnimalMovementLineBundle<AnimalMovementEvent> = parseMsgPackResponse(decoded);
 
-                handleFeatures(featuresRes, "BinaryLineString").then(res => {
-                    if (res !== null) {
-                        postMessage(res[0], res[1]);
-                    }
-                });
+                pendingChunks = pendingChunks
+                    .then(() => handleFeatures(featuresRes, "BinaryLineString"))
+                    .then(res => {
+                        if (res !== null) {
+                            postMessage(res[0], res[1]);
+                        }
+                    })
+                    .catch((err: unknown) => console.error("Failed to process chunk:", err));
             },
             complete: () => {
                 console.log("Stream completed successfully");
-                postMessage({
+                pendingChunks.then(() => postMessage({
                     type: "StreamEnded"
-                });
+                }));
 
             },
             error: (err: unknown) => {
