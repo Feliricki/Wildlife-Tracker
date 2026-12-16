@@ -4,11 +4,12 @@
 # Wildlife Tracker Development Startup Script (Unix/Linux/macOS)
 # =============================================================================
 # Starts both the WildlifeTracker frontend and WildlifeTrackerAPI backend
-# - WildlifeTrackerAPI (.NET 8.0) on https://localhost:40443 and http://localhost:40080  
-# - WildlifeTracker (Angular 18) on https://localhost:4200 with SSL certificates
+# - WildlifeTrackerAPI (.NET 10) on https://localhost:40443 and http://localhost:40080  
+# - WildlifeTracker (Angular 21) on https://localhost:4200 with SSL certificates
 # =============================================================================
 
 set -e  # Exit on any error
+set -m  # Job control: each background service gets its own process group
 
 # Colors for output
 RED='\033[0;31m'
@@ -38,7 +39,7 @@ print_color "🎯 Wildlife Tracker Development Startup Script" "$CYAN"
 print_color "===============================================" "$CYAN"
 
 # Check prerequisites
-check_command "dotnet" ".NET 8.0 SDK"
+check_command "dotnet" ".NET 10 SDK"
 check_command "npm" "Node.js"
 
 # Check if projects exist
@@ -54,7 +55,7 @@ fi
 
 # Function to start backend
 start_backend() {
-    print_color "🚀 Starting WildlifeTrackerAPI (.NET 8.0)..." "$CYAN"
+    print_color "🚀 Starting WildlifeTrackerAPI (.NET 10)..." "$CYAN"
     cd WildlifeTrackerAPI
     
     # Start backend in background
@@ -74,7 +75,7 @@ start_backend() {
 
 # Function to start frontend
 start_frontend() {
-    print_color "🌐 Starting WildlifeTracker (Angular 18)..." "$CYAN"
+    print_color "🌐 Starting WildlifeTracker (Angular 21)..." "$CYAN"
     cd WildlifeTracker
     
     # Check if node_modules exists
@@ -92,13 +93,28 @@ start_frontend() {
 
 # Function to cleanup on exit
 cleanup() {
+    trap - SIGINT SIGTERM
     print_color "\n🛑 Shutting down services..." "$YELLOW"
-    if [ ! -z "$BACKEND_PID" ]; then
-        kill $BACKEND_PID 2>/dev/null || true
-    fi
-    if [ ! -z "$FRONTEND_PID" ]; then
-        kill $FRONTEND_PID 2>/dev/null || true
-    fi
+    # Kill each service's whole process group (negative PID) so child
+    # processes like the built API and `ng serve` don't outlive the script.
+    # SIGINT first (what Ctrl+C sends; `dotnet watch` ignores SIGTERM while
+    # idle), then SIGKILL anything still alive after a grace period.
+    local pids="$BACKEND_PID $FRONTEND_PID"
+    for pid in $pids; do
+        kill -INT -- "-$pid" 2>/dev/null || kill -INT "$pid" 2>/dev/null || true
+    done
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        local alive=false
+        for pid in $pids; do
+            if kill -0 -- "-$pid" 2>/dev/null; then alive=true; fi
+        done
+        [ "$alive" = false ] && break
+        sleep 1
+    done
+    for pid in $pids; do
+        kill -KILL -- "-$pid" 2>/dev/null || true
+    done
+    wait 2>/dev/null || true
     print_color "✅ Services stopped." "$GREEN"
     exit 0
 }
