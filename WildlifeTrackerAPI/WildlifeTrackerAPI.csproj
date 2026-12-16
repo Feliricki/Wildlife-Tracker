@@ -12,6 +12,16 @@
     <Compile Remove="Services\AWSRoleService.cs" />
   </ItemGroup>
 
+  <!-- Dummy data mode is Debug-only, so Release publishes (the deploy) don't ship it, Bogus or SQLite. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <PackageReference Include="Bogus" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <Compile Remove="DummyData\**" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Remove="Models\Data\Studies.csv" />
   </ItemGroup>
