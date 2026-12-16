@@ -13,10 +13,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Remove="nugetPackageSourceMapping.config" />
-  </ItemGroup>
-
-  <ItemGroup>
     <None Remove="Models\Data\Studies.csv" />
   </ItemGroup>
 
