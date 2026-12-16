@@ -198,6 +198,8 @@ export interface DeckGlRenderingAttributes {
 export interface MovementDataFetchRequest {
   readonly type: "FetchRequest";
   request: EventRequest;
+  // The login token. Workers can't read localStorage, so it's passed along.
+  accessToken?: string;
 }
 
 // Legacy aliases for backward compatibility

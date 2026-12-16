@@ -3,6 +3,7 @@ using MessagePack;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 //using NetTopologySuite.Features;
+using WildlifeTrackerAPI.Constants;
 using WildlifeTrackerAPI.DTO.GeoJSON;
 using WildlifeTrackerAPI.DTO.MoveBankAttributes;
 using WildlifeTrackerAPI.DTO.MoveBankAttributes.DirectReadRecords;
@@ -61,6 +62,12 @@ namespace WildlifeTrackerAPI.Hubs
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             Console.WriteLine("Starting streaming events for request: " + SystemJson.JsonSerializer.Serialize(request));
+
+            var isAdmin = Context.User?.IsInRole(RoleNames.Administrator) ?? false;
+            if (!await moveBankService.CanAccessStudyAsync(request.StudyId, isAdmin))
+            {
+                throw new HubException("User is not authorized to view this study.");
+            }
 
             var localIdentifiers = request.LocalIdentifiers?.ToList() ?? [];
             if (localIdentifiers.Count == 0)

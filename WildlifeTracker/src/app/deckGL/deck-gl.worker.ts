@@ -83,11 +83,19 @@ export async function setData(
         const url = isDevMode() ? "https://localhost:4200/api/MoveBank-Hub"
             : "https://api.wildlife-tracker.com/api/MoveBank-Hub";
 
+        const connectionOptions: signalR.IHttpConnectionOptions = { withCredentials: false };
+        const accessToken = fetchRequest.accessToken;
+        if (accessToken) {
+            connectionOptions.accessTokenFactory = () => accessToken;
+            // Long polling sends the token as a header. WebSockets and SSE would put it in the URL, where logs record it.
+            connectionOptions.transport = signalR.HttpTransportType.LongPolling;
+        }
+
         // Don't add withStatefulReconnect(): the server then pauses whenever 100 KB is unacknowledged,
         // and acks are sent once a second, so streaming drops to about one chunk per second.
         hubConnection = new signalR.HubConnectionBuilder()
             .configureLogging(signalR.LogLevel.Debug)
-            .withUrl(url, { withCredentials: false })
+            .withUrl(url, connectionOptions)
             .withHubProtocol(new MessagePackHubProtocol())
             .build();
 

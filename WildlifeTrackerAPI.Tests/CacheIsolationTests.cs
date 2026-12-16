@@ -1,16 +1,12 @@
 #if DEBUG
-using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Security.Claims;
-using System.Text;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.IdentityModel.Tokens;
 using WildlifeTrackerAPI.Constants;
 using WildlifeTrackerAPI.Models;
 
@@ -58,7 +54,7 @@ public class CacheIsolationTests(CacheIsolationFactory factory) : IClassFixture<
     [Fact]
     public async Task AdminAnimalsAreNotServedToAnonymousUsers()
     {
-        var url = AnimalsUrl(NewStudyId());
+        var url = AnimalsUrl(await AddStudy("CC_0"));
 
         Assert.Contains("private-a", await Read(url, admin: true));
         Assert.DoesNotContain("private-a", await Read(url, admin: false));
@@ -67,7 +63,7 @@ public class CacheIsolationTests(CacheIsolationFactory factory) : IClassFixture<
     [Fact]
     public async Task AnonymousAnimalsAreNotServedToAdmins()
     {
-        var url = AnimalsUrl(NewStudyId());
+        var url = AnimalsUrl(await AddStudy("CC_0"));
 
         Assert.Contains("public-a", await Read(url, admin: false));
         Assert.Contains("private-a", await Read(url, admin: true));
@@ -76,13 +72,7 @@ public class CacheIsolationTests(CacheIsolationFactory factory) : IClassFixture<
     [Fact]
     public async Task RestrictedStudyIsNotServedToAnonymousUsers()
     {
-        var id = NewStudyId();
-        using (var scope = factory.Services.CreateScope())
-        {
-            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            context.Studies.Add(new Studies { Id = id, Name = "Restricted", LicenseType = "CUSTOM", IHaveDownloadAccess = true });
-            await context.SaveChangesAsync();
-        }
+        var id = await AddStudy("CUSTOM");
         var url = $"/api/MoveBank/GetStudy?studyId={id}";
 
         using var asAdmin = await Send(url, admin: true);
@@ -97,7 +87,7 @@ public class CacheIsolationTests(CacheIsolationFactory factory) : IClassFixture<
     [InlineData("desc", "asc")]
     public async Task EachSortOrderIsCachedSeparately(string first, string second)
     {
-        var url = AnimalsUrl(NewStudyId());
+        var url = AnimalsUrl(await AddStudy("CC_0"));
 
         var firstResult = await Read($"{url}&sortOrder={first}", admin: false);
         var secondResult = await Read($"{url}&sortOrder={second}", admin: false);
@@ -119,7 +109,15 @@ public class CacheIsolationTests(CacheIsolationFactory factory) : IClassFixture<
         Assert.Contains("Authorization", response.Headers.Vary);
     }
 
-    private static long NewStudyId() => Interlocked.Increment(ref _nextStudyId);
+    private async Task<long> AddStudy(string license)
+    {
+        var id = Interlocked.Increment(ref _nextStudyId);
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        context.Studies.Add(new Studies { Id = id, Name = $"Test {id}", LicenseType = license, IHaveDownloadAccess = true });
+        await context.SaveChangesAsync();
+        return id;
+    }
 
     private static string AnimalsUrl(long studyId) =>
         $"/api/MoveBank/GetJsonData?entityType=individual&studyId={studyId}";
@@ -137,17 +135,7 @@ public class CacheIsolationTests(CacheIsolationFactory factory) : IClassFixture<
         return _client.SendAsync(request);
     }
 
-    private string CreateAdminToken()
-    {
-        var configuration = factory.Services.GetRequiredService<IConfiguration>();
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["JwtSettings:SecurityKey"]!));
-
-        return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
-            issuer: configuration["JwtSettings:Issuer"],
-            audience: configuration["JwtSettings:Audience"],
-            claims: [new Claim(ClaimTypes.Role, RoleNames.Administrator)],
-            expires: DateTime.UtcNow.AddMinutes(5),
-            signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256)));
-    }
+    private string CreateAdminToken() =>
+        TestTokens.Create(factory.Services.GetRequiredService<IConfiguration>(), RoleNames.Administrator);
 }
 #endif

@@ -26,6 +26,7 @@ namespace WildlifeTrackerAPI.Services
         Task<ApiTokenResultDTO?> GetApiToken();
         Task<ApiResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin);
         Task<StudyDTO?> GetStudyAsync(long studyId, bool isUserAdmin);
+        Task<bool> CanAccessStudyAsync(long studyId, bool isUserAdmin);
         Task<object> GetAllStudiesAsync(bool isUserAdmin, bool geojsonFormat);
         Task<string> GetJsonDataAsync(string entityType, long studyId, string sortOrder, bool isUserAdmin);
         Task<object> GetEventDataAsync(EventRequest request);
@@ -99,6 +100,21 @@ namespace WildlifeTrackerAPI.Services
 
                 return study.Adapt<StudyDTO>();
             });
+        }
+
+        // Must pass before anything is requested from MoveBank for a caller: requests carry our API token
+        // and can accept license terms. Queried the same way as the study lists, so whatever is listed is accessible.
+        public async Task<bool> CanAccessStudyAsync(long studyId, bool isUserAdmin)
+        {
+            var query = _studyRepository.GetStudiesQuery()
+                .Where(s => s.Id == studyId && s.IHaveDownloadAccess);
+
+            if (!isUserAdmin)
+            {
+                query = query.Where(ValidLicenseExp);
+            }
+
+            return await query.AnyAsync();
         }
 
         public async Task<object> GetAllStudiesAsync(bool isUserAdmin, bool geojsonFormat)

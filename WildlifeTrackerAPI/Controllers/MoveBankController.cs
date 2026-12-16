@@ -94,6 +94,10 @@ namespace WildlifeTrackerAPI.Controllers
             [Required] long studyId,
             [SortOrderValidator] string sortOrder = "ASC")
         {
+            if (!await _moveBankService.CanAccessStudyAsync(studyId, User.IsInRole(RoleNames.Administrator)))
+            {
+                return Unauthorized("User is not authorized to view this study.");
+            }
             var jsonString = await _moveBankService.GetJsonDataAsync(entityType, studyId, sortOrder, User.IsInRole(RoleNames.Administrator));
             Console.WriteLine(jsonString);
             return Content(jsonString, "application/json");
@@ -103,6 +107,10 @@ namespace WildlifeTrackerAPI.Controllers
         [ResponseCache(CacheProfileName = "NoCache")]
         public async Task<IActionResult> GetEventData([FromBody] EventRequest request)
         {
+            if (!await _moveBankService.CanAccessStudyAsync(request.StudyId, User.IsInRole(RoleNames.Administrator)))
+            {
+                return Unauthorized("User is not authorized to view this study.");
+            }
             var collection = await _moveBankService.GetEventDataAsync(request);
             var jsonString = JsonSerializer.Serialize(collection, new JsonSerializerOptions
             {
