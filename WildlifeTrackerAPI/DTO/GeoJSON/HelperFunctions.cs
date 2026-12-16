@@ -28,7 +28,7 @@ public static class HelperFunctions
         var content = $"<h5>Animal: {localIdentifier}</h5>"
                     + $"<h5>From:</h5>"
                     + $"<span>latitude: {curLocation.LocationLat}</span><br>"
-                    + $"<span>longitude: {nextLocation.LocationLong}</span><br><br>"
+                    + $"<span>longitude: {curLocation.LocationLong}</span><br><br>"
                     + $"<h5>To:</h5>"
                     + $"<span>latitude: {nextLocation.LocationLat}</span><br>"
                     + $"<span>longitude: {nextLocation.LocationLong}</span><br><br>"
