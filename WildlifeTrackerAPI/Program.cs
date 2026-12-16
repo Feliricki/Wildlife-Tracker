@@ -11,18 +11,34 @@ using WildlifeTrackerAPI.Mappings;
 using WildlifeTrackerAPI.Hubs;
 using Amazon.Runtime;
 using WildlifeTrackerAPI.Repositories;
+#if DEBUG
+using WildlifeTrackerAPI.DummyData;
+#endif
 using ExceptionHandlerMiddleware = WildlifeTrackerAPI.Middleware.ExceptionHandlerMiddleware;
 
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddLogging(option =>
+// DataSource=Fake (the "DummyData" launch profile) serves generated data. See DummyData/.
+var useDummyData = builder.Configuration["DataSource"] == "Fake";
+if (useDummyData)
 {
-    option.AddApplicationInsights(                     
-        telemetry => telemetry.ConnectionString =
-        builder
-            .Configuration["Azure:ApplicationInsights:ConnectionString"],_ => { });
-});
+#if DEBUG
+    builder.AddDummyDataConfiguration();
+#else
+    throw new InvalidOperationException("DataSource=Fake requires a Debug build.");
+#endif
+}
+else
+{
+    builder.Services.AddLogging(option =>
+    {
+        option.AddApplicationInsights(                     
+            telemetry => telemetry.ConnectionString =
+            builder
+                .Configuration["Azure:ApplicationInsights:ConnectionString"],_ => { });
+    });
+}
 
 builder.Services.AddCors(options =>
 {
@@ -48,8 +64,9 @@ builder.Services.AddControllers(options =>
 {
     options.CacheProfiles.Add("NoCache",
         new CacheProfile() { NoStore = true });
-    options.CacheProfiles.Add("Any-60",
-        new CacheProfile() { Location = ResponseCacheLocation.Any, Duration = 60 });
+    // For responses that depend on the caller's role: no shared caches, and one browser entry per login.
+    options.CacheProfiles.Add("Private-60",
+        new CacheProfile() { Location = ResponseCacheLocation.Client, Duration = 60, VaryByHeader = "Authorization" });
     options.CacheProfiles.Add("5-Minutes",
         new CacheProfile() { Location = ResponseCacheLocation.Any, Duration = 60 * 5 });
 });
@@ -69,6 +86,7 @@ builder.Services.AddHttpClient<IMoveBankService, MoveBankService>(client =>
     client.Timeout = TimeSpan.FromSeconds(20);
 });
 
+builder.Services.AddSingleton<IMoveBankTokenProvider, MoveBankTokenProvider>();
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
@@ -184,6 +202,11 @@ builder.Services.AddMemoryCache(options =>
 builder.Services.AddScoped<IStudyRepository, StudyRepository>();
 builder.Services.AddScoped<ICachingService, CachingService>();
 builder.Services.AddScoped<IApiCachingService, ApiCachingService>();
+
+#if DEBUG
+// Must stay after the real registrations, because it replaces some of them.
+if (useDummyData) builder.UseDummyDataServices();
+#endif
 
 var app = builder.Build();
 

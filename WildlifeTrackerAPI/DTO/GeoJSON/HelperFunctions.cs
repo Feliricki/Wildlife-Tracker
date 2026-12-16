@@ -1,4 +1,5 @@
-﻿using WildlifeTrackerAPI.DTO.MoveBankAttributes.JsonDTOs;
+﻿using System.Net;
+using WildlifeTrackerAPI.DTO.MoveBankAttributes.JsonDTOs;
 
 namespace WildlifeTrackerAPI.DTO.GeoJSON;
 
@@ -25,10 +26,11 @@ public static class HelperFunctions
     {
         var timeDelta = TimeDelta(curLocation.Timestamp, nextLocation.Timestamp);        
 
-        var content = $"<h5>Animal: {localIdentifier}</h5>"
+        // The frontend inserts this as HTML, and the name is free text from MoveBank, so it must be encoded.
+        var content = $"<h5>Animal: {WebUtility.HtmlEncode(localIdentifier)}</h5>"
                     + $"<h5>From:</h5>"
                     + $"<span>latitude: {curLocation.LocationLat}</span><br>"
-                    + $"<span>longitude: {nextLocation.LocationLong}</span><br><br>"
+                    + $"<span>longitude: {curLocation.LocationLong}</span><br><br>"
                     + $"<h5>To:</h5>"
                     + $"<span>latitude: {nextLocation.LocationLat}</span><br>"
                     + $"<span>longitude: {nextLocation.LocationLong}</span><br><br>"

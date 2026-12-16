@@ -41,7 +41,7 @@ namespace WildlifeTrackerAPI.Controllers
         }
 
         [HttpGet(Name = "GetStudy")]
-        [ResponseCache(CacheProfileName = "Any-60")]
+        [ResponseCache(CacheProfileName = "Private-60")]
         public async Task<ActionResult<StudyDTO>> GetStudy(long studyId)
         {
             var studyDto = await _moveBankService.GetStudyAsync(studyId, User.IsInRole(RoleNames.Administrator));
@@ -53,7 +53,7 @@ namespace WildlifeTrackerAPI.Controllers
         }
 
         [HttpGet(Name = "GetStudies")]
-        [ResponseCache(CacheProfileName = "Any-60")]
+        [ResponseCache(CacheProfileName = "Private-60")]
         public async Task<ActionResult<ApiResult<StudyDTO>>> GetStudies(
             int pageIndex = 0,
             [Range(1, 50)] int pageSize = 10,
@@ -80,7 +80,7 @@ namespace WildlifeTrackerAPI.Controllers
         }
 
         [HttpGet(Name = "GetAllStudies")]
-        [ResponseCache(CacheProfileName = "Any-60")]
+        [ResponseCache(CacheProfileName = "Private-60")]
         public async Task<IActionResult> GetAllStudies(bool geojsonFormat = false)
         {
             var result = await _moveBankService.GetAllStudiesAsync(User.IsInRole(RoleNames.Administrator), geojsonFormat);
@@ -88,12 +88,16 @@ namespace WildlifeTrackerAPI.Controllers
         }
 
         [HttpGet(Name = "GetJsonData")]
-        [ResponseCache(CacheProfileName = "Any-60")]
+        [ResponseCache(CacheProfileName = "Private-60")]
         public async Task<IActionResult> GetJsonData(
             [Required][EntityTypeValidator] string entityType,
             [Required] long studyId,
             [SortOrderValidator] string sortOrder = "ASC")
         {
+            if (!await _moveBankService.CanAccessStudyAsync(studyId, User.IsInRole(RoleNames.Administrator)))
+            {
+                return Unauthorized("User is not authorized to view this study.");
+            }
             var jsonString = await _moveBankService.GetJsonDataAsync(entityType, studyId, sortOrder, User.IsInRole(RoleNames.Administrator));
             Console.WriteLine(jsonString);
             return Content(jsonString, "application/json");
@@ -103,6 +107,10 @@ namespace WildlifeTrackerAPI.Controllers
         [ResponseCache(CacheProfileName = "NoCache")]
         public async Task<IActionResult> GetEventData([FromBody] EventRequest request)
         {
+            if (!await _moveBankService.CanAccessStudyAsync(request.StudyId, User.IsInRole(RoleNames.Administrator)))
+            {
+                return Unauthorized("User is not authorized to view this study.");
+            }
             var collection = await _moveBankService.GetEventDataAsync(request);
             var jsonString = JsonSerializer.Serialize(collection, new JsonSerializerOptions
             {

@@ -6,6 +6,7 @@
 # Starts both the WildlifeTracker frontend and WildlifeTrackerAPI backend
 # - WildlifeTrackerAPI (.NET 10) on https://localhost:40443 and http://localhost:40080  
 # - WildlifeTracker (Angular 21) on https://localhost:4200 with SSL certificates
+# --dummy serves generated data: no MoveBank, AWS, SQL Server or secrets needed
 # =============================================================================
 
 set -e  # Exit on any error
@@ -58,13 +59,19 @@ start_backend() {
     print_color "🚀 Starting WildlifeTrackerAPI (.NET 10)..." "$CYAN"
     cd WildlifeTrackerAPI
     
+    local profile="WildlifeTrackerAPI"
+    if [ "$DUMMY" = true ]; then
+        profile="DummyData"
+        print_color "🧪 Using generated dummy data" "$YELLOW"
+    fi
+
     # Start backend in background
     if [ "$1" = "no-watch" ]; then
-        print_color "▶️  Running: dotnet run" "$CYAN"
-        dotnet run &
+        print_color "▶️  Running: dotnet run --launch-profile $profile" "$CYAN"
+        dotnet run --launch-profile "$profile" &
     else
-        print_color "▶️  Running: dotnet watch run (with file watching)" "$CYAN"
-        dotnet watch run &
+        print_color "▶️  Running: dotnet watch run --launch-profile $profile (with file watching)" "$CYAN"
+        dotnet watch run --launch-profile "$profile" &
     fi
     
     BACKEND_PID=$!
@@ -126,6 +133,7 @@ trap cleanup SIGINT SIGTERM
 BACKEND_ONLY=false
 FRONTEND_ONLY=false
 NO_WATCH=false
+DUMMY=false
 
 for arg in "$@"; do
     case $arg in
@@ -141,12 +149,17 @@ for arg in "$@"; do
             NO_WATCH=true
             shift
             ;;
+        --dummy)
+            DUMMY=true
+            shift
+            ;;
         --help)
             print_color "Usage: ./start-dev.sh [OPTIONS]" "$CYAN"
             print_color "Options:" "$CYAN"
             print_color "  --backend-only   Start only the backend API" "$CYAN"
             print_color "  --frontend-only  Start only the frontend app" "$CYAN"
             print_color "  --no-watch       Start backend without file watching" "$CYAN"
+            print_color "  --dummy          Use generated data (no MoveBank, AWS, database or secrets)" "$CYAN"
             print_color "  --help           Show this help message" "$CYAN"
             exit 0
             ;;
@@ -156,6 +169,11 @@ for arg in "$@"; do
             ;;
     esac
 done
+
+if [ "$DUMMY" = true ] && [ "$FRONTEND_ONLY" = true ]; then
+    print_color "❌ Error: --dummy configures the backend, so it can't be combined with --frontend-only." "$RED"
+    exit 1
+fi
 
 # Start services based on options
 if [ "$BACKEND_ONLY" = true ]; then

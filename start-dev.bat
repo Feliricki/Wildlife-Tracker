@@ -7,11 +7,25 @@ REM ============================================================================
 REM Starts both the WildlifeTracker frontend and WildlifeTrackerAPI backend
 REM - WildlifeTrackerAPI (.NET 8.0) on https://localhost:40443 and http://localhost:40080  
 REM - WildlifeTracker (Angular 18) on https://localhost:4200 with SSL certificates
+REM Usage: start-dev.bat [--dummy]   (--dummy = generated data, no secrets needed)
 REM =============================================================================
 
 echo.
 echo 🎯 Wildlife Tracker Development Startup Script
 echo ===============================================
+
+REM No labels or goto here: cmd can't find them reliably in files with LF line endings
+set "LAUNCH_PROFILE=WildlifeTrackerAPI"
+if /i "%~1"=="--dummy" (
+    set "LAUNCH_PROFILE=DummyData"
+) else if not "%~1"=="" (
+    echo Unknown option: %~1. Usage: start-dev.bat [--dummy]
+    exit /b 1
+)
+if not "%~2"=="" (
+    echo Too many options. Usage: start-dev.bat [--dummy]
+    exit /b 1
+)
 
 REM Check if we're in the right directory
 if not exist "WildlifeTrackerProject.sln" (
@@ -52,7 +66,7 @@ if not exist "WildlifeTracker\package.json" (
 
 echo 🚀 Starting WildlifeTrackerAPI (.NET 8.0)...
 cd WildlifeTrackerAPI
-start "WildlifeTrackerAPI Backend" cmd /k "echo ▶️ Backend API starting... && dotnet watch run"
+start "WildlifeTrackerAPI Backend" cmd /k "echo ▶️ Backend API starting... && dotnet watch run --launch-profile !LAUNCH_PROFILE!"
 cd ..
 
 echo ✅ Backend started on https://localhost:40443 and http://localhost:40080

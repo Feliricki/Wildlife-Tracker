@@ -1,9 +1,5 @@
-﻿using Amazon.SecretsManager;
-using Amazon.SecretsManager.Extensions.Caching;
-using Amazon.SecretsManager.Model;
-using CsvHelper;
+﻿using CsvHelper;
 using Mapster;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -18,7 +14,6 @@ using WildlifeTrackerAPI.DTO.MoveBankAttributes.DirectReadDTOs;
 using WildlifeTrackerAPI.DTO.MoveBankAttributes.DirectReadRecords;
 using WildlifeTrackerAPI.DTO.MoveBankAttributes.JsonDTOs;
 using WildlifeTrackerAPI.Enums;
-using WildlifeTrackerAPI.Interfaces;
 using WildlifeTrackerAPI.Models;
 using WildlifeTrackerAPI.Repositories;
 using EventRequest = WildlifeTrackerAPI.DTO.MoveBankAttributes.EventRequest;
@@ -31,10 +26,10 @@ namespace WildlifeTrackerAPI.Services
         Task<ApiTokenResultDTO?> GetApiToken();
         Task<ApiResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin);
         Task<StudyDTO?> GetStudyAsync(long studyId, bool isUserAdmin);
+        Task<bool> CanAccessStudyAsync(long studyId, bool isUserAdmin);
         Task<object> GetAllStudiesAsync(bool isUserAdmin, bool geojsonFormat);
         Task<string> GetJsonDataAsync(string entityType, long studyId, string sortOrder, bool isUserAdmin);
         Task<object> GetEventDataAsync(EventRequest request);
-        DateTime? GetDateTime(string? dateString);
 
         Task<HttpResponseMessage?> DirectRequestEvents(EventRequest request);
 
@@ -56,47 +51,26 @@ namespace WildlifeTrackerAPI.Services
     public class MoveBankService : IMoveBankService
     {
         private readonly HttpClient _httpClient;
-        private readonly IConfiguration _configuration;
         private readonly ILogger<MoveBankService> _logger;
-        private readonly IAmazonSecretsManager _amazonSecretsManager;
-        private readonly IDataProtectionProvider _provider;
-        private readonly ITimeLimitedDataProtector _protector;
-        private readonly SecretsManagerCache _secretsCache;
+        private readonly IMoveBankTokenProvider _tokenProvider;
         private readonly IAutoCompleteService _autoCompleteService;
         private readonly IStudyRepository _studyRepository;
         private readonly IApiCachingService _cachingService;
 
         public MoveBankService(
             HttpClient httpClient,
-            IConfiguration configuration,
             ILogger<MoveBankService> logger,
-            IAmazonSecretsManager amazonSecretsManager,
-            IDataProtectionProvider provider,
+            IMoveBankTokenProvider tokenProvider,
             IAutoCompleteService autoCompleteService,
             IStudyRepository studyRepository,
             IApiCachingService cachingService)
         {
             _httpClient = httpClient;
-            _configuration = configuration;
             _logger = logger;
-            _amazonSecretsManager = amazonSecretsManager;
-            _provider = provider;
+            _tokenProvider = tokenProvider;
             _autoCompleteService = autoCompleteService;
             _studyRepository = studyRepository;
             _cachingService = cachingService;
-            
-            _protector = _provider.CreateProtector("API Token").ToTimeLimitedDataProtector();
-            uint durationMinutes = 1;
-            _secretsCache = new SecretsManagerCache(
-                _amazonSecretsManager,
-                new SecretCacheConfiguration
-                {
-                    CacheItemTTL = durationMinutes,
-                    MaxCacheSize = 1024,
-                    VersionStage = "AWSCURRENT",
-                    Client = _amazonSecretsManager,
-                    CacheHook = new MySecretCacheHook(_protector, durationMinutes)
-                });
         }
         
         private static readonly Expression<Func<Studies, bool>> ValidLicenseExp = study => study.LicenseType == "CC_0" || study.LicenseType == "CC_BY" || study.LicenseType == "CC_BY_NC";
@@ -109,7 +83,7 @@ namespace WildlifeTrackerAPI.Services
 
         public async Task<StudyDTO?> GetStudyAsync(long studyId, bool isUserAdmin)
         {
-            var cacheKey = $"GetStudy:{studyId}";
+            var cacheKey = $"GetStudy:{isUserAdmin}-{studyId}";
             return await _cachingService.GetOrCreateAsync(cacheKey, async () =>
             {
                 var study = await _studyRepository.GetStudyByIdAsync(studyId);
@@ -126,6 +100,21 @@ namespace WildlifeTrackerAPI.Services
 
                 return study.Adapt<StudyDTO>();
             });
+        }
+
+        // Must pass before anything is requested from MoveBank for a caller: requests carry our API token
+        // and can accept license terms. Queried the same way as the study lists, so whatever is listed is accessible.
+        public async Task<bool> CanAccessStudyAsync(long studyId, bool isUserAdmin)
+        {
+            var query = _studyRepository.GetStudiesQuery()
+                .Where(s => s.Id == studyId && s.IHaveDownloadAccess);
+
+            if (!isUserAdmin)
+            {
+                query = query.Where(ValidLicenseExp);
+            }
+
+            return await query.AnyAsync();
         }
 
         public async Task<object> GetAllStudiesAsync(bool isUserAdmin, bool geojsonFormat)
@@ -186,7 +175,7 @@ namespace WildlifeTrackerAPI.Services
         // This method retrieves entity data from MoveBank API and returns it as JSON
         public async Task<string> GetJsonDataAsync(string entityType, long studyId, string sortOrder, bool isUserAdmin)
         {
-            var cacheKey = $"GetJsonData:{entityType}-{studyId}";
+            var cacheKey = $"GetJsonData:{isUserAdmin}-{entityType}-{studyId}-{sortOrder.ToUpperInvariant()}";
             return await _cachingService.GetOrCreateAsync(cacheKey, async () =>
             {
                 var data = await GetEntityDataAsync(entityType, studyId, isUserAdmin);
@@ -422,66 +411,7 @@ namespace WildlifeTrackerAPI.Services
             return "Date: " + date.ToLongDateString() + " Time: " + date.ToLongTimeString();
         }
 
-        public async Task<ApiTokenResultDTO?> GetApiToken()
-        {
-            var secretCache = _secretsCache.GetCachedSecret(_configuration["ConnectionStrings:AWSKeyVault2ARN"]);
-            var secretValue = await secretCache.GetSecretValue(CancellationToken.None);
-
-
-            var secretObj = JsonSerializer.Deserialize<ApiTokenResultDTO>(secretValue.SecretString);
-            var expirationDate = GetDateTime(secretObj?.ExpirationDate!);
-
-            if (expirationDate != null && expirationDate > DateTime.Now)
-            {
-                return secretObj;
-            }            
-
-            var rotationRequest = new RotateSecretRequest()
-            {
-                SecretId = "MoveBankSecrets",
-                RotateImmediately = true,                
-            };
-
-            await _amazonSecretsManager.RotateSecretAsync(rotationRequest);            
-
-            secretCache = _secretsCache.GetCachedSecret(_configuration["ConnectionStrings:AWSKeyVault2ARN"]);
-            secretValue = await secretCache.GetSecretValue(CancellationToken.None);
-
-            secretObj = JsonSerializer.Deserialize<ApiTokenResultDTO>(secretValue.SecretString)!;
-
-            return secretObj;
-        }
-                
-        // TODO: This method assumes the timezone is CET/CEST and will not work correctly for other timezones.
-        // It needs to be updated to handle timezones dynamically.
-        public DateTime? GetDateTime(string? dateString)
-        {
-            if (dateString is null)
-            {
-                return null;
-            }
-            // This method is still hardcoded.
-            // The default timezone is CET.
-            var tokens = dateString.Split(' ');
-            var timeZone = tokens[4];
-            var offset = "+1";
-            if (timeZone == "CEST")
-            {
-                offset = "+2";
-            }
-
-            //var newDataString = dateString.Replace(timeZone, "+1");
-            var newDateString = dateString.Replace(timeZone, offset);
-            const string formatString = $"ddd MMM dd HH:mm:ss z yyyy";
-            if (DateTime.TryParseExact(newDateString, formatString, null, DateTimeStyles.None, out var result))
-            {
-                return result;
-            }
-            else
-            {
-                return null;
-            }
-        }
+        public Task<ApiTokenResultDTO?> GetApiToken() => _tokenProvider.GetApiToken();
 
         public async Task<HttpResponseMessage?> DirectRequestEvents(EventRequest request)
         {

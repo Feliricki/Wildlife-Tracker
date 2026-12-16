@@ -1,0 +1,109 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using CsvHelper;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Primitives;
+using WildlifeTrackerAPI.DTO.MoveBankAttributes.JsonDTOs;
+
+namespace WildlifeTrackerAPI.DummyData;
+
+// Stands in for movebank.org at the HTTP level, so MoveBankService's URL building and parsing
+// still run. It never forwards a request; anything it doesn't know gets a 501.
+public class FakeMoveBankHandler : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var uri = request.RequestUri!;
+        var query = QueryHelpers.ParseQuery(uri.Query);
+        var entity = Value(query, "entity_type");
+        var study = long.TryParse(Value(query, "study_id"), out var id) ? DummyCatalog.Find(id) : null;
+
+        var content = uri.Segments[^1] switch
+        {
+            "json" or "json-auth" => EntityJson(entity, study),
+            "direct-read" when entity == "event" => EventCsv(query, study, cancellationToken),
+            _ => null,
+        };
+
+        var response = content is null
+            ? new HttpResponseMessage(HttpStatusCode.NotImplemented)
+            {
+                Content = new StringContent($"Dummy data mode has no response for {uri.AbsolutePath} ({entity})."),
+            }
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        response.RequestMessage = request;
+
+        return Task.FromResult(response);
+    }
+
+    private static HttpContent? EntityJson(string? entity, DummyStudy? study)
+    {
+        object[]? entities = entity switch
+        {
+            "study" => study is null ? [] : [new StudyJsonDTO { Id = study.Id, Name = study.Name, SensorTypeIds = "GPS" }],
+            "individual" => study?.Animals
+                .Select(animal => new IndividualJsonDTO { Id = animal.Id, LocalIdentifier = animal.Name })
+                .ToArray<object>() ?? [],
+            "tag" => study?.Animals
+                .Select(animal => new TagJsonDTO { Id = animal.TagId, LocalIdentifier = animal.TagName })
+                .ToArray<object>() ?? [],
+            _ => null,
+        };
+
+        return entities is null
+            ? null
+            : new StringContent(JsonSerializer.Serialize(entities), Encoding.UTF8, "application/json");
+    }
+
+    private static HttpContent EventCsv(
+        Dictionary<string, StringValues> query,
+        DummyStudy? study,
+        CancellationToken cancellationToken)
+    {
+        var requested = Value(query, "individual_local_identifier")?.Split(',').ToHashSet();
+        var profile = Value(query, "event_reduction_profile");
+        int? maxEvents = int.TryParse(Value(query, "max_events_per_individual"), out var max) ? max : null;
+
+        var buffer = new MemoryStream();
+        using (var writer = new StreamWriter(buffer, new UTF8Encoding(false), leaveOpen: true))
+        using (var csv = new CsvWriter(writer, CultureInfo.InvariantCulture))
+        {
+            // The attributes MoveBankService.DirectRequestEvents asks for.
+            csv.WriteField("individual_local_identifier");
+            csv.WriteField("tag_local_identifier");
+            csv.WriteField("timestamp");
+            csv.WriteField("location_long");
+            csv.WriteField("location_lat");
+            csv.WriteField("individual_taxon_canonical_name");
+            csv.NextRecord();
+
+            foreach (var animal in study?.Animals ?? [])
+            {
+                if (requested is not null && !requested.Contains(animal.Name)) continue;
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var fixes = EventReduction.Apply(profile, TrackGenerator.Generate(study!, animal).ToList());
+                if (maxEvents is { } limit) fixes = fixes.TakeLast(limit);
+
+                foreach (var fix in fixes)
+                {
+                    csv.WriteField(animal.Name);
+                    csv.WriteField(animal.TagName);
+                    csv.WriteField(fix.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture));
+                    csv.WriteField(fix.Position.Longitude.ToString("F5", CultureInfo.InvariantCulture));
+                    csv.WriteField(fix.Position.Latitude.ToString("F5", CultureInfo.InvariantCulture));
+                    csv.WriteField(study!.Taxon);
+                    csv.NextRecord();
+                }
+            }
+        }
+
+        buffer.Position = 0;
+        return new StreamContent(buffer);
+    }
+
+    private static string? Value(Dictionary<string, StringValues> query, string key) =>
+        query.TryGetValue(key, out var value) ? value.ToString() : null;
+}

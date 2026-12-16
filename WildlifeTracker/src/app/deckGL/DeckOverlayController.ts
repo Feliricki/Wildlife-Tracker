@@ -512,6 +512,7 @@ export class DeckOverlayController {
     const workerRequest: MovementDataFetchRequest = {
       type: "FetchRequest",
       request: request,
+      accessToken: localStorage.getItem("WildlifeTrackerToken") ?? undefined,
     };
 
     if (this.webWorker !== undefined) {
