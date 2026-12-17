@@ -220,12 +220,11 @@ builder.Services.AddResponseCaching(options =>
 
 builder.Services.AddMemoryCache(options =>
 {
-    options.SizeLimit = (1024 * 1024); // 1 MB
+    options.SizeLimit = 64 * 1024 * 1024; // Approximate bytes, see ApiCachingService
     options.TrackStatistics = true;
 });
 
 builder.Services.AddScoped<IStudyRepository, StudyRepository>();
-builder.Services.AddScoped<ICachingService, CachingService>();
 builder.Services.AddScoped<IApiCachingService, ApiCachingService>();
 
 #if DEBUG

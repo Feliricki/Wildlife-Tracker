@@ -58,7 +58,6 @@ namespace WildlifeTrackerAPI.Hubs
         public async IAsyncEnumerable<byte[]> StreamEvents(
             EventRequest request,
             [FromServices] IMoveBankService moveBankService,
-            [FromServices] ICachingService cachingService,
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             Console.WriteLine("Starting streaming events for request: " + SystemJson.JsonSerializer.Serialize(request));
@@ -88,7 +87,6 @@ namespace WildlifeTrackerAPI.Hubs
             using var csvReader = new CsvReader(streamReader, CultureInfo.InvariantCulture);
 
             // Use this as the main loop to improve memory usage.
-            var studyId = request.StudyId;
             var featuresByIndividuals =
                  csvReader
                 .GetRecords<EventRecord>()
@@ -110,7 +108,6 @@ namespace WildlifeTrackerAPI.Hubs
                 var curAnimal = featureCollection.IndividualLocalIdentifier;
 
                 List<Feature<LineStringPropertiesV2, LineStringGeometry>> curFeatures = [];
-                List<LineStringFeatures> lineStringFeatures = [];
 
                 var index = 0;
                 var j = 0;
@@ -127,7 +124,6 @@ namespace WildlifeTrackerAPI.Hubs
                             Count = curFeatures.Count,
                             Index = index
                         };
-                        lineStringFeatures.Add(features);
                         var serialized = MessagePackSerializer.Serialize(features, cancellationToken: cancellationToken);
                         
                         yield return serialized;
@@ -146,11 +142,9 @@ namespace WildlifeTrackerAPI.Hubs
                         Count = curFeatures.Count,
                         Index = index
                     };
-                    lineStringFeatures.Add(features);
                     var serialized = MessagePackSerializer.Serialize(features, cancellationToken: cancellationToken);
                     yield return serialized;
                 }                
-                cachingService.AddIndividual(studyId, curAnimal, request.Options.EventProfile, lineStringFeatures);
             }        
         }
     }
