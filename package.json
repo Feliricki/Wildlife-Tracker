@@ -3,20 +3,16 @@
   "version": "1.0.0",
   "description": "Wildlife Tracker - Full Stack Development Environment",
   "scripts": {
-    "dev": "concurrently \"npm run dev:api\" \"npm run dev:frontend\"",
-    "dev:dummy": "concurrently \"npm run dev:api:dummy\" \"npm run dev:frontend\"",
-    "dev:api:dummy": "cd WildlifeTrackerAPI && dotnet watch run --launch-profile DummyData",
-    "dev:api": "cd WildlifeTrackerAPI && dotnet watch run",
-    "dev:frontend": "cd WildlifeTracker && npm start",
-    "dev:api-only": "cd WildlifeTrackerAPI && dotnet watch run",
-        "dev:frontend-only": "cd WildlifeTracker && npm start",
+    "dev": "node scripts/dev.js",
+    "dev:dummy": "node scripts/dev.js --dummy",
+    "dev:tab": "node scripts/dev.js --tab",
+    "dev:dummy:tab": "node scripts/dev.js --dummy --tab",
+    "dev:window": "node scripts/dev.js --window",
+    "dev:dummy:window": "node scripts/dev.js --dummy --window",
     "install:frontend": "cd WildlifeTracker && npm install",
     "install:all": "npm run install:frontend",
     "build": "npm run build:api && npm run build:frontend",
     "build:api": "cd WildlifeTrackerAPI && dotnet build",
     "build:frontend": "cd WildlifeTracker && npm run build"
-  },
-  "devDependencies": {
-    "concurrently": "^8.2.2"
   }
 }
