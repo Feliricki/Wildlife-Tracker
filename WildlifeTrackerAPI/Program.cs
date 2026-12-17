@@ -253,7 +253,7 @@ builder.Services.AddMemoryCache(options =>
 });
 
 builder.Services.AddScoped<IStudyRepository, StudyRepository>();
-builder.Services.AddScoped<IApiCachingService, ApiCachingService>();
+builder.Services.AddSingleton<IApiCachingService, ApiCachingService>();
 
 #if DEBUG
 // Must stay after the real registrations, because it replaces some of them.

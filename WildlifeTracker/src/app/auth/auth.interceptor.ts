@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpRequest, HttpHandler, HttpEvent, HttpInterceptor } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { environment } from 'src/environments/environment';
 
 @Injectable()
 export class AuthInterceptor implements HttpInterceptor {
@@ -13,7 +14,7 @@ export class AuthInterceptor implements HttpInterceptor {
     let cloned = request.clone();
 
     // Only attach the token if sending a request to my backend
-    if (cloned.url.startsWith("/api")){
+    if (cloned.url.startsWith(`${environment.baseUrl}api/`)){
       if (localStorage.getItem("WildlifeTrackerToken") !== null){
         cloned = cloned.clone({
           setHeaders: {
