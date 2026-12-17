@@ -66,6 +66,21 @@ jobs:
       - name: Move files to public directory
         run: cp -r ./public/browser/* ./public
 
+        - name: Check Firebase Service Account Secret
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA_JSON" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT secret is EMPTY! Check Secret Name vs Variables vs Environment Secrets."
+            exit 1
+          fi
+          echo "$SA_JSON" | jq -e '.type == "service_account"' > /dev/null || {
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not valid service_account JSON!"
+            exit 1
+          }
+          echo "Authenticated SA project_id: $(echo "$SA_JSON" | jq -r '.project_id')"
+          echo "Authenticated SA client_email: $(echo "$SA_JSON" | jq -r '.client_email')"
+
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
