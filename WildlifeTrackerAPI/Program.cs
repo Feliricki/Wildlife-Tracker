@@ -1,11 +1,17 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Threading.RateLimiting;
 using Amazon.Runtime;
 using Amazon.SecretsManager;
 using Mapster;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using WildlifeTrackerAPI.Constants;
+using WildlifeTrackerAPI.DTO;
 using WildlifeTrackerAPI.Hubs;
 using WildlifeTrackerAPI.Mappings;
 using WildlifeTrackerAPI.Models;
@@ -132,6 +138,9 @@ builder
         options.Password.RequireUppercase = true;
         options.Password.RequireNonAlphanumeric = true;
         options.Password.RequiredLength = 12;
+
+        options.Lockout.MaxFailedAccessAttempts = 10;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
     })
     .AddEntityFrameworkStores<ApplicationDbContext>();
 
@@ -169,7 +178,26 @@ builder
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
+
+    options.AddPolicy(
+        RateLimitPolicies.Login,
+        context => RateLimitPartition.GetFixedWindowLimiter(
+            ClientNetwork(context.Connection.RemoteIpAddress),
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }
+        )
+    );
+    options.OnRejected = async (context, cancellationToken) =>
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new LoginResultDTO { Success = false, Message = "Too many attempts. Try again in a minute." },
+            cancellationToken
+        );
 });
+
+// Cloudflare -> nginx (this machine) -> here. Only loopback is believed, and only for the last hop,
+// so nginx has to restore the visitor from CF-Connecting-IP (real_ip module) before forwarding it.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor
+);
 
 builder.Services.AddMapster();
 builder.Services.RegisterMapsterConfiguration();
@@ -235,6 +263,8 @@ if (useDummyData)
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
+
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
@@ -287,3 +317,13 @@ app.MapHub<MoveBankHub>(
     .RequireCors("Angular");
 
 app.Run();
+
+// An IPv6 client usually has a whole /64 to pick addresses from, so that counts as one client.
+static string ClientNetwork(IPAddress? address)
+{
+    if (address is null) return "unknown";
+    if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+    return address.AddressFamily == AddressFamily.InterNetworkV6
+        ? Convert.ToHexString(address.GetAddressBytes(), 0, 8)
+        : address.ToString();
+}
