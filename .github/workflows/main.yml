@@ -77,14 +77,6 @@ jobs:
           # Optional: set target if firebase.json uses a Hosting deploy target
           # target: your-target-name
 
-      # - name: Install Firebase CLI
-      #   # We install the official command-line tool
-      #   run: npm install -g firebase-tools
-
-      # - name: Deploy to Firebase
-      #   # We run the deploy command directly
-      #   run: firebase deploy --only hosting --token "${{ secrets.FIREBASE_TOKEN }}"
-
   deploy-backend:
     needs: check_paths # Depends on the path checker job
     if: needs.check_paths.outputs.backend == 'true' # Only runs if backend files changed
