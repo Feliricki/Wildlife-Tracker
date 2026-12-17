@@ -66,7 +66,7 @@ jobs:
       - name: Move files to public directory
         run: cp -r ./public/browser/* ./public
 
-        - name: Check Firebase Service Account Secret
+      - name: Check Firebase Service Account Secret
         env:
           SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
