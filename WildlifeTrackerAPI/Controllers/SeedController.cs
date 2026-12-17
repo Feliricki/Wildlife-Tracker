@@ -87,7 +87,8 @@ namespace WildlifeTrackerAPI.Controllers
             {
                 UsersCreated = usersCreated,
                 RolesCreated = rolesCreated,
-                Users = addedUserList
+                // Not the entities: they carry password hashes and security stamps.
+                Users = addedUserList.Select(user => user.UserName)
             });
         }
 

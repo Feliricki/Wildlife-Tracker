@@ -32,14 +32,6 @@ namespace WildlifeTrackerAPI.Controllers
         }
 
         // GET: api/<MoveBankController>
-        [HttpGet(Name = "GetToken")]
-        [Authorize(Roles = $"{RoleNames.Administrator}, {RoleNames.Moderator}")]
-        public async Task<ActionResult<ApiTokenResultDTO>> GetToken()
-        {
-            var response = await _moveBankService.GetApiToken() ?? throw new Exception("Unable to retrieve api token.");
-            return Ok(response);
-        }
-
         [HttpGet(Name = "GetStudy")]
         [ResponseCache(CacheProfileName = "Private-60")]
         public async Task<ActionResult<StudyDTO>> GetStudy(long studyId)
