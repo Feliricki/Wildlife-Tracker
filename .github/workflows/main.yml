@@ -1,4 +1,5 @@
 name: Deploy Frontend and Backend
+
 on:
   push:
     branches:
@@ -6,9 +7,11 @@ on:
   workflow_dispatch:
 
 jobs:
-  # This job always runs first to check which paths have changed
+  # Checks which paths changed (or runs both on manual trigger)
   check_paths:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       frontend: ${{ steps.changes.outputs.frontend }}
       backend: ${{ steps.changes.outputs.backend }}
@@ -16,40 +19,34 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Fetches all history for git diff to work
+          fetch-depth: 2 # Only last 2 commits needed for HEAD^..HEAD diff
 
       - name: Check for file changes
         id: changes
         run: |
-          # Check for changes in the frontend directory
-          if git diff --quiet HEAD^ HEAD -- ./WildlifeTracker; then
-            echo "frontend=false" >> $GITHUB_OUTPUT
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git diff --quiet HEAD^ HEAD -- ./WildlifeTracker; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
           else
-            echo "frontend=true" >> $GITHUB_OUTPUT
+            echo "frontend=false" >> "$GITHUB_OUTPUT"
           fi
 
-          # Check for changes in the backend directory
-          if git diff --quiet HEAD^ HEAD -- ./WildlifeTrackerAPI; then
-            echo "backend=false" >> $GITHUB_OUTPUT
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git diff --quiet HEAD^ HEAD -- ./WildlifeTrackerAPI; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
           else
-            echo "backend=true" >> $GITHUB_OUTPUT
-          fi
-           
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git diff --quiet HEAD^ HEAD -- ./WildlifeTracker; then
-            echo "frontend=true" >> $GITHUB_OUTPUT
-          else
-            echo "frontend=false" >> $GITHUB_OUTPUT
+            echo "backend=false" >> "$GITHUB_OUTPUT"
           fi
 
   deploy-frontend:
-    needs: check_paths # Depends on the path checker job
-    if: needs.check_paths.outputs.frontend == 'true' # Only runs if frontend files changed
+    needs: check_paths
+    if: needs.check_paths.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    
-    # Set a default working directory for all run commands in this job
+    permissions:
+      contents: read
+
     defaults:
       run:
         working-directory: ./WildlifeTracker
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -62,33 +59,24 @@ jobs:
           cache-dependency-path: WildlifeTracker/package-lock.json
 
       - name: Install dependencies
-        # # npm ci installs exactly what package-lock.json specifies and fails if
-        # # it's out of sync with package.json, instead of re-resolving versions.
         run: npm ci
-
-      - name: Clear out previous bundle
-        run: rm -rf ./public/browser/*
 
       - name: Build Angular Project
         run: npm run build -- --configuration production
 
-      - name: Move files to public directory
-        run: cp -r ./public/browser/* ./public
-
-      - name: Clear out previous bundle
-        run: rm -rf ./public/browser/*
+      - name: Flatten Angular browser output into public
+        run: |
+          cp -r ./public/browser/* ./public/
+          rm -rf ./public/browser
 
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
-          repoToken: "${{ secrets.GITHUB_TOKEN }}"
           firebaseServiceAccount: "${{ secrets.FIREBASE_SERVICE_ACCOUNT }}"
           projectId: wildlife-tracker-19823
           entryPoint: ./WildlifeTracker
           channelId: live
-          # Optional: set target if firebase.json uses a Hosting deploy target
-          # target: your-target-name
-
+          
   deploy-backend:
     needs: check_paths # Depends on the path checker job
     if: needs.check_paths.outputs.backend == 'true' # Only runs if backend files changed
