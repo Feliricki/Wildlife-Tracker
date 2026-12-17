@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - master
+  workflow_dispatch:
 
 jobs:
   # This job always runs first to check which paths have changed
@@ -32,6 +33,12 @@ jobs:
             echo "backend=false" >> $GITHUB_OUTPUT
           else
             echo "backend=true" >> $GITHUB_OUTPUT
+          fi
+          
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git diff --quiet HEAD^ HEAD -- ./WildlifeTracker; then
+            echo "frontend=true" >> $GITHUB_OUTPUT
+          else
+            echo "frontend=false" >> $GITHUB_OUTPUT
           fi
 
   deploy-frontend:
