@@ -62,10 +62,12 @@ jobs:
           cache-dependency-path: WildlifeTracker/package-lock.json
 
       - name: Install dependencies
-        run: npm install
         # # npm ci installs exactly what package-lock.json specifies and fails if
         # # it's out of sync with package.json, instead of re-resolving versions.
-        # run: npm ci
+        run: npm ci
+
+      - name: Clear out previous bundle
+        run: rm -rf ./public/browser/*
 
       - name: Build Angular Project
         run: npm run build -- --configuration production
@@ -73,20 +75,8 @@ jobs:
       - name: Move files to public directory
         run: cp -r ./public/browser/* ./public
 
-      - name: Check Firebase Service Account Secret
-        env:
-          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          if [ -z "$SA_JSON" ]; then
-            echo "::error::FIREBASE_SERVICE_ACCOUNT secret is EMPTY! Check Secret Name vs Variables vs Environment Secrets."
-            exit 1
-          fi
-          echo "$SA_JSON" | jq -e '.type == "service_account"' > /dev/null || {
-            echo "::error::FIREBASE_SERVICE_ACCOUNT is not valid service_account JSON!"
-            exit 1
-          }
-          echo "Authenticated SA project_id: $(echo "$SA_JSON" | jq -r '.project_id')"
-          echo "Authenticated SA client_email: $(echo "$SA_JSON" | jq -r '.client_email')"
+      - name: Clear out previous bundle
+        run: rm -rf ./public/browser/*
 
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
