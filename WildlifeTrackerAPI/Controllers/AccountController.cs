@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using WildlifeTrackerAPI.Models;
 using System.IdentityModel.Tokens.Jwt;
 using WildlifeTrackerAPI.Services;
@@ -25,55 +26,50 @@ namespace WildlifeTrackerAPI.Controllers
         private readonly JwtHandler _jwtHandler = jwtHandler;
 
         [HttpPost(Name = "Login")]
+        [EnableRateLimiting(RateLimitPolicies.Login)]
         [ResponseCache(CacheProfileName = "NoCache")]
         public async Task<ActionResult<LoginResultDTO>> Login(LoginRequestDTO loginRequest)
         {
-            try
-            {
-                //Console.WriteLine($"Got login request {JsonSerializer.Serialize(loginRequest)}");
-                if (ModelState.IsValid)
-                {
-                    var userByName = await _userManager.FindByNameAsync(loginRequest.UserName);
-                    var userByEmail = await _userManager.FindByEmailAsync(loginRequest.UserName);
-                    if (userByName == null && userByEmail == null)
-                    {
-                        throw new Exception("Invalid username or email.");
-                    }
-                    if ((userByName != null && await _userManager.CheckPasswordAsync(userByName, loginRequest.Password)) ||
-                        (userByEmail != null && await _userManager.CheckPasswordAsync(userByEmail, loginRequest.Password)))
-                    {
-                        userByName ??= userByEmail;
-                        var sesssionToken = await _jwtHandler.GetTokenAsync(user: userByName!);
-                        var jwt = new JwtSecurityTokenHandler().WriteToken(sesssionToken);
+            var user = await _userManager.FindByNameAsync(loginRequest.UserName)
+                ?? await _userManager.FindByEmailAsync(loginRequest.UserName);
 
-                        var roles = await _jwtHandler.GetRolesFromUserAsync(userByName!);
-                        return Ok(new LoginResultDTO()
-                        {
-                            Success = true,
-                            Message = "Login successful",
-                            Roles = roles,
-                            Token = jwt
-                        });
-                    }
-                    else
-                    {
-                        throw new Exception("Invalid password.");
-                    }
-                }
-                else
-                {
-                    throw new Exception("Invalid username or password.");
-                }
-            }
-            catch (Exception e)
+            if (user is null || await _userManager.IsLockedOutAsync(user))
             {
-                return Unauthorized(new LoginResultDTO()
-                {
-                    Success = false,
-                    Message = e.Message,
-                });
+                // Hash anyway, so these don't answer much faster than a wrong password.
+                _userManager.PasswordHasher.HashPassword(user ?? new ApplicationUser(), loginRequest.Password);
+                return LoginFailed();
             }
+
+            // Count the attempt before checking it. Of several simultaneous attempts only one can save
+            // the count, so guessing in parallel doesn't get around the lockout.
+            if (!(await _userManager.AccessFailedAsync(user)).Succeeded
+                || !await _userManager.CheckPasswordAsync(user, loginRequest.Password))
+            {
+                return LoginFailed();
+            }
+
+            await _userManager.ResetAccessFailedCountAsync(user);
+            // Counting this attempt locks the account if it was the last one allowed.
+            if (await _userManager.IsLockedOutAsync(user))
+            {
+                await _userManager.SetLockoutEndDateAsync(user, null);
+            }
+
+            var sessionToken = await _jwtHandler.GetTokenAsync(user);
+            return Ok(new LoginResultDTO()
+            {
+                Success = true,
+                Message = "Login successful",
+                Roles = await _jwtHandler.GetRolesFromUserAsync(user),
+                Token = new JwtSecurityTokenHandler().WriteToken(sessionToken),
+            });
         }
+
+        private UnauthorizedObjectResult LoginFailed() => Unauthorized(new LoginResultDTO()
+        {
+            Success = false,
+            Message = "Invalid username or password.",
+        });
 
         [HttpPost(Name = "Register")]
         [ResponseCache(CacheProfileName = "NoCache")]

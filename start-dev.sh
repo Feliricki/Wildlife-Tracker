@@ -164,7 +164,8 @@ run_service() {
     shift 2
     if [ "$LAUNCH_MODE" = "inline" ]; then
         cd "$dir"
-        "$@" &
+        # Not the keyboard: with job control on (set -m), a background job that uses it gets suspended.
+        "$@" < /dev/null &
         LAST_PID=$!
         cd "$PROJECT_ROOT"
     elif ! open_in_terminal "$title" "$PROJECT_ROOT/$dir" "$*"; then

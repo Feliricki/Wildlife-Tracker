@@ -52,7 +52,7 @@ export class LoginComponent extends BaseFormComponent implements OnInit {
         },
         error: (err) => {
           console.log(err);
-          if (err.status == 401) {
+          if (err.status === 401 || err.status === 429) {
             this.loginResult = err.error;
           }
         },

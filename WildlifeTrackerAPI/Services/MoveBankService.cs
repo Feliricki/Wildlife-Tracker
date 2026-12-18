@@ -23,7 +23,6 @@ namespace WildlifeTrackerAPI.Services
 {
     public interface IMoveBankService
     {
-        Task<ApiTokenResultDTO?> GetApiToken();
         Task<ApiResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin);
         Task<StudyDTO?> GetStudyAsync(long studyId, bool isUserAdmin);
         Task<bool> CanAccessStudyAsync(long studyId, bool isUserAdmin);
@@ -411,8 +410,6 @@ namespace WildlifeTrackerAPI.Services
             return "Date: " + date.ToLongDateString() + " Time: " + date.ToLongTimeString();
         }
 
-        public Task<ApiTokenResultDTO?> GetApiToken() => _tokenProvider.GetApiToken();
-
         public async Task<HttpResponseMessage?> DirectRequestEvents(EventRequest request)
         {
             var parameters = new Dictionary<string, string?>();
@@ -463,7 +460,7 @@ namespace WildlifeTrackerAPI.Services
             (string, string)[]? headers = null,
             bool authorizedUser = false)
         {
-            var secretObj = await GetApiToken();
+            var secretObj = await _tokenProvider.GetApiToken();
             var uri = _httpClient.BaseAddress!.OriginalString + "direct-read";
 
             // Adding Parameters
@@ -524,7 +521,7 @@ namespace WildlifeTrackerAPI.Services
             (string, string)[]? headers = null,
             bool authorizedUser = false)
         {
-            var secretObj = await GetApiToken();
+            var secretObj = await _tokenProvider.GetApiToken();
             var uri = _httpClient.BaseAddress!.OriginalString;
 
             if (!authorizedUser)

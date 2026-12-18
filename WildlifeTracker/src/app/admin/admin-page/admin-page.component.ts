@@ -29,15 +29,17 @@ export class AdminPageComponent {
 
     this.loadingState.set("loading");
     this.adminService.updateStudies().pipe(
-      timeout(60 * 60 * 2) // two minutes
+      timeout(2 * 60 * 1000) // two minutes
     )
       .subscribe({
         next: result => {
           this.updateResult.set(result);
+          this.openSnackBar(`Studies: ${result.rowsAdded} added, ${result.rowsUpdated} updated, ${result.rowsRemoved} hidden.`);
         },
         error: error => {
           console.error(error);
           this.loadingState.set("error");
+          this.openSnackBar(error.error?.detail ?? "Updating studies failed.");
         },
         complete: () => {
           this.loadingState.set("standby");

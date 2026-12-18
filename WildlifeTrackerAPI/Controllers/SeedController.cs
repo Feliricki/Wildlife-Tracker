@@ -27,13 +27,15 @@ namespace WildlifeTrackerAPI.Controllers
         private readonly IWebHostEnvironment _env;
         private readonly IConfiguration _configuration;
         private readonly IMoveBankService _moveBankService;
+        private readonly IApiCachingService _cachingService;
         public SeedController(
             ApplicationDbContext context,
             RoleManager<IdentityRole> roleManager,
             UserManager<ApplicationUser> userManager,
             IWebHostEnvironment env,
             IConfiguration configuration,
-            IMoveBankService moveBankService
+            IMoveBankService moveBankService,
+            IApiCachingService cachingService
             )
         {
             _context = context;
@@ -42,6 +44,7 @@ namespace WildlifeTrackerAPI.Controllers
             _env = env;
             _configuration = configuration;
             _moveBankService = moveBankService;
+            _cachingService = cachingService;
         }
 
         [HttpPost(Name = "CreateDefaultUser")]
@@ -87,7 +90,8 @@ namespace WildlifeTrackerAPI.Controllers
             {
                 UsersCreated = usersCreated,
                 RolesCreated = rolesCreated,
-                Users = addedUserList
+                // Not the entities: they carry password hashes and security stamps.
+                Users = addedUserList.Select(user => user.UserName)
             });
         }
 
@@ -144,6 +148,11 @@ namespace WildlifeTrackerAPI.Controllers
             }
         }
 
+        // Above this many, losing over half of the public studies is taken to be a bad response from MoveBank.
+        private const int MaxUncheckedPublicLosses = 10;
+        private const int MaxLicenseTypeLength = 10;
+        private const int MaxNameLength = 200;
+
         private readonly Expression<Func<Studies, bool>> ValidLicenseExp = study => study.LicenseType == "CC_0" || study.LicenseType == "CC_BY" || study.LicenseType == "CC_BY_NC";
 
         [HttpPost(Name = "UpdateStudies")]
@@ -162,17 +171,25 @@ namespace WildlifeTrackerAPI.Controllers
                 using var stream = new StreamReader(await response.Content.ReadAsStreamAsync(), Encoding.UTF8);
                 using var csvReader = new CsvReader(stream, CultureInfo.InvariantCulture);
 
-                IAsyncEnumerable<StudiesRecord> records = csvReader.GetRecordsAsync<StudiesRecord>();
-                Dictionary<long, Studies> existingStudies = _context.Studies.AsNoTracking().ToDictionary(o => o.Id);
-                Console.WriteLine($"There are {await _context.Studies.AsNoTracking().CountAsync()} studies in the database");
+                var records = await csvReader.GetRecordsAsync<StudiesRecord>().ToListAsync();
+                // Without license types, every study would be saved as unlicensed.
+                if (records.Count == 0 || csvReader.HeaderRecord?.Contains("license_type") != true)
+                {
+                    return RefuseUpdate("MoveBank's response had no studies or no license types.");
+                }
+
+                var existingStudies = await _context.Studies.ToDictionaryAsync(o => o.Id);
+                var isLicensePublic = ValidLicenseExp.Compile();
+                bool IsPublic(Studies study) => study.IHaveDownloadAccess && isLicensePublic(study);
+                var publicBefore = existingStudies.Values.Where(IsPublic).ToList();
+                var qualifyingIds = new HashSet<long>();
 
                 int rowsSkipped = 0;
                 int rowsAdded = 0;
                 int rowsRemoved = 0;
                 int rowsUpdated = 0;
 
-                var newStudies = new Dictionary<long, Studies>();
-                await foreach (var record in records)
+                foreach (var record in records)
                 {
                     if (record is null || string.IsNullOrEmpty(record.Name))
                     {
@@ -198,10 +215,11 @@ namespace WildlifeTrackerAPI.Controllers
                         Id = record.Id,
                         IsTest = record.IsTest,
                         LicenseTerms = record.LicenseTerms ?? "",
-                        LicenseType = record.LicenseType ?? "",
+                        // Blank, not cut short: a shortened license could read as an open one.
+                        LicenseType = record.LicenseType is { Length: <= MaxLicenseTypeLength } license ? license : "",
                         MainLocationLat = record.MainLocationLat ?? "",
                         MainLocationLon = record.MainLocationLon ?? "",
-                        Name = record.Name ?? "",
+                        Name = record.Name.Length > MaxNameLength ? record.Name[..MaxNameLength] : record.Name,
                         NumberOfDeployments = record.NumberOfDeployments ?? 0,
                         NumberOfIndividuals = record.NumberOfIndividuals ?? 0,
                         NumberOfTags = record.NumberOfTags ?? 0,
@@ -224,31 +242,48 @@ namespace WildlifeTrackerAPI.Controllers
                         ContactPersonName = record.ContactPersonName ?? "",
                     };
 
-                    newStudies.Add(study.Id, study);
-                    if (existingStudies.ContainsKey(study.Id))
+                    qualifyingIds.Add(study.Id);
+                    if (existingStudies.TryGetValue(study.Id, out var existingStudy))
                     {
-                        Studies existingStudy = existingStudies[study.Id];
-                        // TODO: Map the values from the new entity to the old one.
-                        existingStudy.Adapt(study);
-                        _context.Studies.Update(study);
-                        rowsUpdated++;
+                        var entry = _context.Entry(existingStudy);
+                        entry.CurrentValues.SetValues(study);
+                        if (entry.State == EntityState.Modified) rowsUpdated++;
                     }
-                }                
+                    else
+                    {
+                        _context.Studies.Add(study);
+                        rowsAdded++;
+                    }
+                }
+
+                // Hidden rather than deleted, so a study comes back if it qualifies again.
+                foreach (var study in existingStudies.Values.Where(o => o.IHaveDownloadAccess && !qualifyingIds.Contains(o.Id)))
+                {
+                    study.IHaveDownloadAccess = false;
+                    rowsRemoved++;
+                }
+
+                var publicLost = publicBefore.Count(study => !IsPublic(study));
+                if (publicLost > MaxUncheckedPublicLosses && publicLost * 2 > publicBefore.Count)
+                {
+                    return RefuseUpdate($"It would have hidden {publicLost} of the {publicBefore.Count} public studies.");
+                }
 
                 Console.WriteLine("Commiting updated rows to the database.");
-                using var transaction = _context.Database.BeginTransaction();
-                _context.Database.ExecuteSqlRaw("SET IDENTITY_INSERT Studies ON");
+                await using var transaction = await _context.Database.BeginTransactionAsync();
+                // Study IDs are MoveBank's, and only SQL Server needs telling before it accepts them.
+                var needsIdentityInsert = rowsAdded > 0 && _context.Database.IsSqlServer();
+                if (needsIdentityInsert) await _context.Database.ExecuteSqlRawAsync("SET IDENTITY_INSERT Studies ON");
                 var dbChanges = await _context.SaveChangesAsync();
                 Console.WriteLine($"{dbChanges} total database changes");
-                _context.Database.ExecuteSqlRaw("SET IDENTITY_INSERT Studies OFF");
-                transaction.Commit();
+                if (needsIdentityInsert) await _context.Database.ExecuteSqlRawAsync("SET IDENTITY_INSERT Studies OFF");
+                await transaction.CommitAsync();
 
-                var savedChanges = await _context.SaveChangesAsync();
-                Console.WriteLine($"savedChanges = {savedChanges}");
+                _cachingService.Clear();
 
                 return new JsonResult(new
                 {
-                    RowSkipped = rowsSkipped,
+                    RowsSkipped = rowsSkipped,
                     RowsAdded = rowsAdded,
                     RowsUpdated = rowsUpdated,
                     RowsRemoved = rowsRemoved,
@@ -266,6 +301,12 @@ namespace WildlifeTrackerAPI.Controllers
                 return StatusCode(StatusCodes.Status500InternalServerError, exceptionDetails);
             }
         }
+
+        private ObjectResult RefuseUpdate(string reason) => Conflict(new ProblemDetails
+        {
+            Detail = $"Nothing was changed. {reason}",
+            Status = StatusCodes.Status409Conflict,
+        });
 
         // Make sure this method requires proper authorization.
         [HttpPost(Name = "InitializeDB")]
