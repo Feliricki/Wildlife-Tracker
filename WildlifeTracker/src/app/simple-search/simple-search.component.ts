@@ -6,8 +6,8 @@ import { FormControl, FormsModule, ReactiveFormsModule, FormBuilder } from '@ang
 import { PageEvent, MatPaginatorModule } from '@angular/material/paginator';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatTableDataSource, MatTableModule } from '@angular/material/table'
-import { ENAAPIService } from '../external services/ENA-API/ena-api.service';
-import { WikipediaSearchService } from '../external services/wikipedia/wikipedia-search.service';
+import { ENAAPIService } from '../external-services/ENA-API/ena-api.service';
+import { WikipediaSearchService } from '../external-services/wikipedia/wikipedia-search.service';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatOptionModule } from '@angular/material/core';
 import { MatInputModule } from '@angular/material/input';
@@ -26,7 +26,7 @@ import { MatSelectModule } from '@angular/material/select';
 // Import state services
 import { UIStateService } from '../services/ui-state.service';
 import { MapStateService } from '../services/map-state.service';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 
 interface WikiLinks {
   title: string;
@@ -136,7 +136,7 @@ export class SimpleSearchComponent implements OnInit {
 
   private setupStateSubscriptions(): void {
     // Watch for studies changes from the map state service
-    this.mapStateService.studies$
+    toObservable(this.mapStateService.studies)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(studies => {
         if (studies && studies.size > 0) {

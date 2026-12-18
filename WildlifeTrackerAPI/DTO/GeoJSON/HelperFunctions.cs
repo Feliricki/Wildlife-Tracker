@@ -6,17 +6,6 @@ namespace WildlifeTrackerAPI.DTO.GeoJSON;
 public static class HelperFunctions
 {
     private const double RadiusKilometers = 6371;
-    public static double GetTotalDistanceHelper(IndividualEventDTO events)
-    {
-        return events.Locations.Aggregate(Tuple.Create<double, LocationJsonDTO>
-            (0, events.Locations[0]), (prev, location) =>
-            {
-                var distance = double.IsNaN(EuclideanDistance(prev.Item2, location)) ? 0 : EuclideanDistance(prev.Item2, location);
-                return Tuple.Create(prev.Item1 + distance, location);
-            }).Item1;
-    }
-
-
     public static string CreateContentHelper(
         string localIdentifier, 
         LocationJsonDTO curLocation, 
@@ -53,18 +42,6 @@ public static class HelperFunctions
         return string.Join(" ", ret);
     }
 
-    // These methods potentially return a NaN value.
-    public static double EuclideanDistance(LocationJsonDTO point1, LocationJsonDTO point2)
-    {
-        var list1 = new List<double> { point1.LocationLong, point1.LocationLat };
-        var list2 = new List<double> { point2.LocationLong, point2.LocationLat };
-        return EuclideanDistance(list1, list2);
-    }
-    public static double EuclideanDistance(IReadOnlyList<double> point1, IReadOnlyList<double> point2)
-    {
-        return Math.Sqrt(Math.Pow(point1[0] - point2[0], 2) + Math.Pow(point1[1] - point2[1], 2));
-    }
-
     public static TimeSpan TimeDelta(long currentTime, long nextTime)
     {
         var currentDate = DateTimeOffset.FromUnixTimeMilliseconds(currentTime);
@@ -73,10 +50,6 @@ public static class HelperFunctions
         return nextDate - currentDate;
     }
 
-    public static DateTime TimestampToDateTime(long timestamp)
-    {
-        return DateTimeOffset.FromUnixTimeMilliseconds(timestamp).LocalDateTime;
-    }
     public static string FormatTimestamp(long timestamp)
     {
         var date = DateTimeOffset.FromUnixTimeMilliseconds(timestamp).LocalDateTime;

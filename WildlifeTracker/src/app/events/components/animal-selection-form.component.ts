@@ -11,7 +11,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatSortModule } from '@angular/material/sort';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatIconModule } from '@angular/material/icon';
-import { EventProfile } from '../animal-data-panel.component';
+import { EventProfileOption } from '../event-profile-options';
 import { SourceState } from '../../HelperTypes/FormDataSource';
 import { FormDataSource } from '../../HelperTypes/FormDataSource';
 import { TagJsonDTO } from '../../studies/JsonResults/TagJsonDTO';
@@ -181,7 +181,7 @@ import { IndividualJsonDTO } from '../../studies/JsonResults/IndividualJsonDTO';
 export class AnimalSelectionFormComponent {
   @Input() eventForm!: FormGroup;
   @Input() tableSource!: FormDataSource;
-  @Input() eventProfilesOptions!: EventProfile[];
+  @Input() eventProfilesOptions!: readonly EventProfileOption[];
   @Input() selectedEventProfile!: string;
   @Input() currentLocationSensors!: Signal<string[]>;
   @Input() isMobile: boolean = false;

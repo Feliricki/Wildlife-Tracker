@@ -1,22 +1,11 @@
-using System.Net;
-using System.Net.Sockets;
-using System.Threading.RateLimiting;
-using Amazon.Runtime;
-using Amazon.SecretsManager;
 using Mapster;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
-using WildlifeTrackerAPI.Constants;
-using WildlifeTrackerAPI.DTO;
 using WildlifeTrackerAPI.Hubs;
 using WildlifeTrackerAPI.Mappings;
-using WildlifeTrackerAPI.Models;
 using WildlifeTrackerAPI.Repositories;
 using WildlifeTrackerAPI.Services;
+using WildlifeTrackerAPI.Startup;
 using ExceptionHandlerMiddleware = WildlifeTrackerAPI.Middleware.ExceptionHandlerMiddleware;
 #if DEBUG
 using WildlifeTrackerAPI.DummyData;
@@ -49,30 +38,7 @@ else
     });
 }
 
-builder.Services.AddCors(options =>
-{
-    // NOTE:Change this in the future
-    options.AddPolicy(
-        name: "Angular",
-        cfg =>
-        {
-            cfg.WithOrigins(builder.Configuration["AllowedCORS"]!);
-            cfg.AllowAnyHeader();
-            cfg.AllowAnyMethod();
-            cfg.AllowCredentials();
-        }
-    );
-
-    options.AddPolicy(
-        name: "AnyOrigin",
-        cfg =>
-        {
-            cfg.AllowAnyOrigin();
-            cfg.AllowAnyHeader();
-            cfg.AllowAnyMethod();
-        }
-    );
-});
+builder.Services.AddCorsPolicies(builder.Configuration);
 
 builder.Services.AddControllers(options =>
 {
@@ -93,105 +59,26 @@ builder.Services.AddControllers(options =>
     );
 });
 
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 builder.Services.AddHealthChecks();
 
-// Custom Services
-//builder.Services.AddTransient<IMoveBankService, MoveBankService>();
-builder.Services.AddHttpClient<IMoveBankService, MoveBankService>(client =>
+builder.Services.AddHttpClient<IMoveBankClient, MoveBankClient>(client =>
 {
     client.BaseAddress = new Uri("https://www.movebank.org/movebank/service/");
     client.Timeout = TimeSpan.FromSeconds(20);
 });
 
+builder.Services.AddScoped<IMoveBankService, MoveBankService>();
 builder.Services.AddSingleton<IMoveBankTokenProvider, MoveBankTokenProvider>();
 builder.Services.AddHttpContextAccessor();
 
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-{
-    var connectionString = builder.Environment.IsDevelopment()
-        ? builder.Configuration["TestConnectionStrings:DefaultConnection"]
-        : builder.Configuration["ConnectionStrings:DefaultConnection"];
+builder.Services.AddDatabase(builder.Configuration, builder.Environment);
 
-    if (string.IsNullOrEmpty(connectionString))
-    {
-        throw new InvalidOperationException("Database connection string is not configured.");
-    }
+builder.Services.AddIdentityAndJwt(builder.Configuration);
 
-    options.UseSqlServer(
-        connectionString,
-        optionsBuilder =>
-        {
-            optionsBuilder.CommandTimeout(60);
-        }
-    );
-});
-
-builder
-    .Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
-    {
-        options.Password.RequireDigit = true;
-        options.Password.RequireLowercase = true;
-        options.Password.RequireUppercase = true;
-        options.Password.RequireNonAlphanumeric = true;
-        options.Password.RequiredLength = 12;
-
-        options.Lockout.MaxFailedAccessAttempts = 10;
-        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
-    })
-    .AddEntityFrameworkStores<ApplicationDbContext>();
-
-// AUTHENTICATION
-builder
-    .Services.AddAuthentication(options =>
-    {
-        options.DefaultAuthenticateScheme =
-            options.DefaultChallengeScheme =
-            options.DefaultForbidScheme =
-            options.DefaultScheme =
-            options.DefaultSignInScheme =
-            options.DefaultSignOutScheme =
-                JwtBearerDefaults.AuthenticationScheme;
-    })
-    .AddJwtBearer(options =>
-    {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            RequireExpirationTime = true,
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["JwtSettings:Issuer"],
-            ValidAudience = builder.Configuration["JwtSettings:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(
-                System.Text.Encoding.UTF8.GetBytes(
-                    builder.Configuration["JwtSettings:SecurityKey"]!
-                )
-            ),
-        };
-    });
-
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = 429;
-
-    options.AddPolicy(
-        RateLimitPolicies.Login,
-        context => RateLimitPartition.GetFixedWindowLimiter(
-            ClientNetwork(context.Connection.RemoteIpAddress),
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }
-        )
-    );
-    options.OnRejected = async (context, cancellationToken) =>
-        await context.HttpContext.Response.WriteAsJsonAsync(
-            new LoginResultDTO { Success = false, Message = "Too many attempts. Try again in a minute." },
-            cancellationToken
-        );
-});
+builder.Services.AddRateLimiting();
 
 // Cloudflare -> nginx (this machine) -> here. Only loopback is believed, and only for the last hop,
 // so nginx has to restore the visitor from CF-Connecting-IP (real_ip module) before forwarding it.
@@ -202,55 +89,14 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 builder.Services.AddMapster();
 builder.Services.RegisterMapsterConfiguration();
 
-builder.Services.AddSingleton<IAutoCompleteService, AutoCompleteService>();
-
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<JwtHandler>();
 
-// Amazon Key Vault Services
-var awsOptions = builder.Configuration.GetAWSOptions();
+builder.Services.AddAwsSecrets(builder.Configuration);
 
-var accessKey = builder.Configuration["AWS:AccessKey"];
-var secretKey = builder.Configuration["AWS:SecretKey"];
+builder.Services.AddSignalRStreaming();
 
-if (string.IsNullOrEmpty(accessKey) || string.IsNullOrEmpty(secretKey))
-{
-    throw new InvalidOperationException(
-        "AWS credentials are not properly configured. Check AWS:AccessKey and AWS:SecretKey settings."
-    );
-}
-
-awsOptions.Credentials = new BasicAWSCredentials(accessKey, secretKey);
-builder.Services.AddDefaultAWSOptions(awsOptions);
-builder.Services.AddAWSService<IAmazonSecretsManager>();
-
-builder
-    .Services.AddSignalR(options =>
-    {
-        options.DisableImplicitFromServicesParameters = true;
-        // Set up the client to send pings every second.
-        options.KeepAliveInterval = TimeSpan.FromSeconds(10);
-        options.MaximumParallelInvocationsPerClient = 1;
-        options.HandshakeTimeout = TimeSpan.FromSeconds(15);
-    })
-    .AddMessagePackProtocol(options =>
-    {
-        options.SerializerOptions = MessagePack.MessagePackSerializerOptions.Standard.WithSecurity(
-            MessagePack.MessagePackSecurity.UntrustedData
-        );
-    });
-
-builder.Services.AddResponseCaching(options =>
-{
-    options.MaximumBodySize = 64 * 1024 * 1024; // 64 MB
-    options.SizeLimit = 100 * 1024 * 1024; // 100 MB
-});
-
-builder.Services.AddMemoryCache(options =>
-{
-    options.SizeLimit = 64 * 1024 * 1024; // Approximate bytes, see ApiCachingService
-    options.TrackStatistics = true;
-});
+builder.Services.AddCaching();
 
 builder.Services.AddScoped<IStudyRepository, StudyRepository>();
 builder.Services.AddSingleton<IApiCachingService, ApiCachingService>();
@@ -317,13 +163,3 @@ app.MapHub<MoveBankHub>(
     .RequireCors("Angular");
 
 app.Run();
-
-// An IPv6 client usually has a whole /64 to pick addresses from, so that counts as one client.
-static string ClientNetwork(IPAddress? address)
-{
-    if (address is null) return "unknown";
-    if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-    return address.AddressFamily == AddressFamily.InterNetworkV6
-        ? Convert.ToHexString(address.GetAddressBytes(), 0, 8)
-        : address.ToString();
-}

@@ -1,12 +1,12 @@
 import { Injectable } from '@angular/core';
-import { luma } from '@luma.gl/core';
+import { Device, luma } from '@luma.gl/core';
 import { webgl2Adapter } from '@luma.gl/webgl';
 
 @Injectable({
   providedIn: 'root'
 })
 export class LumaDeviceService {
-  private device: any;
+  private device?: Device;
 
   async initializeDevice() {
     if (!this.device) {

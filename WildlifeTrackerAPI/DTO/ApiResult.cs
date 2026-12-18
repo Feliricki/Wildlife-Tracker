@@ -52,7 +52,6 @@ namespace WildlifeTrackerAPI.DTO
             string? filterColumn = null,
             string? filterQuery = null)
         {
-            Console.WriteLine("Calling apiCreate Create (cache hit)");
             var list = source.ToList();
             var queryable = list.AsQueryable();
 
@@ -65,7 +64,6 @@ namespace WildlifeTrackerAPI.DTO
             var count = queryable.Count();
             if (!string.IsNullOrEmpty(sortColumn) && !string.IsNullOrEmpty(sortOrder) && IsValidProperty(sortColumn))
             {
-                Console.WriteLine($"Sorting: Column={sortColumn} Order={sortOrder}");
                 sortOrder = !string.IsNullOrEmpty(sortOrder)
                     && sortOrder.ToUpper() == "ASC"
                     ? "ASC"
@@ -105,7 +103,6 @@ namespace WildlifeTrackerAPI.DTO
             string? filterQuery = null
             )
         {
-            Console.WriteLine("Calling ApiResult CreateAsync");
 
             // If the filterColumn and the filterQuery has been set then filter using said query
             // Tentatively, filterColumn will always be the 'name' column

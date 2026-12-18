@@ -1,8 +1,8 @@
 <!--NOTE:On small screens this button is disabled.-->
-<!-- @if (!(XSmallScreen$ | async)) { -->
+<!-- @if (!isExtraSmallScreen()) { -->
 
-@if (!(smallScreen$ | async)) {
-<button mat-mini-fab [hidden]="!mapLoaded()" class="left-toggle-button" (click)="toggleSearchNav()"
+@if (!isSmallScreen()) {
+<button mat-mini-fab [hidden]="!mapLoaded()" class="left-toggle-button" (click)="toggleLeftPanel()"
   [@leftPanelOpened]="leftPanelOpen()">
   @if (leftPanelOpen()) {
   <mat-icon>chevron_left</mat-icon>
@@ -12,8 +12,8 @@
 </button>
 }
 
-@if (!(smallScreen$ | async) && mapLoaded()) {
-<button mat-mini-fab [hidden]="!mapLoaded()" class="right-toggle-button" (click)="toggleEventNav()"
+@if (!isSmallScreen() && mapLoaded()) {
+<button mat-mini-fab [hidden]="!mapLoaded()" class="right-toggle-button" (click)="toggleRightPanel()"
   [@rightPanelOpened]="rightPanelOpen()">
   @if (rightPanelOpen()) {
   <mat-icon>chevron_right</mat-icon>
@@ -24,7 +24,7 @@
 } @else {
 
 @if (!rightPanelOpen() && !leftPanelOpen()){
-<button mat-fab [hidden]="!mapLoaded()" @rightToggleClick class="right-toggle-button-small" (click)="openRightNav()">
+<button mat-fab [hidden]="!mapLoaded()" @rightToggleClick class="right-toggle-button-small" (click)="openRightPanel()">
   <mat-icon>chevron_left</mat-icon>
 </button>
 }
@@ -35,7 +35,7 @@
 <mat-sidenav-container class="sidenav-container" [hasBackdrop]="false">
 
   <mat-sidenav mode="over" [opened]="leftPanelOpen()" [fixedInViewport]="true" class="sidenav" [disableClose]="true"
-    [ngStyle]="(XSmallScreen$ | async) ? leftNavSmallStyle : leftNavLargeStyle">
+    [ngStyle]="isExtraSmallScreen() ? leftNavSmallStyle : leftNavLargeStyle">
 
     <div class="search-container">
 
@@ -49,7 +49,7 @@
   <mat-sidenav-content class="sidenav-content">
 
     <!-- NOTE: This is another sidenav within the outer sidenav -->
-    <mat-sidenav class="right-sidenav" [ngStyle]="(smallScreen$ | async) ? {} : rightNavStyle"
+    <mat-sidenav class="right-sidenav" [ngStyle]="isSmallScreen() ? {} : rightNavStyle"
       [opened]="rightPanelOpen()" position="end" [disableClose]="true" mode="over" [fixedInViewport]="true">
 
       <app-events>
@@ -67,7 +67,7 @@
         <!-- TODO:Change the color of this button and change to a mini fab on smaller screens. -->
         <mat-toolbar class="dense-3" id="toolbar">
 
-          @if (XSmallScreen$ | async) {
+          @if (isExtraSmallScreen()) {
           <button mat-mini-fab [ngStyle]="menuXSmallStyle" class="menu-button" [matMenuTriggerFor]="mainMenu">
             <mat-icon>menu</mat-icon>
           </button>
@@ -83,30 +83,17 @@
 
             <!-- INFO:Main menu section-->
             <mat-menu #mainMenu="matMenu" xPosition="after" yPosition="below">
-                <!-- INFO:Removed the Google Map Option for now -->
-              <!-- <button mat-menu-item [matMenuTriggerFor]="settingsMenu">Settings</button> -->
-              <button mat-menu-item (click)="gotoReferences()">Acknowledgements</button>
+              <button mat-menu-item (click)="goTo('/references')">Acknowledgements</button>
               <a mat-menu-item href="https://github.com/Feliricki/Wildlife-Tracker" target="_blank">GitHub</a>
-              <button mat-menu-item (click)="gotoLoginPage()">Login</button>
+              <button mat-menu-item (click)="goTo('/login')">Login</button>
               @if (isAdmin()){
-                  <button mat-menu-item (click)="gotoAdminPage()">Admin Page</button>
+                  <button mat-menu-item (click)="goTo('/admin-page')">Admin Page</button>
               }
             </mat-menu>
 
-            <!-- <mat-menu #settingsMenu="matMenu"> -->
-            <!--   <button mat-menu-item [matMenuTriggerFor]="basemaps">Change Base Map</button> -->
-            <!-- </mat-menu> -->
 
-            <mat-menu #basemaps="matMenu" XPosition="before" yPosition="below">
-              <button mat-menu-item (click)="setBaseMap('google')">
-                Google Maps
-              </button>
-              <button mat-menu-item (click)="setBaseMap('mapbox')">
-                Mapbox
-              </button>
-            </mat-menu>
 
-            @if (XSmallScreen$ | async) {
+            @if (isExtraSmallScreen()) {
             <button mat-mini-fab id="mini-fab-layer" class="extended-fab" [matMenuTriggerFor]="layerMenu">
               <mat-icon>layers</mat-icon>
             </button>
@@ -118,54 +105,14 @@
             }
 
             <mat-menu #layerMenu="matMenu" xPosition="after" yPosition="below">
-              <mat-radio-group class="layer-radio-group" [(ngModel)]="radioGroupValue">
-                @for (layerOptions of layerMenuOptions;track layerOptions[0]) {
-                <mat-radio-button [value]="layerOptions[1]" (change)="layerOptionSelected($event)"
-                  class="layer-radio-button">{{ layerOptions[0] }}
-                </mat-radio-button>
+              <mat-radio-group class="layer-radio-group" [value]="currentLayer()" (change)="selectLayer($event)">
+                @for (option of layerMenuOptions; track option.type) {
+                <mat-radio-button [value]="option.type" class="layer-radio-button">{{ option.label }}</mat-radio-button>
                 }
               </mat-radio-group>
             </mat-menu>
 
 
-            @if (activeMap() === 'google') {
-            <mat-button-toggle-group class="toggle-group">
-
-              <mat-button-toggle (click)="setMapTypeGoogle(checkboxMap.checked ? 'terrain' : 'roadmap')"
-                [matMenuTriggerFor]="roadMap">
-                @if (!(XSmallScreen$ | async)){
-                <mat-icon>map</mat-icon>
-                }
-                Map
-              </mat-button-toggle>
-              <mat-button-toggle (click)="setMapTypeGoogle(checkboxSatellite.checked ? 'hybrid' : 'satellite')"
-                [matMenuTriggerFor]="Satellitemenu">
-                @if (!(XSmallScreen$ | async)){
-                <mat-icon>satellite</mat-icon>
-                }
-                Satellite
-              </mat-button-toggle>
-
-              <mat-menu #roadMap="matMenu" xPosition="after" yPosition="below">
-
-                <button mat-menu-item>
-                  <mat-checkbox #checkboxMap color="primary" value="roadmap" (change)="setMapTypeCheckbox($event)">
-                    Terrain
-                  </mat-checkbox>
-                </button>
-
-              </mat-menu>
-
-              <mat-menu #Satellitemenu="matMenu" xPosition="after" yPosition="below">
-                <button mat-menu-item>
-                  <mat-checkbox #checkboxSatellite color="primary" value="satellite"
-                    (change)="setMapTypeCheckbox($event)">
-                    Label
-                  </mat-checkbox>
-                </button>
-              </mat-menu>
-            </mat-button-toggle-group>
-            }
 
 
             <button mat-mini-fab matRipple class="marker-toggle" (click)="toggleMarkerVisibility()" color="primary"
@@ -185,7 +132,7 @@
       </div>
       } @else {
       <mat-toolbar class="dense-3" id="toolbar">
-        @if (XSmallScreen$ | async) {
+        @if (isExtraSmallScreen()) {
         <button mat-mini-fab [ngStyle]="menuXSmallStyle" class="menu-button" [matMenuTriggerFor]="mainMenu">
           <mat-icon>menu</mat-icon>
         </button>
@@ -195,50 +142,22 @@
         </button>
         }
         <mat-menu #mainMenu="matMenu" xPosition="after" yPosition="below">
-            <!-- TODO: Fix the Google map implementation down the line -->
-          <!-- <button mat-menu-item [matMenuTriggerFor]="settingsMenu">Settings</button> -->
-          <button mat-menu-item (click)="gotoReferences()">References</button>
+          <button mat-menu-item (click)="goTo('/references')">References</button>
           <a mat-menu-item href="https://github.com/Feliricki/Wildlife-Tracker" target="_blank">GitHub</a>
         </mat-menu>
 
-        <!-- <mat-menu #settingsMenu="matMenu"> -->
-        <!--   <button mat-menu-item [matMenuTriggerFor]="basemaps">Change Base Map</button> -->
-        <!-- </mat-menu> -->
 
-        <!-- <mat-menu #basemaps="matMenu" XPosition="before" yPosition="below"> -->
-        <!--   <button mat-menu-item (click)="setBaseMap('google')"> -->
-        <!--     Google Maps -->
-        <!--   </button> -->
-        <!--   <button mat-menu-item (click)="setBaseMap('mapbox')"> -->
-        <!--     Mapbox -->
-        <!--   </button> -->
-        <!-- </mat-menu> -->
 
       </mat-toolbar>
       }
 
-      @if (leftPanelOpen() === false && (smallScreen$ | async)) {
-      <button mat-fab [hidden]="!mapLoaded()" @leftToggleClick (click)="openSearchNav()" class="toggle-button">
+      @if (leftPanelOpen() === false && isSmallScreen()) {
+      <button mat-fab [hidden]="!mapLoaded()" @leftToggleClick (click)="openLeftPanel()" class="toggle-button">
         <mat-icon>chevron_right</mat-icon>
       </button>
       }
 
-      <!-- TODO:This should be changed to a switch case after refactoring. -->
-      @switch (activeMap()) {
-
-      @case ("google") {
-      <app-google-map>
-      </app-google-map>
-      }
-      @case ("mapbox") {
-      <app-mapbox>
-      </app-mapbox>
-      }
-      @default {
-      <span>Default case for basemap switch case.</span>
-      }
-
-      }
+      <app-mapbox></app-mapbox>
 
     </mat-sidenav-content>
 

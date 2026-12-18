@@ -97,7 +97,7 @@ public class DummyDataTests(DummyDataFactory factory) : IClassFixture<DummyDataF
     public async Task AntimeridianTrackHasBothSigns()
     {
         var longitudes = (await StreamAllAnimals(DummyCatalog.AntimeridianId))
-            .SelectMany(chunk => chunk.Feature)
+            .SelectMany(chunk => chunk.Features)
             .SelectMany(feature => feature.Geometry.Coordinates)
             .Select(position => position[0])
             .ToList();
@@ -110,13 +110,13 @@ public class DummyDataTests(DummyDataFactory factory) : IClassFixture<DummyDataF
     [Fact]
     public async Task TooltipShowsWhereTheSegmentStarts()
     {
-        var segment = (await StreamAllAnimals(DummyCatalog.LongMigrationId))[0].Feature[0];
+        var segment = (await StreamAllAnimals(DummyCatalog.LongMigrationId))[0].Features[0];
         var from = segment.Properties.Content.Split("<h5>To:</h5>")[0];
 
         Assert.Contains($"longitude: {(float)segment.Geometry.Coordinates[0][0]}<", from);
     }
 
-    private async Task<List<LineStringFeatures>> StreamAllAnimals(long studyId)
+    private async Task<List<TrackChunk>> StreamAllAnimals(long studyId)
     {
         await using var connection = new HubConnectionBuilder()
             .WithUrl("https://localhost/api/MoveBank-Hub", options =>
@@ -136,10 +136,10 @@ public class DummyDataTests(DummyDataFactory factory) : IClassFixture<DummyDataF
             Options = new EventOptions { EventProfile = "EURING_01" },
         };
 
-        var chunks = new List<LineStringFeatures>();
+        var chunks = new List<TrackChunk>();
         await foreach (var bytes in connection.StreamAsync<byte[]>("StreamEvents", request))
         {
-            chunks.Add(MessagePackSerializer.Deserialize<LineStringFeatures>(bytes));
+            chunks.Add(MessagePackSerializer.Deserialize<TrackChunk>(bytes));
         }
         return chunks;
     }

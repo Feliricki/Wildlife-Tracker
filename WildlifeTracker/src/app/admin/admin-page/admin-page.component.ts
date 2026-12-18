@@ -16,8 +16,8 @@ import { SnackbarComponent } from 'src/app/base-maps/snackbar.component';
   styleUrl: './admin-page.component.css'
 })
 export class AdminPageComponent {
+  private adminService = inject(AdminService);
 
-  constructor(private adminService: AdminService) { }
 
   updateResult: WritableSignal<UpdateStudiesResult | null> = signal(null);
   loadingState: WritableSignal<"loading" | "standby" | "error"> = signal("standby");

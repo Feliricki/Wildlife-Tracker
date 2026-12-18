@@ -1,27 +1,26 @@
-﻿using CsvHelper;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json.Serialization;
+using CsvHelper;
 using MessagePack;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
-//using NetTopologySuite.Features;
 using WildlifeTrackerAPI.Constants;
 using WildlifeTrackerAPI.DTO.GeoJSON;
 using WildlifeTrackerAPI.DTO.MoveBankAttributes;
 using WildlifeTrackerAPI.DTO.MoveBankAttributes.DirectReadRecords;
 using WildlifeTrackerAPI.Services;
-using System.Globalization;
-using System.Runtime.CompilerServices;
-using System.Text;
-using System.Text.Json.Serialization;
-using SystemJson = System.Text.Json;
 
 namespace WildlifeTrackerAPI.Hubs
 {
+    /// <summary>One batch of track segments for a single animal, as sent to the client.</summary>
     [MessagePackObject]
-    public class LineStringFeatures
+    public class TrackChunk
     {
         [Key(0)]
         [JsonPropertyName(name: "features")]
-        public List<Feature<LineStringPropertiesV2, LineStringGeometry>> Feature { get; set; } = [];
+        public List<Feature<LineStringProperties, LineStringGeometry>> Features { get; set; } = [];
         [Key(1)]
         [JsonPropertyName(name: "individualLocalIdentifier")]
         public string IndividualLocalIdentifier { get; set; } = null!;
@@ -30,37 +29,42 @@ namespace WildlifeTrackerAPI.Hubs
         public int Count { get; set; }
         [Key(3)]
         [JsonPropertyName(name: "index")]
-        public int Index { get; set; } 
+        public int Index { get; set; }
     }
+
     public interface IMoveBankHub
     {
         IAsyncEnumerable<byte[]> StreamEvents(
-            EventRequest request, 
-            CancellationToken cancellationToken);        
+            EventRequest request,
+            CancellationToken cancellationToken);
     }
 
-    public class MoveBankHub : Hub<IMoveBankHub>
+    public class MoveBankHub(ILogger<MoveBankHub> logger) : Hub<IMoveBankHub>
     {
+        private const int SegmentsPerChunk = 1000;
+
         public override Task OnConnectedAsync()
         {
-            Console.WriteLine("Established connection to Hub.");
+            logger.LogDebug("Hub connection established.");
             return base.OnConnectedAsync();
         }
 
         public override Task OnDisconnectedAsync(Exception? exception)
         {
-            Console.WriteLine("Disconnected from stream. Message: " + exception?.Message ?? "No Message.");
+            logger.LogDebug(exception, "Hub connection closed.");
             return base.OnDisconnectedAsync(exception);
         }
 
-        
-        // TODO: This method needs validation.
+        /// <summary>Streams the requested animals' tracks, one animal at a time, in chunks of segments.</summary>
         public async IAsyncEnumerable<byte[]> StreamEvents(
             EventRequest request,
             [FromServices] IMoveBankService moveBankService,
+            [FromServices] IMoveBankClient moveBankClient,
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            Console.WriteLine("Starting streaming events for request: " + SystemJson.JsonSerializer.Serialize(request));
+            logger.LogInformation(
+                "Streaming events for study {StudyId} ({Count} individuals).",
+                request.StudyId, request.LocalIdentifiers?.Count ?? 0);
 
             var isAdmin = Context.User?.IsInRole(RoleNames.Administrator) ?? false;
             if (!await moveBankService.CanAccessStudyAsync(request.StudyId, isAdmin))
@@ -68,84 +72,48 @@ namespace WildlifeTrackerAPI.Hubs
                 throw new HubException("User is not authorized to view this study.");
             }
 
-            var localIdentifiers = request.LocalIdentifiers?.ToList() ?? [];
-            if (localIdentifiers.Count == 0)
+            if (request.LocalIdentifiers is not { Count: > 0 })
             {
                 yield break;
             }
 
             // TODO: Decide if this http call still needs to be made if all requested individuals are cached.
-            var response = await moveBankService.DirectRequestEvents(request);
-            if (response is null)
-            {
-                Console.WriteLine("Response was null from MoveBankService");
-                yield break;
-            }
+            var response = await moveBankClient.RequestEvents(request);
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var streamReader = new StreamReader(stream, Encoding.UTF8);
             using var csvReader = new CsvReader(streamReader, CultureInfo.InvariantCulture);
 
-            // Use this as the main loop to improve memory usage.
-            var featuresByIndividuals =
-                 csvReader
+            var tracks = csvReader
                 .GetRecords<EventRecord>()
-                .Where(record => record?.Timestamp is not null && record.LocationLat is not null && record.LocationLong is not null)                       
-                .GroupBy(record => record.IndividualLocalIdentifier, (localIdentifier, recordGroup) => new EventRecordGroup
-                {
-                    IndividualLocalIdentifier = localIdentifier,
-                    Records = recordGroup
-                })
-                .Select(LineStringFeatureCollection<LineStringPropertiesV2>.ToLineStringGroup);           
-            
-            foreach (var featureCollection in featuresByIndividuals)
+                .Where(record => record?.Timestamp is not null && record.LocationLat is not null && record.LocationLong is not null)
+                .GroupBy(
+                    record => record.IndividualLocalIdentifier,
+                    (localIdentifier, records) => new EventRecordGroup
+                    {
+                        IndividualLocalIdentifier = localIdentifier,
+                        Records = records,
+                    })
+                .Select(TrackBuilder.ToLineStringGroup);
+
+            foreach (var track in tracks)
             {
-                //Console.WriteLine("Looping through collection.");
-                cancellationToken.ThrowIfCancellationRequested();
-
-                // For MessagePack serialization, consider using a custom formatter resolver to utilize flat buffers 
-                // A example of the above procedure should already be present in the SignalR github repo.
-                var curAnimal = featureCollection.IndividualLocalIdentifier;
-
-                List<Feature<LineStringPropertiesV2, LineStringGeometry>> curFeatures = [];
-
                 var index = 0;
-                var j = 0;
-                foreach (var feature in featureCollection.Features)
-                {           
-                    cancellationToken.ThrowIfCancellationRequested();                    
-                    curFeatures.Add(feature);
-                    if (curFeatures.Count >= 1000)
-                    {
-                        var features =  new LineStringFeatures
-                        {
-                            Feature = curFeatures,
-                            IndividualLocalIdentifier = curAnimal,
-                            Count = curFeatures.Count,
-                            Index = index
-                        };
-                        var serialized = MessagePackSerializer.Serialize(features, cancellationToken: cancellationToken);
-                        
-                        yield return serialized;
-                        curFeatures = [];                        
-                        index++;
-                        j++;
-                    }
-                }
-                
-                if (curFeatures.Count >= 0)
+                foreach (var segments in track.Features.Chunk(SegmentsPerChunk))
                 {
-                    var features =  new LineStringFeatures 
-                    {
-                        Feature = curFeatures,
-                        IndividualLocalIdentifier = curAnimal,
-                        Count = curFeatures.Count,
-                        Index = index
-                    };
-                    var serialized = MessagePackSerializer.Serialize(features, cancellationToken: cancellationToken);
-                    yield return serialized;
-                }                
-            }        
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    yield return MessagePackSerializer.Serialize(
+                        new TrackChunk
+                        {
+                            Features = [.. segments],
+                            IndividualLocalIdentifier = track.IndividualLocalIdentifier,
+                            Count = segments.Length,
+                            Index = index++,
+                        },
+                        cancellationToken: cancellationToken);
+                }
+            }
         }
     }
 }

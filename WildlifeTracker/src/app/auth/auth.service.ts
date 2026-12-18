@@ -1,4 +1,4 @@
-import { Injectable, WritableSignal, signal } from '@angular/core';
+import { Injectable, WritableSignal, signal, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, Subject, tap, of } from 'rxjs';
 
@@ -10,6 +10,8 @@ import { LoginResult } from './login-result';
   providedIn: 'root'
 })
 export class AuthService {
+  private httpClient = inject(HttpClient);
+
 
   private _authStatus = new Subject<boolean>();
   public authStatus = this._authStatus.asObservable();
@@ -18,9 +20,6 @@ export class AuthService {
 
   private _isAdmin: WritableSignal<boolean> = signal(false);
   public isAdmin = this._isAdmin.asReadonly();
-
-  constructor(private httpClient: HttpClient) {
-  }
 
   hasAdminAuthorization(): Observable<boolean> {
     if (!this.isAuthenticated()) {

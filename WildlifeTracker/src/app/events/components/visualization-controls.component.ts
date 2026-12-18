@@ -8,9 +8,9 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatCardModule } from '@angular/material/card';
 import { MtxColorpickerModule } from '@ng-matero/extensions/colorpicker';
 import { MatInputModule } from '@angular/material/input';
-import { ActiveForm, Color } from '../animal-data-panel.component';
-import { LayerTypes } from '../../deckGL/DeckOverlayController';
-import { EventMetadata } from '../EventsMetadata';
+import type { Color } from '@deck.gl/core';
+import { LayerCategory, LayerType } from '../../deckGL/layer-type';
+import { EventSummary } from '../event-summary';
 import { distinctUntilChanged, Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -51,7 +51,7 @@ interface AggregationControlChangeEvent {
 ],
     template: `
     <div class="control-panel">
-      @switch (currentActiveForms()) {
+      @switch (category()) {
         @case ("path") {
           <div class="control-panel__section">
             <div class="control-panel__row">
@@ -166,7 +166,7 @@ interface AggregationControlChangeEvent {
                 <mat-select (valueChange)="onAggregationControlChange($event, 'aggregation')">
                   <mat-option value="SUM">Sum</mat-option>
                   <mat-option value="MEAN">Mean</mat-option>
-                   @if(currentActiveLayer() === 13){
+                   @if(currentLayer() === LayerType.ScreenGrid){
                     <mat-option value="MIN">Min</mat-option>
                     <mat-option value="MAX">Max</mat-option>
                   }
@@ -175,14 +175,14 @@ interface AggregationControlChangeEvent {
               <mat-form-field appearance="outline" class="control-panel__item dense-5">
                 <mat-label>Theme</mat-label>
                 <mat-select (valueChange)="onAggregationControlChange($event, 'colorRange')">
-                  <mat-option [value]="ColorRangeThemes[0]">Theme 1</mat-option>
-                  <mat-option [value]="ColorRangeThemes[1]">Theme 2</mat-option>
-                  <mat-option [value]="ColorRangeThemes[2]">Theme 3</mat-option>
+                  <mat-option [value]="colorRangeThemes[0]">Theme 1</mat-option>
+                  <mat-option [value]="colorRangeThemes[1]">Theme 2</mat-option>
+                  <mat-option [value]="colorRangeThemes[2]">Theme 3</mat-option>
                 </mat-select>
               </mat-form-field>
             </div>
 
-            @if(currentActiveLayer() === 5){
+            @if(currentLayer() === LayerType.Heatmap){
               <div class="control-panel__slider-section--grid">
                 <div class="control-panel__slider-group">
                   <span>Radius: {{ getControl(aggregationForms, 'radiusPixels').value }}px</span>
@@ -220,56 +220,7 @@ interface AggregationControlChangeEvent {
               </div>
             }
 
-            @if(currentActiveLayer() === 6){
-              <div class="control-panel__slider-section--grid">
-                <div class="control-panel__slider-group">
-                  <span>Radius: {{ getControl(aggregationForms, 'radius').value }}m</span>
-                  <div class="control-panel__slider-container">
-                    <mat-slider class="control-panel__slider" min="100" max="5000" step="100" thumbLabel>
-                      <input matSliderThumb [formControl]="getControl(aggregationForms, 'radius')">
-                    </mat-slider>
-                    <mat-form-field class="control-panel__slider-input dense-5">
-                      <input matInput type="number" min="100" max="5000" step="100" [formControl]="getControl(aggregationForms, 'radius')">
-                    </mat-form-field>
-                  </div>
-                </div>
-                <div class="control-panel__slider-group">
-                  <span>Coverage: {{ getControl(aggregationForms, 'coverage').value }}</span>
-                  <div class="control-panel__slider-container">
-                    <mat-slider class="control-panel__slider" min="0.1" max="1" step="0.05" thumbLabel>
-                      <input matSliderThumb [formControl]="getControl(aggregationForms, 'coverage')">
-                    </mat-slider>
-                    <mat-form-field class="control-panel__slider-input dense-5">
-                      <input matInput type="number" min="0.1" max="1" step="0.05" [formControl]="getControl(aggregationForms, 'coverage')">
-                    </mat-form-field>
-                  </div>
-                </div>
-                <div class="control-panel__slider-group">
-                  <span>Upper Percentile: {{ getControl(aggregationForms, 'upperPercentile').value }}%</span>
-                  <div class="control-panel__slider-container">
-                    <mat-slider class="control-panel__slider" min="50" max="100" step="5" thumbLabel>
-                      <input matSliderThumb [formControl]="getControl(aggregationForms, 'upperPercentile')">
-                    </mat-slider>
-                    <mat-form-field class="control-panel__slider-input dense-5">
-                      <input matInput type="number" min="50" max="100" step="5" [formControl]="getControl(aggregationForms, 'upperPercentile')">
-                    </mat-form-field>
-                  </div>
-                </div>
-                <div class="control-panel__slider-group">
-                  <span>Lower Percentile: {{ getControl(aggregationForms, 'lowerPercentile').value }}%</span>
-                  <div class="control-panel__slider-container">
-                    <mat-slider class="control-panel__slider" min="0" max="50" step="5" thumbLabel>
-                      <input matSliderThumb [formControl]="getControl(aggregationForms, 'lowerPercentile')">
-                    </mat-slider>
-                    <mat-form-field class="control-panel__slider-input dense-5">
-                      <input matInput type="number" min="0" max="50" step="5" [formControl]="getControl(aggregationForms, 'lowerPercentile')">
-                    </mat-form-field>
-                  </div>
-                </div>
-              </div>
-            }
-
-            @if(currentActiveLayer() === 13){
+            @if(currentLayer() === LayerType.ScreenGrid){
               <div class="control-panel__slider-section">
                 <span>Cell Size: {{ getControl(aggregationForms, 'cellSizePixels').value }}px</span>
                 <div class="control-panel__slider-container">
@@ -325,13 +276,15 @@ interface AggregationControlChangeEvent {
   `]
 })
 export class VisualizationControlsComponent implements OnInit, OnDestroy {
-  @Input() currentActiveForms!: Signal<ActiveForm>;
-  @Input() currentActiveLayer!: Signal<LayerTypes>;
-  @Input() currentEventData!: Signal<EventMetadata | null>;
+  protected readonly LayerType = LayerType;
+
+  @Input() category!: Signal<LayerCategory>;
+  @Input() currentLayer!: Signal<LayerType>;
+  @Input() eventSummary!: Signal<EventSummary | null>;
   @Input() pathForms!: FormGroup;
   @Input() pointForms!: FormGroup;
   @Input() aggregationForms!: FormGroup;
-  @Input() ColorRangeThemes!: Color[][];
+  @Input() colorRangeThemes!: Color[][];
   @Input() isMobile: boolean = false;
 
   @Output() pathControlChange = new EventEmitter<PathControlChangeEvent>();
@@ -343,7 +296,7 @@ export class VisualizationControlsComponent implements OnInit, OnDestroy {
 
   constructor() {
     effect(() => {
-      if (this.currentEventData()) {
+      if (this.eventSummary()) {
         this.pathForms.enable({ emitEvent: false });
         this.pointForms.enable({ emitEvent: false });
         this.aggregationForms.enable({ emitEvent: false });

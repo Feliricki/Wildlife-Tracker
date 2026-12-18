@@ -28,56 +28,21 @@ namespace WildlifeTrackerAPI.Services
         Task<bool> CanAccessStudyAsync(long studyId, bool isUserAdmin);
         Task<object> GetAllStudiesAsync(bool isUserAdmin, bool geojsonFormat);
         Task<string> GetJsonDataAsync(string entityType, long studyId, string sortOrder, bool isUserAdmin);
-        Task<object> GetEventDataAsync(EventRequest request);
-
-        Task<HttpResponseMessage?> DirectRequestEvents(EventRequest request);
-
-        Task<HttpResponseMessage?> DirectRequest(
-            string entityType,
-            long? studyId = null,
-            Dictionary<string, string?>? parameters = null,
-            (string, string)[]? headers = null,
-            bool authorizedUser = false);
-
-        Task<HttpResponseMessage> JsonRequest(
-            long studyId,
-            string entityType,
-            Dictionary<string, string?>? parameters = null,
-            (string, string)[]? headers = null,
-            bool authorizedUser = false);
-        
     }
     public class MoveBankService : IMoveBankService
     {
-        private readonly HttpClient _httpClient;
-        private readonly ILogger<MoveBankService> _logger;
-        private readonly IMoveBankTokenProvider _tokenProvider;
-        private readonly IAutoCompleteService _autoCompleteService;
+        private readonly IMoveBankClient _client;
         private readonly IStudyRepository _studyRepository;
         private readonly IApiCachingService _cachingService;
 
         public MoveBankService(
-            HttpClient httpClient,
-            ILogger<MoveBankService> logger,
-            IMoveBankTokenProvider tokenProvider,
-            IAutoCompleteService autoCompleteService,
+            IMoveBankClient client,
             IStudyRepository studyRepository,
             IApiCachingService cachingService)
         {
-            _httpClient = httpClient;
-            _logger = logger;
-            _tokenProvider = tokenProvider;
-            _autoCompleteService = autoCompleteService;
+            _client = client;
             _studyRepository = studyRepository;
             _cachingService = cachingService;
-        }
-        
-        private static readonly Expression<Func<Studies, bool>> ValidLicenseExp = study => study.LicenseType == "CC_0" || study.LicenseType == "CC_BY" || study.LicenseType == "CC_BY_NC";
-
-        private static bool IsLicenseValid(Studies study)
-        {
-            string[] validLicenses = ["CC_0", "CC_BY", "CC_BY_NC"];
-            return validLicenses.Contains(study.LicenseType.Trim());
         }
 
         public async Task<StudyDTO?> GetStudyAsync(long studyId, bool isUserAdmin)
@@ -92,7 +57,7 @@ namespace WildlifeTrackerAPI.Services
                     return null; // Or throw a specific exception
                 }
 
-                if (!isUserAdmin && !IsLicenseValid(study))
+                if (!isUserAdmin && !StudyLicensePolicy.AllowsEveryone(study))
                 {
                     return null; // Or throw an unauthorized exception
                 }
@@ -110,7 +75,7 @@ namespace WildlifeTrackerAPI.Services
 
             if (!isUserAdmin)
             {
-                query = query.Where(ValidLicenseExp);
+                query = query.Where(StudyLicensePolicy.IsOpen);
             }
 
             return await query.AnyAsync();
@@ -126,22 +91,13 @@ namespace WildlifeTrackerAPI.Services
 
                 if (!isUserAdmin)
                 {
-                    query = query.Where(ValidLicenseExp);
+                    query = query.Where(StudyLicensePolicy.IsOpen);
                 }
 
                 var dtoArray = await query.ProjectToType<StudyDTO>().ToArrayAsync();
 
-                if (geojsonFormat)
-                {
-                    var studies = await query.ToArrayAsync();
-                    var collection = PointFeatureCollection<StudyDTO>.CreateFromStudies(dtoArray, Func);
-                    return collection;
-                }
-
-                return dtoArray;
+                return geojsonFormat ? StudyFeatureCollection.Create(dtoArray) : dtoArray;
             });
-
-            static StudyDTO Func(StudyDTO study) => study;
         }
 
         public async Task<ApiResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin)
@@ -155,7 +111,7 @@ namespace WildlifeTrackerAPI.Services
 
                 if (!isUserAdmin)
                 {
-                    query = query.Where(ValidLicenseExp);
+                    query = query.Where(StudyLicensePolicy.IsOpen);
                 }
 
                 var dtoQuery = query.ProjectToType<StudyDTO>();
@@ -194,34 +150,15 @@ namespace WildlifeTrackerAPI.Services
             var parameters = new Dictionary<string, string?>();
 
             // Try JSON request first
-            var response = await JsonRequest(
-                studyId: studyId,
-                entityType: entityType.ToLower(),
-                parameters: parameters,
-                headers: null,
-                authorizedUser: isUserAdmin);
-
-            if (response?.Content != null)
+            var response = await _client.JsonRequest(studyId, entityType.ToLower(), parameters, isUserAdmin);
+            var responseContentArray = await response.Content.ReadAsByteArrayAsync();
+            if (responseContentArray.Length > 0)
             {
-                var responseContentArray = await response.Content.ReadAsByteArrayAsync();
-                if (responseContentArray.Length > 0)
-                {
-                    return responseContentArray;
-                }
+                return responseContentArray;
             }
 
             // Fallback to direct request if JSON request fails or returns empty content
-            response = await DirectRequest(
-                studyId: studyId,
-                entityType: entityType.ToLower(),
-                parameters: parameters,
-                headers: null,
-                authorizedUser: isUserAdmin);
-
-            if (response == null)
-            {
-                throw new InvalidOperationException("Failed to retrieve data from MoveBank API");
-            }
+            response = await _client.DirectRequest(entityType.ToLower(), studyId, parameters);
 
             var contentArray = await response.Content.ReadAsByteArrayAsync();
             if (contentArray.Length == 0)
@@ -232,67 +169,31 @@ namespace WildlifeTrackerAPI.Services
             return contentArray;
         }
 
-        private object ParseResponseContent(string entityType, byte[] responseContent)
-        {
-            var parser = GetEntityParser(entityType);
-            if (parser == null)
+        private static object ParseResponseContent(string entityType, byte[] content) =>
+            entityType.ToLowerInvariant() switch
             {
-                throw new ArgumentException($"Unsupported entity type: {entityType}", nameof(entityType));
-            }
-
-            return parser(responseContent);
-        }
-
-        private Func<byte[], object>? GetEntityParser(string entityType)
-        {
-            return entityType.ToLower() switch
-            {
-                "study" => ParseStudyData,
-                "individual" => ParseIndividualData,
-                "tag" => ParseTagData,
-                _ => null
+                "study" => ParseEntities<StudyJsonDTO, StudiesRecord>(content),
+                "individual" => ParseEntities<IndividualJsonDTO, IndividualRecord>(content),
+                "tag" => ParseEntities<TagJsonDTO, TagRecord>(content),
+                _ => throw new ArgumentException($"Unsupported entity type: {entityType}", nameof(entityType)),
             };
-        }
 
-        private object ParseStudyData(byte[] content)
+        // MoveBank answers with JSON when it can and CSV otherwise.
+        private static List<TDto> ParseEntities<TDto, TRecord>(byte[] content)
+            where TDto : class
+            where TRecord : class
         {
             try
             {
-                // Try parsing as JSON first
-                return JsonSerializer.Deserialize<List<StudyJsonDTO>>(content) ?? new List<StudyJsonDTO>();
+                return JsonSerializer.Deserialize<List<TDto>>(content) ?? [];
             }
-            catch
+            catch (System.Text.Json.JsonException)
             {
-                // Fallback to CSV parsing if JSON parsing fails
-                return ParseCsvData<StudiesRecord, StudyJsonDTO>(content);
+                return ParseCsvData<TRecord, TDto>(content);
             }
         }
 
-        private object ParseIndividualData(byte[] content)
-        {
-            try
-            {
-                return JsonSerializer.Deserialize<List<IndividualJsonDTO>>(content) ?? new List<IndividualJsonDTO>();
-            }
-            catch
-            {
-                return ParseCsvData<IndividualRecord, IndividualJsonDTO>(content);
-            }
-        }
-
-        private object ParseTagData(byte[] content)
-        {
-            try
-            {
-                return JsonSerializer.Deserialize<List<TagJsonDTO>>(content) ?? new List<TagJsonDTO>();
-            }
-            catch
-            {
-                return ParseCsvData<TagRecord, TagJsonDTO>(content);
-            }
-        }
-
-        private List<TDto> ParseCsvData<TRecord, TDto>(byte[] content)
+        private static List<TDto> ParseCsvData<TRecord, TDto>(byte[] content)
             where TRecord : class
             where TDto : class
         {
@@ -330,269 +231,5 @@ namespace WildlifeTrackerAPI.Services
                 _ => throw new ArgumentException($"Unsupported data type for sorting: {data.GetType()}", nameof(data))
             };
         }
-
-
-        public async Task<object> GetEventDataAsync(EventRequest request)
-        {
-            var response = await DirectRequestEvents(request);
-
-            if (response is null)
-            {
-                throw new InvalidOperationException("Null response from movebank service");
-            }
-
-            var responseContentArray = await response.Content.ReadAsByteArrayAsync();
-
-            using var memStream = new MemoryStream(responseContentArray);
-            using var stream = new StreamReader(memStream, Encoding.UTF8);
-            using var csvReader = new CsvReader(stream, CultureInfo.InvariantCulture);
-
-            var records = new List<EventRecord>();
-            while (await csvReader.ReadAsync())
-            {
-                var record = csvReader.GetRecord<EventRecord>();
-                if (record?.Timestamp is null || record.LocationLat is null || record.LocationLong is null)
-                {
-                    continue;
-                }
-                records.Add(record);
-            }
-
-            var data = LineStringFeatureCollection<LineStringPropertiesV1>.RecordToEventJsonDto(records, request.StudyId);
-
-            if (data is null)
-            {
-                throw new Exception("Data was null");
-            }
-            if (request.GeometryType is null)
-            {
-                // Return unprocessed json data
-                return data;
-            }
-
-            data.IndividualEvents.ForEach(l => l.Locations.Sort((x, y) => x.Timestamp.CompareTo(y.Timestamp)));
-
-            object collection;
-            switch (request.GeometryType.ToLower())
-            {
-                case "linestring":
-                    var lineCollections = LineStringFeatureCollection<LineStringPropertiesV1>
-                        .CombineLineStringFeatures(data);
-                    collection = lineCollections;
-                    break;
-                case "point":
-                    var pointCollection = PointFeatureCollection<PointProperties>
-                        .CombinePointFeatures(data, PropertyFunc);
-                    collection = pointCollection;
-                    break;
-                default:
-                    throw new ArgumentException("GeoJSON parameter was passed an invalid value.");
-            }
-
-            return collection;
-
-            static PointProperties PropertyFunc(LocationJsonDTO location) => new()
-            {
-                Date = TimestampToDateTime(location.Timestamp),
-                DateString = FormatTimestamp(location.Timestamp),
-                Timestamp = location.Timestamp
-            };
-        }
-
-        private static DateTime TimestampToDateTime(long timestamp)
-        {
-            return DateTimeOffset.FromUnixTimeMilliseconds(timestamp).LocalDateTime;
-        }
-
-        private static string FormatTimestamp(long timestamp)
-        {
-            var date = DateTimeOffset.FromUnixTimeMilliseconds(timestamp).LocalDateTime;
-            return "Date: " + date.ToLongDateString() + " Time: " + date.ToLongTimeString();
-        }
-
-        public async Task<HttpResponseMessage?> DirectRequestEvents(EventRequest request)
-        {
-            var parameters = new Dictionary<string, string?>();
-            var eventOptions = request.Options;
-
-            if (eventOptions.MaxEventsPerIndividual is not null)
-            {
-                parameters.Add("max_events_per_individual", eventOptions.MaxEventsPerIndividual.ToString());
-            }
-
-            const string additionalAttributes = "individual_local_identifier,tag_local_identifier,timestamp,location_long,location_lat,individual_taxon_canonical_name";
-            parameters.Add("attributes", additionalAttributes);
-
-            if (!string.IsNullOrEmpty(eventOptions.EventProfile))
-            {
-                parameters.Add("event_reduction_profile", eventOptions.EventProfile);
-            }
-
-            // These timestamp as given in Unix Epoch time
-            if (eventOptions.TimestampStart >= eventOptions.TimestampEnd)
-            {
-                parameters.Add("timestamp_start", eventOptions.TimestampStart.ToString());
-                parameters.Add("timestamp_end", eventOptions.TimestampEnd.ToString());
-            }
-
-            // If this request has no parameters then movebank will return all publiclly available event data.
-            if (request.LocalIdentifiers is not null && request.LocalIdentifiers.Count > 0)
-            {
-                parameters.Add("individual_local_identifier", string.Join(",", request.LocalIdentifiers));
-            }
-            
-            var response = await DirectRequest(
-                entityType: "event",
-                studyId: request.StudyId,
-                parameters: parameters,
-                headers: null,
-                authorizedUser: false);
-
-            return response;
-        }
-
-
-        // NOTE: This method is also used as a fallthrough for json request are empty
-        public async Task<HttpResponseMessage?> DirectRequest(
-            string entityType,
-            long? studyId = null,
-            Dictionary<string, string?>? parameters = null,
-            (string, string)[]? headers = null,
-            bool authorizedUser = false)
-        {
-            var secretObj = await _tokenProvider.GetApiToken();
-            var uri = _httpClient.BaseAddress!.OriginalString + "direct-read";
-
-            // Adding Parameters
-            uri = QueryHelpers.AddQueryString(uri, "entity_type", entityType);
-            if (studyId is { } studyIdLong && (parameters is null || !parameters.ContainsKey("study_id")))
-            {
-                uri = QueryHelpers.AddQueryString(uri, "study_id", studyIdLong.ToString());
-            }
-
-            if (parameters is not null)
-            {
-                uri = QueryHelpers.AddQueryString(uri, parameters);
-            }
-
-            if (secretObj != null && !string.IsNullOrEmpty(secretObj.ApiToken))
-            {
-                uri = QueryHelpers.AddQueryString(uri, "api-token", secretObj.ApiToken);
-            }
-
-            using var request = new HttpRequestMessage();
-            request.RequestUri = new Uri(uri);
-            request.Method = HttpMethod.Get;
-
-            // Headers get set here
-            if (headers is not null)
-            {
-                foreach (var header in headers)
-                {
-                    request.Headers.Add(header.Item1, header.Item2);
-                }
-            }
-
-            // Timeout after 20 seconds.
-            var cancellationToken = new CancellationTokenSource();
-            cancellationToken.CancelAfter(1000 * 20);
-
-            var response = await _httpClient.SendAsync(request, cancellationToken.Token);
-
-            response.EnsureSuccessStatusCode();
-
-            if (!HasLicenseTerms(response) || studyId is null)
-            {
-                Console.WriteLine("Returning the http response without sending another request asking for permissions.");
-                return response;
-            } 
-            Console.WriteLine("Requesting permission for direct read response");
-
-            // INFO: In this case, the another request is sent asking for permission and the study is stored in my database to credit at another time.                
-            response = await GetPermissionForDirectRead(request, response);
-            
-            return response;
-        }
-
-        public async Task<HttpResponseMessage> JsonRequest(
-            long studyId,
-            string entityType,
-            Dictionary<string, string?>? parameters = null,
-            (string, string)[]? headers = null,
-            bool authorizedUser = false)
-        {
-            var secretObj = await _tokenProvider.GetApiToken();
-            var uri = _httpClient.BaseAddress!.OriginalString;
-
-            if (!authorizedUser)
-            {
-                uri += "public/json";
-            }
-            else
-            {
-                uri += "json-auth";
-            }
-
-            uri = QueryHelpers.AddQueryString(uri, "entity_type", entityType);
-            uri = QueryHelpers.AddQueryString(uri, "study_id", studyId.ToString());
-            if (parameters != null)
-            {
-                uri = QueryHelpers.AddQueryString(uri, parameters);
-            }
-            // Keep if this is enough to handle all requests
-            if (secretObj != null && !string.IsNullOrEmpty(secretObj.ApiToken))
-            {
-                uri = QueryHelpers.AddQueryString(uri, "api-token", secretObj.ApiToken);
-            }
-
-            using var request = new HttpRequestMessage();
-            request.RequestUri = new Uri(uri);
-            request.Method = HttpMethod.Get;
-            // Headers get set here
-            if (headers is not null)
-            {
-                foreach (var header in headers)
-                {
-                    request.Headers.Add(header.Item1, header.Item2);
-                }
-            }
-            // If permission is not granted then the content length is empty
-            var response = await _httpClient.SendAsync(request);
-            response.EnsureSuccessStatusCode();
-
-            return response;
-        }
-
-        private static bool HasLicenseTerms(HttpResponseMessage? response)
-        {
-            if (response is null)
-            {
-                return false;
-            }
-            var headers = response.Headers;
-            return (headers.TryGetValues("accept-license", out var result) && result.FirstOrDefault() is "true")
-                   || (headers.TryGetValues("Accept-License", out var result2) && result2.FirstOrDefault() is "true");
-        }
-
-        private async Task<HttpResponseMessage> GetPermissionForDirectRead(
-            HttpRequestMessage oldRequest,
-            HttpResponseMessage oldResponse)
-        {
-            var uri = oldRequest.RequestUri!.AbsoluteUri;
-            var checkSum = MD5.HashData(await oldResponse.Content.ReadAsByteArrayAsync());
-            var md5String = BitConverter.ToString(checkSum).Replace("-", string.Empty);
-
-            uri = QueryHelpers.AddQueryString(uri, "license-md5", md5String);
-
-            var request = new HttpRequestMessage()
-            {
-                RequestUri = new Uri(uri),
-                Method = HttpMethod.Get,
-            };
-            var response = await _httpClient.SendAsync(request);
-            response.EnsureSuccessStatusCode();
-            return response;
-        }
-
     }
 }

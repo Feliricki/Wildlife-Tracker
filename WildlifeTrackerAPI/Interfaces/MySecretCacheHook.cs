@@ -15,12 +15,15 @@ namespace WildlifeTrackerAPI.Interfaces
     public class MySecretCacheHook : ISecretCacheHook
     {
         private readonly ITimeLimitedDataProtector _dataProtector;
-        private readonly uint _duration;        
+        private readonly ILogger _logger;
+        private readonly uint _duration;
         public MySecretCacheHook(
-            ITimeLimitedDataProtector dataProtector, 
+            ITimeLimitedDataProtector dataProtector,
+            ILogger logger,
             uint duration=15)
         {
             _dataProtector = dataProtector;
+            _logger = logger;
             _duration = duration;
         }
 
@@ -33,7 +36,7 @@ namespace WildlifeTrackerAPI.Interfaces
                     //var x = new Amazon.SecretsManager.Model.DescribeSecretResponse();                
                     var stored = _dataProtector.Unprotect(cachekey);
                     var result = JsonSerializer.Deserialize<KeyDto<object>>(stored);
-                    Console.WriteLine("Retrieving result of type " + result!.KeyType);
+                    _logger.LogDebug("Retrieving result of type {KeyType}.", result!.KeyType);
                     switch (result!.KeyType)
                     {
                         case "Amazon.SecretsManager.Model.DescribeSecretRequest":
@@ -55,7 +58,7 @@ namespace WildlifeTrackerAPI.Interfaces
                 }
             }catch (Exception ex)
             {
-                Console.WriteLine(ex);
+                _logger.LogError(ex, "Could not read the secret cache entry.");
                 return null;
             }
                    
@@ -64,7 +67,7 @@ namespace WildlifeTrackerAPI.Interfaces
         {           
             try
             {
-                Console.WriteLine($"Placing object of type {o.GetType().ToString()} into cache.");
+                _logger.LogDebug("Placing object of type {Type} into cache.", o.GetType());
                 var jsonString = o switch
                 {
                     DescribeSecretRequest request => JsonSerializer.Serialize(new KeyDto<DescribeSecretRequest>() { KeyType = typeof(DescribeSecretRequest).ToString(), Data = request }),
@@ -77,7 +80,7 @@ namespace WildlifeTrackerAPI.Interfaces
             }
             catch (Exception err)
             {
-                Console.WriteLine(err);
+                _logger.LogError(err, "Could not write the secret cache entry.");
                 return null;
             }
         }

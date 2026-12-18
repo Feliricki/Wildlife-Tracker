@@ -1,12 +1,8 @@
-import { Component } from '@angular/core';
+import { Directive } from '@angular/core';
 import { FormGroup, AbstractControl } from '@angular/forms';
 
-@Component({
-    selector: 'app-base-form',
-    template: ``,
-    styles: [],
-    standalone: false
-})
+// Shared form helpers for components; the decorator is only there so Angular accepts the base class.
+@Directive()
 export abstract class BaseFormComponent {
 
   // the form model

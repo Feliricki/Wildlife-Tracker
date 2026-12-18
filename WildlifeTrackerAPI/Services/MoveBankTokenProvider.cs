@@ -38,7 +38,8 @@ namespace WildlifeTrackerAPI.Services
         public MoveBankTokenProvider(
             IConfiguration configuration,
             IAmazonSecretsManager amazonSecretsManager,
-            IDataProtectionProvider provider)
+            IDataProtectionProvider provider,
+            ILogger<MoveBankTokenProvider> logger)
         {
             _configuration = configuration;
             _amazonSecretsManager = amazonSecretsManager;
@@ -49,7 +50,7 @@ namespace WildlifeTrackerAPI.Services
             {
                 VersionStage = "AWSCURRENT",
                 Client = _amazonSecretsManager,
-                CacheHook = new MySecretCacheHook(_protector)
+                CacheHook = new MySecretCacheHook(_protector, logger)
             };
         }
 

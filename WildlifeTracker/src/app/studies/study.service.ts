@@ -1,24 +1,19 @@
-import { HttpClient, HttpErrorResponse, HttpParams, HttpStatusCode } from '@angular/common/http';
-import { Injectable } from '@angular/core';
-import { Observable, of, catchError, map } from 'rxjs';
+import { HttpClient, HttpParams, HttpStatusCode } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, map } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { StudyDTO } from './study';
 import { ApiResult } from '../ApiResult';
-import { EventJsonDTO } from './JsonResults/EventJsonDTO';
-import { EventOptions } from './EventOptions';
-import { NonEmptyArray } from '../HelperTypes/NonEmptyArray';
 import { JsonResponseData } from './JsonResults/JsonDataResponse';
-import { EventRequest } from './EventRequest';
-import { AnimalLocationPointCollection } from '../deckGL/deckgl-types';
 
 @Injectable({
   providedIn: 'root'
 })
 export class StudyService {
+  protected httpClient = inject(HttpClient);
 
-  constructor(
-    protected httpClient: HttpClient,
-  ) {
+
+  constructor() {
     return;
   }
 
@@ -52,17 +47,12 @@ export class StudyService {
     return this.httpClient.get<ApiResult<StudyDTO>>(url, { params: parameters });
   }
 
-  getAllStudies(): Observable<StudyDTO[]> {
-    const url = environment.baseUrl + "api/MoveBank/GetAllStudies";
-    return this.httpClient.get<StudyDTO[]>(url);
-  }
-
-  getAllStudiesGeoJSON<TProp>(): Observable<AnimalLocationPointCollection<TProp>> {
+  getAllStudiesGeoJSON<TProp>(): Observable<GeoJSON.FeatureCollection<GeoJSON.Point, TProp>> {
     const url = environment.baseUrl + "api/MoveBank/GetAllStudies";
     const params = new HttpParams()
       .set("geojsonFormat", "true");
 
-    return this.httpClient.get<AnimalLocationPointCollection<TProp>>(url, { params: params });
+    return this.httpClient.get<GeoJSON.FeatureCollection<GeoJSON.Point, TProp>>(url, { params: params });
   }
 
   // TODO: Test this function
@@ -98,110 +88,4 @@ export class StudyService {
       }),
     )
   }
-
-  getEventData(
-    studyId: bigint,
-    localIdentifiers: NonEmptyArray<string>,
-    sensorType: string,
-    options: EventOptions)
-    : Observable<EventJsonDTO> {
-    //  Create a new type excluding some fields such as array types
-    const url = environment.baseUrl + "api/MoveBank/GetEventData";
-    const parameters = this.eventHelper(studyId, localIdentifiers, sensorType, options);
-
-    return this.httpClient.get<EventJsonDTO>(url, { params: parameters });
-  }
-  // NOTE: Validation should occur on the form and on the backend.
-  // TODO: Consider sending the request using the given load function
-  // to pass the parameters to the body instead of the url (to avoid URL too long responses)
-  // and in an attempt to implement batched responses from the backend.
-  getGeoJsonFetchRequest(request: EventRequest): Request {
-
-    const url = environment.baseUrl + "api/MoveBank/GetEventData";
-
-    const fetchRequest = new Request(url, {
-      method: "POST",
-      body: JSON.stringify(request),
-    });
-
-    return fetchRequest;
-  }
-
-  eventHelper(
-    studyId: bigint,
-    localIdentifiers: NonEmptyArray<string>,
-    sensorType?: string,
-    options?: EventOptions): HttpParams {
-
-    let parameters = new HttpParams()
-      .set("studyId", studyId.toString());
-
-    for (const localIdentifier of localIdentifiers) {
-      parameters = parameters.append("individualLocalIdentifiers", localIdentifier);
-    }
-
-    if (sensorType !== undefined) {
-      parameters = parameters.set("sensorType", sensorType);
-    }
-
-    if (options === undefined) {
-      return parameters;
-    }
-
-    const keys = Object.keys(options);
-    for (const key of keys) {
-      const value = options[key as keyof EventOptions];
-      if (value !== undefined && Array.isArray(value)) {
-        value.forEach(elem => {
-          parameters = parameters.append(key, elem);
-        })
-      }
-      else if (value !== undefined && value !== null) {
-        parameters = parameters.set(key, value.toString());
-      }
-    }
-
-    return parameters;
-  }
-
-  // INFO: Currently not being used.
-  autoComplete(prefix: string, maxCount: number): Observable<string[]> {
-    const url = environment.baseUrl + "api/MoveBank/AutoComplete";
-    const parameters = new HttpParams()
-      .set("prefix", prefix)
-      .set("maxCount", maxCount.toString());
-
-    return this.httpClient.get<string[]>(url, { params: parameters }).pipe(
-      catchError((err: HttpErrorResponse) => {
-        console.error(err.message);
-        return of([]);
-      })
-    )
-  }
-// getGeoJsonEventData<TGeo extends GeoJSON.Geometry, TProp, TMeta>(request: EventRequest) {
-//   const url = environment.baseUrl + "api/MoveBank/GetEventData";
-//
-//   const opts = {
-//     observe: 'response' as const,
-//     responseType: 'json' as const,
-//     headers: new HttpHeaders({ 'Content-Type': 'application/json' }),
-//   };
-//
-//   const body = {
-//     studyId: request.StudyId,
-//     localIdentifiers: request.LocalIdentifiers,
-//     sensorType: request.SensorType,
-//     geometryType: request.GeometryType,
-//     options: request.Options,
-//   };
-//
-//   // NOTE: Error responses should be handled by the caller.
-//   return this.httpClient
-//     .post<Array<{ metadata: TMeta } & GeoJSON.FeatureCollection<TGeo, TProp>> | null>
-//     (url, JSON.stringify(body), opts).pipe(
-//       tap(res => console.log(res.url))
-//     );
-// }
-
-
 }

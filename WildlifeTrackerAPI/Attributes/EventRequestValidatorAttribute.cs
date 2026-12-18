@@ -17,7 +17,6 @@ namespace WildlifeTrackerAPI.Attributes
         {
             if (value is EventRequest request)
             {
-                //Console.WriteLine(JsonCon);
 
                 if (request.LocalIdentifiers is null || request.LocalIdentifiers.Count == 0)
                 {

@@ -1,0 +1,22 @@
+import type { EventPoint, TrackChunkMessage, TrackLines } from './track-types';
+
+export function toTrackLines(message: TrackChunkMessage): TrackLines {
+  return {
+    individualLocalIdentifier: message.individualLocalIdentifier,
+    length: message.length,
+    positions: { size: message.positions.size, value: new Float32Array(message.positions.value) },
+  };
+}
+
+/** One point per segment, taken from where the segment starts. */
+export function toEventPoints(message: TrackChunkMessage): EventPoint[] {
+  const positions = new Float32Array(message.positions.value);
+  const timestamps = new Float64Array(message.sourceTimestamps.value);
+
+  const points: EventPoint[] = [];
+  for (let i = 0; i < message.length; i++) {
+    // Each segment is two vertices of two coordinates, hence four numbers per segment.
+    points.push({ location: [positions[i * 4], positions[i * 4 + 1]], timestamp: timestamps[i * 2] });
+  }
+  return points;
+}
