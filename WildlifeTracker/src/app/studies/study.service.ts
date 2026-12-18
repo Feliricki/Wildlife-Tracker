@@ -68,8 +68,8 @@ export class StudyService {
    * The animals of a study: its individuals and its tags. Some studies only have one of the two, and a tag's
    * name is often the animal's name, so the two lists are merged by identifier.
    *
-   * The requests go one after the other on purpose: MoveBank doesn't cope well with two at once,
-   * so don't turn this into a forkJoin.
+   * The requests go one after the other, as they always have: MoveBank may not like two at once,
+   * and forkJoin would send both together.
    */
   loadAnimals(studyId: bigint, sortOrder: "asc" | "desc" = "asc"): Observable<Animal[]> {
     return concat(

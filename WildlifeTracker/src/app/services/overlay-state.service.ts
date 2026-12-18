@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { Subject } from 'rxjs';
-import { ControlChange } from '../deck-gl/layer-control-change';
+import { ControlChange, LayerOverrides } from '../deck-gl/layer-control-change';
 import { LayerType } from '../deck-gl/layer-type';
 import { TrackRequest } from '../studies/track-request';
 
@@ -14,6 +14,10 @@ export class OverlayStateService {
   private readonly _currentLayer = signal(LayerType.Arc);
   readonly currentLayer = this._currentLayer.asReadonly();
 
+  /** What the user has set so far, so the controls can show it. The map keeps its own copy to build layers from. */
+  private readonly _controlValues = signal<LayerOverrides>({ path: {}, point: {}, aggregation: {} });
+  readonly controlValues = this._controlValues.asReadonly();
+
   private readonly controlChanges = new Subject<ControlChange>();
   private readonly eventRequests = new Subject<TrackRequest>();
   readonly controlChange$ = this.controlChanges.asObservable();
@@ -24,6 +28,10 @@ export class OverlayStateService {
   }
 
   applyControlChange(change: ControlChange): void {
+    this._controlValues.update(values => ({
+      ...values,
+      [change.category]: { ...values[change.category], [change.field]: change.value },
+    }));
     this.controlChanges.next(change);
   }
 

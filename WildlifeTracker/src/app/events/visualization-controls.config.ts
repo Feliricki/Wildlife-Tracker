@@ -1,0 +1,87 @@
+import type { Color } from '@deck.gl/core';
+import { ControlValue } from '../deck-gl/layer-control-change';
+import { LayerCategory, LayerType } from '../deck-gl/layer-type';
+
+/**
+ * What the visualization panel offers for each kind of layer.
+ * `field` is the name of the deck.gl layer prop the control sets. A control with `layers` only shows for those layers.
+ */
+interface ControlBase {
+  field: string;
+  label: string;
+  layers?: readonly LayerType[];
+}
+
+export interface SliderControl extends ControlBase {
+  kind: 'slider';
+  min: number;
+  max: number;
+  step?: number;
+  /** Shown after the value, e.g. "px". */
+  unit?: string;
+  /** For values between 0 and 1: shown as a percentage. */
+  percent?: boolean;
+}
+
+export interface SelectControl extends ControlBase {
+  kind: 'select';
+  options: readonly { label: string; value: ControlValue; layers?: readonly LayerType[] }[];
+}
+
+export interface ColorControl extends ControlBase {
+  kind: 'color';
+}
+
+export type Control = SliderControl | SelectControl | ColorControl;
+
+export const isSlider = (control: Control): control is SliderControl => control.kind === 'slider';
+export const isSelect = (control: Control): control is SelectControl => control.kind === 'select';
+export const isColor = (control: Control): control is ColorControl => control.kind === 'color';
+
+/** Colors offered for the aggregation layers. */
+const COLOR_RANGE_THEMES: readonly { label: string; colors: Color[] }[] = [
+  { label: 'Theme 1', colors: [[255, 255, 178], [254, 217, 118], [254, 178, 76], [253, 141, 60], [240, 59, 32], [189, 0, 38]] },
+  { label: 'Theme 2', colors: [[1, 152, 189], [73, 227, 206], [216, 254, 181], [254, 237, 177], [254, 173, 84], [209, 55, 78]] },
+  { label: 'Theme 3', colors: [[0, 25, 0, 25], [0, 85, 0, 85], [0, 127, 0, 127], [0, 170, 0, 170], [0, 190, 0, 190], [0, 255, 0, 255]] },
+];
+
+const UNITS = [
+  { label: 'Meters', value: 'meters' },
+  { label: 'Pixels', value: 'pixels' },
+];
+
+export const CONTROLS: Readonly<Record<LayerCategory, readonly Control[]>> = {
+  path: [
+    { kind: 'select', field: 'widthUnits', label: 'Units', options: UNITS },
+    { kind: 'select', field: 'toggleTooltip', label: 'Tooltip', options: [{ label: 'On', value: true }, { label: 'Off', value: false }] },
+    { kind: 'slider', field: 'widthScale', label: 'Width', min: 0, max: 20 },
+    { kind: 'slider', field: 'widthMinPixels', label: 'Min Width', min: 0, max: 20, unit: 'px' },
+    { kind: 'slider', field: 'opacity', label: 'Opacity', min: 0, max: 1, step: 0.01, percent: true },
+  ],
+  point: [
+    { kind: 'select', field: 'radiusUnits', label: 'Units', options: UNITS },
+    { kind: 'color', field: 'getFillColor', label: 'Color' },
+    { kind: 'slider', field: 'getRadius', label: 'Radius', min: 0, max: 1000 },
+    { kind: 'slider', field: 'radiusMinPixels', label: 'Min Radius', min: 0, max: 20, unit: 'px' },
+    { kind: 'slider', field: 'opacity', label: 'Opacity', min: 0, max: 1, step: 0.01, percent: true },
+  ],
+  aggregation: [
+    {
+      kind: 'select', field: 'aggregation', label: 'Aggregation',
+      options: [
+        { label: 'Sum', value: 'SUM' },
+        { label: 'Mean', value: 'MEAN' },
+        { label: 'Min', value: 'MIN', layers: [LayerType.ScreenGrid] },
+        { label: 'Max', value: 'MAX', layers: [LayerType.ScreenGrid] },
+      ],
+    },
+    {
+      kind: 'select', field: 'colorRange', label: 'Theme',
+      options: COLOR_RANGE_THEMES.map(theme => ({ label: theme.label, value: theme.colors })),
+    },
+    { kind: 'slider', field: 'radiusPixels', label: 'Radius', min: 10, max: 200, unit: 'px', layers: [LayerType.Heatmap] },
+    { kind: 'slider', field: 'intensity', label: 'Intensity', min: 0.1, max: 10, step: 0.1, layers: [LayerType.Heatmap] },
+    { kind: 'slider', field: 'threshold', label: 'Threshold', min: 0, max: 0.5, step: 0.01, layers: [LayerType.Heatmap] },
+    { kind: 'slider', field: 'cellSizePixels', label: 'Cell Size', min: 20, max: 200, step: 10, unit: 'px', layers: [LayerType.ScreenGrid] },
+  ],
+};

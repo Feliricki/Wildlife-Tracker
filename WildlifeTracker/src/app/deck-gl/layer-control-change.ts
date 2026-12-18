@@ -1,7 +1,8 @@
 import type { Color } from '@deck.gl/core';
 import type { LayerCategory } from './layer-type';
 
-export type ControlValue = number | string | boolean | Color;
+/** A color, or a list of colors (the color range of the aggregation layers). */
+export type ControlValue = number | string | boolean | Color | Color[];
 
 /** A single edit made in the visualization panel; `field` is the name of a deck.gl layer prop. */
 export interface ControlChange {

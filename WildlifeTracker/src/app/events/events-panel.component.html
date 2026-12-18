@@ -16,13 +16,7 @@
         <button mat-icon-button (click)="closeRightNav()" class="events__mobile-close-button">
           <mat-icon>close</mat-icon>
         </button>
-        <app-visualization-controls [category]="category" [currentLayer]="currentLayer"
-          [eventSummary]="eventSummary" [pathForms]="pathForms" [pointForms]="pointForms"
-          [aggregationForms]="aggregationForms" [colorRangeThemes]="colorRangeThemes" [isMobile]="true"
-          (pathControlChange)="pathControlChange($event.value, $event.option)"
-          (pointControlChange)="pointControlChange($event.value, $event.option, $event.colorChange)"
-          (aggregationControlChange)="aggregationControlChange($event.value, $event.option)">
-        </app-visualization-controls>
+        <app-visualization-controls />
       </mat-tab>
     </mat-tab-group>
   } @else {
@@ -37,13 +31,7 @@
         </mat-card-content>
       </mat-card>
       <div class="events__desktop-control-panel-card">
-        <app-visualization-controls [category]="category" [currentLayer]="currentLayer"
-          [eventSummary]="eventSummary" [pathForms]="pathForms" [pointForms]="pointForms"
-          [aggregationForms]="aggregationForms" [colorRangeThemes]="colorRangeThemes" [isMobile]="false"
-          (pathControlChange)="pathControlChange($event.value, $event.option)"
-          (pointControlChange)="pointControlChange($event.value, $event.option, $event.colorChange)"
-          (aggregationControlChange)="aggregationControlChange($event.value, $event.option)">
-        </app-visualization-controls>
+        <app-visualization-controls />
       </div>
     </div>
   }

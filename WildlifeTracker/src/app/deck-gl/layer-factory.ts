@@ -2,6 +2,7 @@ import { ArcLayer, LineLayer, ScatterplotLayer } from '@deck.gl/layers';
 import { HeatmapLayer, ScreenGridLayer } from '@deck.gl/aggregation-layers';
 import type { Layer } from '@deck.gl/core';
 import { colorsFor } from './individual-colors';
+import { LAYER_DEFAULTS } from './layer-defaults';
 import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
 import type { LayerOverrides } from './layer-control-change';
 import type { EventPoint, TrackLines } from './track-types';
@@ -46,6 +47,7 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
         colorFormat: 'RGBA',
         autoHighlight: true,
         pickable: true,
+        ...LAYER_DEFAULTS[type],
         ...userOptions,
       });
     }
@@ -58,6 +60,7 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
         colorFormat: 'RGBA',
         autoHighlight: true,
         pickable: true,
+        ...LAYER_DEFAULTS[type],
         ...userOptions,
       });
     }
@@ -69,12 +72,9 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
           attributes: { getPosition: interleaved(lines, 0) },
         },
         radiusScale: 30,
-        getRadius: 4,
-        opacity: 0.8,
-        radiusMinPixels: 1.0,
-        getFillColor: [255, 0, 30],
         autoHighlight: true,
         pickable: true,
+        ...LAYER_DEFAULTS[type],
         ...userOptions,
       });
     default:
@@ -93,12 +93,9 @@ function createAggregationLayer(type: LayerType, data: EventPoint[], rows: RowRa
         data,
         getPosition: point => point.location,
         pickable: false,
-        aggregation: 'SUM',
-        radiusPixels: 30,
-        intensity: 1,
-        threshold: 0.3,
         getWeight: 1,
         _dataDiff: dataDiff,
+        ...LAYER_DEFAULTS[type],
         ...userOptions,
       });
     case LayerType.ScreenGrid:
@@ -107,9 +104,8 @@ function createAggregationLayer(type: LayerType, data: EventPoint[], rows: RowRa
         data,
         getPosition: point => point.location,
         pickable: true,
-        cellSizePixels: 20,
-        opacity: 0.8,
         _dataDiff: dataDiff,
+        ...LAYER_DEFAULTS[type],
         ...userOptions,
       });
     default:
