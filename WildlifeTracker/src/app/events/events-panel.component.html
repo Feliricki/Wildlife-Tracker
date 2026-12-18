@@ -5,7 +5,7 @@
   @if (isSmallScreen()) {
     <mat-tab-group class="events__mobile" animationDuration="0">
       <mat-tab label="Animals" class="events__mobile-tab">
-        <button mat-icon-button (click)="closeRightNav()" class="events__mobile-close-button">
+        <button mat-icon-button type="button" aria-label="Close panel" (click)="closeRightNav()" class="events__mobile-close-button">
           <mat-icon>close</mat-icon>
         </button>
         <app-individual-selection-form [animals]="animals()" [loadState]="loadState()" [sensors]="sensors()" [isMobile]="true"
@@ -13,7 +13,7 @@
         </app-individual-selection-form>
       </mat-tab>
       <mat-tab label="Control Panel" class="events__mobile-tab">
-        <button mat-icon-button (click)="closeRightNav()" class="events__mobile-close-button">
+        <button mat-icon-button type="button" aria-label="Close panel" (click)="closeRightNav()" class="events__mobile-close-button">
           <mat-icon>close</mat-icon>
         </button>
         <app-visualization-controls />

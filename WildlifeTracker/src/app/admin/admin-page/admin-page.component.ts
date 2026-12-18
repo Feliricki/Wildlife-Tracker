@@ -37,7 +37,6 @@ export class AdminPageComponent {
           this.openSnackBar(`Studies: ${result.rowsAdded} added, ${result.rowsUpdated} updated, ${result.rowsRemoved} hidden.`);
         },
         error: error => {
-          console.error(error);
           this.loadingState.set("error");
           this.openSnackBar(error.error?.detail ?? "Updating studies failed.");
         },

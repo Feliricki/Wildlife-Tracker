@@ -119,8 +119,7 @@ export class MapboxComponent implements OnInit {
           this.showStudies(map, collection);
           this.initializeDeckOverlay(map);
         },
-        error: err => {
-          console.error(err);
+        error: () => {
           this.loadState.set('error');
         },
       });
@@ -207,7 +206,6 @@ export class MapboxComponent implements OnInit {
 
   private loadEvents(request: TrackRequest): void {
     if (!this.deck) {
-      console.error('Received an event request before the map finished loading.');
       return;
     }
     this.deck.loadData(request);

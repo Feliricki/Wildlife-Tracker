@@ -48,12 +48,10 @@ export class LoginComponent extends BaseFormDirective implements OnInit {
           }
         },
         error: (err) => {
-          console.log(err);
           if (err.status === 401 || err.status === 429) {
             this.loginResult = err.error;
           }
-        },
-        complete: () => console.log("Completed get request for Login Component.")
+        }
       });
   }
 }

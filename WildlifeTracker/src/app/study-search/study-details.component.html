@@ -18,7 +18,7 @@
   }
 
   @if (study().studyObjective) {
-    <h4>Objective</h4>
+    <h3>Objective</h3>
     <p>{{ study().studyObjective }}</p>
   }
 
@@ -34,11 +34,11 @@
   }
 
   @if (study().grantsUsed) {
-    <h4>Supported by</h4>
+    <h3>Supported by</h3>
     <p>{{ study().grantsUsed }}</p>
   }
 
-  <h4>Acknowledgements</h4>
+  <h3>Acknowledgements</h3>
   @if (study().citation) {
     <p>{{ study().citation }}</p>
   }
@@ -46,7 +46,7 @@
     {{ accessedOn | date: 'full' }}</em>
 
   @if (wikipediaLinks().length > 0) {
-    <h4>Links</h4>
+    <h3>Links</h3>
     @for (link of wikipediaLinks(); track link.link) {
       <a class="link" [href]="link.link" target="_blank" rel="noopener">{{ link.link }}</a>
     }
