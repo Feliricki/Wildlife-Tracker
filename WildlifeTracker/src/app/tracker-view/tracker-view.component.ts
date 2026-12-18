@@ -1,12 +1,9 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { animate, style, transition, trigger, state } from '@angular/animations';
 import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
-import { NgStyle } from '@angular/common';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatChipsModule } from '@angular/material/chips';
-import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatRippleModule } from '@angular/material/core';
@@ -32,14 +29,11 @@ import { LayoutStateService } from '../services/layout-state.service';
         EventsPanelComponent,
         MapboxComponent,
         StudySearchComponent,
-        NgStyle,
         MatSidenavModule,
         MatButtonModule,
         MatIconModule,
         MatToolbarModule,
         MatMenuModule,
-        MatDividerModule,
-        MatChipsModule,
         MatRippleModule,
         MatTooltipModule,
         MatRadioModule,
@@ -96,16 +90,7 @@ export class TrackerViewComponent {
   readonly currentLayer = this.overlayState.currentLayer;
   readonly isAdmin = inject(AuthService).isAdmin;
 
-  readonly leftNavSmallStyle = { 'min-width': '100px', 'max-width': '400px', 'width': '100%' };
-  readonly leftNavLargeStyle = { 'width': '400px' };
-  readonly menuXSmallStyle = { 'margin-top': '1.5em', 'margin-right': '0.5em' };
-  readonly menuNormalStyle = { 'position': 'fixed', 'left': '1em', 'margin-top': '0.5em' };
-  readonly rightNavStyle = {
-    'width': '800px',
-    'margin-top': '13em',
-    'height': '500px',
-    'background-color': 'rgba(0,0,0,0)',
-  };
+  readonly markerToggleLabel = computed(() => (this.pointsVisible() ? 'Remove markers' : 'Add markers'));
 
   readonly layerMenuOptions = LAYER_TYPES.map(type => ({ type, label: LAYER_INFO[type].label }));
 
@@ -147,7 +132,4 @@ export class TrackerViewComponent {
     this.mapState.togglePointsVisibility();
   }
 
-  markerToggleLabel(): string {
-    return this.pointsVisible() ? 'Remove markers' : 'Add markers';
-  }
 }

@@ -1,163 +1,111 @@
-<!--NOTE:On small screens this button is disabled.-->
-<!-- @if (!isExtraSmallScreen()) { -->
-
-@if (!isSmallScreen()) {
-<button mat-mini-fab [hidden]="!mapLoaded()" class="left-toggle-button" (click)="toggleLeftPanel()"
-  [@leftPanelOpened]="leftPanelOpen()">
-  @if (leftPanelOpen()) {
-  <mat-icon>chevron_left</mat-icon>
+<!-- The buttons that open and close the side panels. On small screens one panel is shown at a time. -->
+@if (mapLoaded()) {
+  @if (isSmallScreen()) {
+    @if (!leftPanelOpen() && !rightPanelOpen()) {
+      <button mat-fab @rightToggleClick class="right-toggle-button-small" aria-label="Open the events panel"
+        (click)="openRightPanel()">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+    }
   } @else {
-  <mat-icon>chevron_right</mat-icon>
+    <button mat-mini-fab class="left-toggle-button" [attr.aria-label]="leftPanelOpen() ? 'Close the search panel' : 'Open the search panel'"
+      (click)="toggleLeftPanel()" [@leftPanelOpened]="leftPanelOpen()">
+      <mat-icon>{{ leftPanelOpen() ? 'chevron_left' : 'chevron_right' }}</mat-icon>
+    </button>
+    <button mat-mini-fab class="right-toggle-button" [attr.aria-label]="rightPanelOpen() ? 'Close the events panel' : 'Open the events panel'"
+      (click)="toggleRightPanel()" [@rightPanelOpened]="rightPanelOpen()">
+      <mat-icon>{{ rightPanelOpen() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
+    </button>
   }
-</button>
 }
-
-@if (!isSmallScreen() && mapLoaded()) {
-<button mat-mini-fab [hidden]="!mapLoaded()" class="right-toggle-button" (click)="toggleRightPanel()"
-  [@rightPanelOpened]="rightPanelOpen()">
-  @if (rightPanelOpen()) {
-  <mat-icon>chevron_right</mat-icon>
-  } @else {
-  <mat-icon>chevron_left</mat-icon>
-  }
-</button>
-} @else {
-
-@if (!rightPanelOpen() && !leftPanelOpen()){
-<button mat-fab [hidden]="!mapLoaded()" @rightToggleClick class="right-toggle-button-small" (click)="openRightPanel()">
-  <mat-icon>chevron_left</mat-icon>
-</button>
-}
-}
-
-
 
 <mat-sidenav-container class="sidenav-container" [hasBackdrop]="false">
 
-  <mat-sidenav mode="over" [opened]="leftPanelOpen()" [fixedInViewport]="true" class="sidenav" [disableClose]="true"
-    [ngStyle]="isExtraSmallScreen() ? leftNavSmallStyle : leftNavLargeStyle">
-
+  <mat-sidenav mode="over" [opened]="leftPanelOpen()" [fixedInViewport]="true" [disableClose]="true"
+    class="sidenav" [class.sidenav--compact]="isExtraSmallScreen()">
     <div class="search-container">
-
       @if (leftPanelOpen()) {
-      <app-study-search>
-      </app-study-search>
+        <app-study-search />
       }
-
     </div>
   </mat-sidenav>
+
   <mat-sidenav-content class="sidenav-content">
 
-    <!-- NOTE: This is another sidenav within the outer sidenav -->
-    <mat-sidenav class="right-sidenav" [ngStyle]="isSmallScreen() ? {} : rightNavStyle"
+    <!-- The panel for the events, nested so that it can sit over the map. -->
+    <mat-sidenav class="right-sidenav" [class.right-sidenav--floating]="!isSmallScreen()"
       [opened]="rightPanelOpen()" position="end" [disableClose]="true" mode="over" [fixedInViewport]="true">
-
-      <app-events-panel>
-      </app-events-panel>
-
+      <app-events-panel />
     </mat-sidenav>
 
-    <!-- NOTE:This is where the actual content lies. -->
     <mat-sidenav-content class="sidenav-content-right">
 
-      @if (mapLoaded()) {
-
       <div class="toolbar-container">
-
-        <!-- TODO:Change the color of this button and change to a mini fab on smaller screens. -->
         <mat-toolbar class="dense-3" id="toolbar">
 
           @if (isExtraSmallScreen()) {
-          <button mat-mini-fab [ngStyle]="menuXSmallStyle" class="menu-button" [matMenuTriggerFor]="mainMenu">
-            <mat-icon>menu</mat-icon>
-          </button>
+            <button mat-mini-fab class="menu-button menu-button--compact" aria-label="Menu" [matMenuTriggerFor]="mainMenu">
+              <mat-icon>menu</mat-icon>
+            </button>
           } @else {
-          <button mat-fab class="menu-button" [ngStyle]="menuNormalStyle" [matMenuTriggerFor]="mainMenu">
-            <mat-icon>menu</mat-icon>
-          </button>
+            <button mat-fab class="menu-button menu-button--regular" aria-label="Menu" [matMenuTriggerFor]="mainMenu">
+              <mat-icon>menu</mat-icon>
+            </button>
           }
+
+          <mat-menu #mainMenu="matMenu" xPosition="after" yPosition="below">
+            <button mat-menu-item (click)="goTo('/references')">Acknowledgements</button>
+            <a mat-menu-item href="https://github.com/Feliricki/Wildlife-Tracker" target="_blank" rel="noopener">GitHub</a>
+            <button mat-menu-item (click)="goTo('/login')">Login</button>
+            @if (isAdmin()) {
+              <button mat-menu-item (click)="goTo('/admin-page')">Admin Page</button>
+            }
+          </mat-menu>
+
           <span class="spacer"></span>
 
-          <!-- The spacer does not work since the width is not fixed. -->
-          <div class="toolbar-elements">
-
-            <!-- INFO:Main menu section-->
-            <mat-menu #mainMenu="matMenu" xPosition="after" yPosition="below">
-              <button mat-menu-item (click)="goTo('/references')">Acknowledgements</button>
-              <a mat-menu-item href="https://github.com/Feliricki/Wildlife-Tracker" target="_blank">GitHub</a>
-              <button mat-menu-item (click)="goTo('/login')">Login</button>
-              @if (isAdmin()){
-                  <button mat-menu-item (click)="goTo('/admin-page')">Admin Page</button>
-              }
-            </mat-menu>
-
-
-
-            @if (isExtraSmallScreen()) {
-            <button mat-mini-fab id="mini-fab-layer" class="extended-fab" [matMenuTriggerFor]="layerMenu">
-              <mat-icon>layers</mat-icon>
-            </button>
-            } @else {
-            <button mat-fab extended matRipple class="extended-fab" [matMenuTriggerFor]="layerMenu">
-              <mat-icon>layers</mat-icon>
-              Layers
-            </button>
-            }
-
-            <mat-menu #layerMenu="matMenu" xPosition="after" yPosition="below">
-              <mat-radio-group class="layer-radio-group" [value]="currentLayer()" (change)="selectLayer($event)">
-                @for (option of layerMenuOptions; track option.type) {
-                <mat-radio-button [value]="option.type" class="layer-radio-button">{{ option.label }}</mat-radio-button>
-                }
-              </mat-radio-group>
-            </mat-menu>
-
-
-
-
-            <button mat-mini-fab matRipple class="marker-toggle" (click)="toggleMarkerVisibility()" color="primary"
-              [matTooltip]="markerToggleLabel()">
-              @if (!pointsVisible()) {
-              <mat-icon>location_on</mat-icon>
+          <!-- Nothing to choose until the map has loaded. -->
+          @if (mapLoaded()) {
+            <div class="toolbar-elements">
+              @if (isExtraSmallScreen()) {
+                <button mat-mini-fab id="mini-fab-layer" class="extended-fab" aria-label="Layers" [matMenuTriggerFor]="layerMenu">
+                  <mat-icon>layers</mat-icon>
+                </button>
               } @else {
-              <mat-icon>location_off</mat-icon>
+                <button mat-fab extended matRipple class="extended-fab" [matMenuTriggerFor]="layerMenu">
+                  <mat-icon>layers</mat-icon>
+                  Layers
+                </button>
               }
-            </button>
-          </div>
+
+              <mat-menu #layerMenu="matMenu" xPosition="after" yPosition="below">
+                <mat-radio-group class="layer-radio-group" [value]="currentLayer()" (change)="selectLayer($event)">
+                  @for (option of layerMenuOptions; track option.type) {
+                    <mat-radio-button [value]="option.type" class="layer-radio-button">{{ option.label }}</mat-radio-button>
+                  }
+                </mat-radio-group>
+              </mat-menu>
+
+              <button mat-mini-fab matRipple class="marker-toggle" color="primary"
+                [attr.aria-label]="markerToggleLabel()" [matTooltip]="markerToggleLabel()"
+                (click)="toggleMarkerVisibility()">
+                <mat-icon>{{ pointsVisible() ? 'location_off' : 'location_on' }}</mat-icon>
+              </button>
+            </div>
+          }
 
           <span class="spacer"></span>
 
         </mat-toolbar>
-
       </div>
-      } @else {
-      <mat-toolbar class="dense-3" id="toolbar">
-        @if (isExtraSmallScreen()) {
-        <button mat-mini-fab [ngStyle]="menuXSmallStyle" class="menu-button" [matMenuTriggerFor]="mainMenu">
-          <mat-icon>menu</mat-icon>
+
+      @if (mapLoaded() && isSmallScreen() && !leftPanelOpen()) {
+        <button mat-fab @leftToggleClick class="toggle-button" aria-label="Open the search panel" (click)="openLeftPanel()">
+          <mat-icon>chevron_right</mat-icon>
         </button>
-        } @else {
-        <button mat-fab class="menu-button" [ngStyle]="menuNormalStyle" [matMenuTriggerFor]="mainMenu">
-          <mat-icon>menu</mat-icon>
-        </button>
-        }
-        <mat-menu #mainMenu="matMenu" xPosition="after" yPosition="below">
-          <button mat-menu-item (click)="goTo('/references')">References</button>
-          <a mat-menu-item href="https://github.com/Feliricki/Wildlife-Tracker" target="_blank">GitHub</a>
-        </mat-menu>
-
-
-
-      </mat-toolbar>
       }
 
-      @if (leftPanelOpen() === false && isSmallScreen()) {
-      <button mat-fab [hidden]="!mapLoaded()" @leftToggleClick (click)="openLeftPanel()" class="toggle-button">
-        <mat-icon>chevron_right</mat-icon>
-      </button>
-      }
-
-      <app-mapbox></app-mapbox>
+      <app-mapbox />
 
     </mat-sidenav-content>
 
