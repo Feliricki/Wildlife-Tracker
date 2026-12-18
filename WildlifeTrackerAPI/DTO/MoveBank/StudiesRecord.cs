@@ -1,7 +1,7 @@
 ﻿using CsvHelper.Configuration.Attributes;
 using System.ComponentModel.DataAnnotations;
 
-namespace WildlifeTrackerAPI.DTO.MoveBankAttributes
+namespace WildlifeTrackerAPI.DTO.MoveBank
 {
     [Delimiter(",")]
     public class StudiesRecord

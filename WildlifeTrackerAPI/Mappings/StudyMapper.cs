@@ -1,5 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using WildlifeTrackerAPI.Models;
 
 namespace WildlifeTrackerAPI.Mappings

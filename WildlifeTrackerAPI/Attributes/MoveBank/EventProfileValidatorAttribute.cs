@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace WildlifeTrackerAPI.Attributes.MoveBankAttributes
+namespace WildlifeTrackerAPI.Attributes.MoveBank
 {
     public class EventProfileValidatorAttribute : ValidationAttribute
     {

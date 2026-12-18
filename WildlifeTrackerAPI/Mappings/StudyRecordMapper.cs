@@ -1,9 +1,9 @@
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using WildlifeTrackerAPI.Models;
 
 namespace WildlifeTrackerAPI.Mappings;
 
-public static class StudyRecordMapping
+public static class StudyRecordMapper
 {
     /// <summary>
     /// Copies a row of MoveBank's study listing into our table's shape. Missing text becomes empty, missing numbers zero.

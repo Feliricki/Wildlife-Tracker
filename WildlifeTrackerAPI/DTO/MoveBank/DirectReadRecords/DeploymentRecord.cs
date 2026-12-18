@@ -1,5 +1,5 @@
 ﻿using CsvHelper.Configuration.Attributes;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using System.ComponentModel.DataAnnotations;
 
 namespace WildlifeTrackerAPI.DTO

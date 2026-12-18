@@ -2,7 +2,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 
-namespace WildlifeTrackerAPI.DTO.MoveBankAttributes
+namespace WildlifeTrackerAPI.DTO.MoveBank
 {
     [Delimiter(",")]
     public class SensorTypeRecord

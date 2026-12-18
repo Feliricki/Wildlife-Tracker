@@ -4,7 +4,7 @@ using System.Reflection;
 
 namespace WildlifeTrackerAPI.DTO
 {
-    public class ApiResult<T>
+    public class PagedResult<T>
     {
         // Properties
         public List<T> Data { get; private set; }
@@ -20,7 +20,7 @@ namespace WildlifeTrackerAPI.DTO
         //private readonly string _cacheKey = "GetStudies";
 
 
-        private ApiResult(
+        private PagedResult(
             List<T> data,
             int count,
             int pageIndex,
@@ -43,7 +43,7 @@ namespace WildlifeTrackerAPI.DTO
 
 
         // This method is used in case of a cache hit
-        public static ApiResult<T> Create(
+        public static PagedResult<T> Create(
             IEnumerable<T> source,
             int pageIndex,
             int pageSize,
@@ -81,7 +81,7 @@ namespace WildlifeTrackerAPI.DTO
                 .Take(pageSize);
 
             var data = queryable.ToList();
-            return new ApiResult<T>(
+            return new PagedResult<T>(
                 data,
                 count,
                 pageIndex,
@@ -93,7 +93,7 @@ namespace WildlifeTrackerAPI.DTO
                 );
         }
 
-        public static async Task<ApiResult<T>> CreateAsync(
+        public static async Task<PagedResult<T>> CreateAsync(
             IQueryable<T> source,
             int pageIndex,
             int pageSize,
@@ -137,7 +137,7 @@ namespace WildlifeTrackerAPI.DTO
                 .Take(pageSize);
 
             List<T> data = await source.ToListAsync();
-            return new ApiResult<T>(
+            return new PagedResult<T>(
                 data,
                 count,
                 pageIndex,

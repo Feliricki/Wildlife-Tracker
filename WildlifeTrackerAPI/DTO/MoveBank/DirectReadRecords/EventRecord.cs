@@ -4,7 +4,7 @@ using System.ComponentModel.DataAnnotations;
 
 
 // NOTE: This is the record returned by a direct request for event data. 
-namespace WildlifeTrackerAPI.DTO.MoveBankAttributes.DirectReadRecords
+namespace WildlifeTrackerAPI.DTO.MoveBank.DirectReadRecords
 {
     public class EventRecord
     {

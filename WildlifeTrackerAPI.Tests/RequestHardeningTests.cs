@@ -15,27 +15,27 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using WildlifeTrackerAPI.Attributes;
 using WildlifeTrackerAPI.Constants;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using WildlifeTrackerAPI.DummyData;
 using WildlifeTrackerAPI.Middleware;
 
 namespace WildlifeTrackerAPI.Tests;
 
-public class EventRequestValidationTests
+public class TrackRequestValidationTests
 {
     public class Startup;
 
-    private static EventRequest Valid() => new()
+    private static TrackRequest Valid() => new()
     {
         StudyId = 1,
         LocalIdentifiers = ["a", "b"],
         SensorType = "GPS",
         GeometryType = "linestring",
-        Options = new EventOptions { EventProfile = "EURING_01" },
+        Options = new TrackOptions { EventProfile = "EURING_01" },
     };
 
     [Fact]
-    public void WhatTheFrontendSendsIsAccepted() => Assert.Null(EventRequestValidatorAttribute.Validate(Valid()));
+    public void WhatTheFrontendSendsIsAccepted() => Assert.Null(TrackRequestValidatorAttribute.Validate(Valid()));
 
     [Theory]
     [InlineData("linestring")]
@@ -46,7 +46,7 @@ public class EventRequestValidationTests
         var request = Valid();
         request.GeometryType = geometry;
 
-        Assert.Null(EventRequestValidatorAttribute.Validate(request));
+        Assert.Null(TrackRequestValidatorAttribute.Validate(request));
     }
 
     [Fact]
@@ -55,15 +55,15 @@ public class EventRequestValidationTests
         var request = Valid();
         request.GeometryType = "polygon";
 
-        Assert.NotNull(EventRequestValidatorAttribute.Validate(request));
+        Assert.NotNull(TrackRequestValidatorAttribute.Validate(request));
     }
 
-    public static TheoryData<string, Action<EventRequest>> BadRequests => new()
+    public static TheoryData<string, Action<TrackRequest>> BadRequests => new()
     {
         { "no identifiers", r => r.LocalIdentifiers = [] },
         { "null identifiers", r => r.LocalIdentifiers = null },
         { "blank identifier", r => r.LocalIdentifiers = ["a", " "] },
-        { "too many identifiers", r => r.LocalIdentifiers = [.. Enumerable.Range(0, EventRequestValidatorAttribute.MaxIndividuals + 1).Select(i => $"animal-{i}")] },
+        { "too many identifiers", r => r.LocalIdentifiers = [.. Enumerable.Range(0, TrackRequestValidatorAttribute.MaxIndividuals + 1).Select(i => $"animal-{i}")] },
         { "unknown sensor", r => r.SensorType = "not-a-sensor" },
         { "no options", r => r.Options = null! },
         { "no profile", r => r.Options.EventProfile = null },
@@ -73,21 +73,21 @@ public class EventRequestValidationTests
 
     [Theory]
     [MemberData(nameof(BadRequests))]
-    public void BadRequestsAreRejected(string _, Action<EventRequest> spoil)
+    public void BadRequestsAreRejected(string _, Action<TrackRequest> spoil)
     {
         var request = Valid();
         spoil(request);
 
-        Assert.NotNull(EventRequestValidatorAttribute.Validate(request));
+        Assert.NotNull(TrackRequestValidatorAttribute.Validate(request));
     }
 
     [Fact]
     public void ThePermittedNumberOfIndividualsIsAccepted()
     {
         var request = Valid();
-        request.LocalIdentifiers = [.. Enumerable.Range(0, EventRequestValidatorAttribute.MaxIndividuals).Select(i => $"animal-{i}")];
+        request.LocalIdentifiers = [.. Enumerable.Range(0, TrackRequestValidatorAttribute.MaxIndividuals).Select(i => $"animal-{i}")];
 
-        Assert.Null(EventRequestValidatorAttribute.Validate(request));
+        Assert.Null(TrackRequestValidatorAttribute.Validate(request));
     }
 }
 
@@ -166,16 +166,16 @@ public class HardeningEndpointTests(DummyDataFactory factory) : IClassFixture<Du
             .Build();
         await connection.StartAsync();
 
-        var request = new EventRequest
+        var request = new TrackRequest
         {
             StudyId = DummyCatalog.DenseClusterId,
             LocalIdentifiers = [],
-            Options = new EventOptions { EventProfile = "EURING_01" },
+            Options = new TrackOptions { EventProfile = "EURING_01" },
         };
 
         var error = await Assert.ThrowsAsync<HubException>(async () =>
         {
-            await foreach (var _ in connection.StreamAsync<byte[]>("StreamEvents", request)) { }
+            await foreach (var _ in connection.StreamAsync<byte[]>("StreamTracks", request)) { }
         });
         Assert.Contains("individual", error.Message);
     }

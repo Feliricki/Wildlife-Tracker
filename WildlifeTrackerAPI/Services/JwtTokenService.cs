@@ -9,7 +9,7 @@ using System.Text;
 namespace WildlifeTrackerAPI.Services
 {
 
-    public class JwtHandler(
+    public class JwtTokenService(
         IConfiguration configuration,
         UserManager<ApplicationUser> userManager)
     {

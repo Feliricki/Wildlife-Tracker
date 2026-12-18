@@ -42,7 +42,7 @@ public class SecretExposureTests(SecretExposureFactory factory) : IClassFixture<
     [Fact]
     public async Task CreatingUsersDoesNotReturnTheirHashes()
     {
-        using var response = await Send(HttpMethod.Post, "/api/Seed/CreateDefaultUsers", RoleNames.Moderator);
+        using var response = await Send(HttpMethod.Post, "/api/Admin/CreateDefaultUsers", RoleNames.Moderator);
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.True(response.IsSuccessStatusCode, body);

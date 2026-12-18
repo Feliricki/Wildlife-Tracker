@@ -1,7 +1,7 @@
 ﻿using CsvHelper.Configuration.Attributes;
 using System.ComponentModel.DataAnnotations;
 
-namespace WildlifeTrackerAPI.DTO.MoveBankAttributes.DirectReadDTOs
+namespace WildlifeTrackerAPI.DTO.MoveBank.DirectReadDTOs
 {
     [Delimiter(",")]
     public class IndividualRecord

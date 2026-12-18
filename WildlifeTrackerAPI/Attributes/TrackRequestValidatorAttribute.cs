@@ -1,26 +1,26 @@
 using System.ComponentModel.DataAnnotations;
 using WildlifeTrackerAPI.Constants;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 
 namespace WildlifeTrackerAPI.Attributes
 {
     /// <summary>
-    /// Checks an <see cref="EventRequest"/>. The hub applies the same rules through <see cref="Validate"/>,
+    /// Checks an <see cref="TrackRequest"/>. The hub applies the same rules through <see cref="Validate"/>,
     /// because model validation does not run for SignalR calls.
     /// </summary>
-    public class EventRequestValidatorAttribute : ValidationAttribute
+    public class TrackRequestValidatorAttribute : ValidationAttribute
     {
         /// <summary>The most animals one request may ask for. Each one is part of the upstream MoveBank query.</summary>
         public const int MaxIndividuals = 100;
 
         private static readonly string[] GeometryTypes = ["linestring", "point"];
 
-        public EventRequestValidatorAttribute() : base("Event Request is invalid")
+        public TrackRequestValidatorAttribute() : base("Event Request is invalid")
         {
         }
 
         /// <returns>What is wrong with the request, or null if it is acceptable.</returns>
-        public static string? Validate(EventRequest? request)
+        public static string? Validate(TrackRequest? request)
         {
             if (request is null)
             {
@@ -47,7 +47,7 @@ namespace WildlifeTrackerAPI.Attributes
                 return "Invalid geometry type. Must be linestring or point.";
             }
 
-            if (request.SensorType is not null && !TagTypes.IsLocationSensor(request.SensorType))
+            if (request.SensorType is not null && !SensorTypes.IsLocationSensor(request.SensorType))
             {
                 return "Invalid sensor.";
             }
@@ -71,6 +71,6 @@ namespace WildlifeTrackerAPI.Attributes
         }
 
         protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
-            => Validate(value as EventRequest) is { } problem ? new ValidationResult(problem) : ValidationResult.Success;
+            => Validate(value as TrackRequest) is { } problem ? new ValidationResult(problem) : ValidationResult.Success;
     }
 }

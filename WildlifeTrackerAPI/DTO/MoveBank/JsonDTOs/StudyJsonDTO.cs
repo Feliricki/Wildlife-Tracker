@@ -1,7 +1,7 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
-namespace WildlifeTrackerAPI.DTO.MoveBankAttributes.JsonDTOs
+namespace WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs
 {
     // entity_type=study
     public class StudyJsonDTO

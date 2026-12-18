@@ -3,7 +3,7 @@ using CsvHelper.Configuration;
 using CsvHelper.TypeConversion;
 using System.Globalization;
 
-namespace WildlifeTrackerAPI.DTO.MoveBankAttributes
+namespace WildlifeTrackerAPI.DTO.MoveBank
 {
     public class DateTimeConverter: DefaultTypeConverter
     {

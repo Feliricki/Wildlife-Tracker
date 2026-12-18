@@ -3,7 +3,7 @@
 namespace WildlifeTrackerAPI.Constants
 {
     
-    public record TagInfo
+    public record SensorInfo
     {
         public string? Description { get; set; }
         public string ExternalId { get; set; } = string.Empty;
@@ -11,11 +11,11 @@ namespace WildlifeTrackerAPI.Constants
         public bool IsLocationSensor { get; set; }
         public string Name { get; set; } = string.Empty;
     }
-    public class TagTypes
+    public class SensorTypes
     {
-        private static readonly List<TagInfo> SensorInformation =
+        private static readonly List<SensorInfo> SensorInformation =
         [
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "bird-ring",
@@ -23,7 +23,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = true,
                 Name = "Bird Ring"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "gps",
@@ -31,7 +31,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = true,
                 Name = "GPS"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "radio-transmitter",
@@ -39,7 +39,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = true,
                 Name = "Radio Transmitter"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "argos-doppler-shift",
@@ -47,7 +47,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = true,
                 Name = "Argos Doppler Shift"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "natural-mark",
@@ -55,7 +55,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = true,
                 Name = "Natural Mark"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "acceleration",
@@ -63,7 +63,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = false,
                 Name = "Acceleration"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "solar-geolocator",
@@ -71,7 +71,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = true,
                 Name = "Solar Geolocator"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "accessory-measurements",
@@ -79,7 +79,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = false,
                 Name = "Accessory Measurements"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "solar-geolocator-raw",
@@ -87,7 +87,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = false,
                 Name = "Solar Geolocator Raw"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "barometer",
@@ -95,7 +95,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = false,
                 Name = "Barometer"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "magnetometer",
@@ -103,7 +103,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = false,
                 Name = "Magnetometer"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "orientation",
@@ -111,7 +111,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = false,
                 Name = "Orientation"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "solar-geolocator-twilight",
@@ -119,7 +119,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = false,
                 Name = "Solar Geolocator Twilight"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "acoustic-telemetry",
@@ -127,7 +127,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = true,
                 Name = "Acoustic Telemetry"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "gyroscope",
@@ -135,7 +135,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = false,
                 Name = "Gyroscope"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "heart-rate",
@@ -143,7 +143,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = false,
                 Name = "Heart Rate"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "sigfox-geolocation",
@@ -151,7 +151,7 @@ namespace WildlifeTrackerAPI.Constants
                 IsLocationSensor = true,
                 Name = "Sigfox Geolocation"
             },
-            new TagInfo()
+            new SensorInfo()
             {
                 Description = null,
                 ExternalId = "proximity",

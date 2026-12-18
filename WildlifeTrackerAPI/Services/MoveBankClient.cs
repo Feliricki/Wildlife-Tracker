@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.WebUtilities;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 
 namespace WildlifeTrackerAPI.Services
 {
@@ -21,7 +21,7 @@ namespace WildlifeTrackerAPI.Services
             bool authorizedUser = false);
 
         /// <summary>Requests the recorded events of the individuals named in the request.</summary>
-        Task<HttpResponseMessage> RequestEvents(EventRequest request);
+        Task<HttpResponseMessage> RequestEvents(TrackRequest request);
     }
 
     public class MoveBankClient(
@@ -32,7 +32,7 @@ namespace WildlifeTrackerAPI.Services
         private const string EventAttributes =
             "individual_local_identifier,tag_local_identifier,timestamp,location_long,location_lat,individual_taxon_canonical_name";
 
-        public Task<HttpResponseMessage> RequestEvents(EventRequest request)
+        public Task<HttpResponseMessage> RequestEvents(TrackRequest request)
         {
             var options = request.Options;
             var parameters = new Dictionary<string, string?>();

@@ -1,5 +1,5 @@
-using WildlifeTrackerAPI.DTO.MoveBankAttributes.DirectReadRecords;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes.JsonDTOs;
+using WildlifeTrackerAPI.DTO.MoveBank.DirectReadRecords;
+using WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs;
 
 namespace WildlifeTrackerAPI.DTO.GeoJSON;
 
@@ -47,7 +47,7 @@ public static class TrackBuilder
             var current = ToLocation(record.Timestamp.Value, record.LocationLat.Value, record.LocationLong.Value);
             if (previous is not null)
             {
-                var distanceKm = HelperFunctions.Haversine(
+                var distanceKm = GeoMath.Haversine(
                     previous.LocationLong, previous.LocationLat, current.LocationLong, current.LocationLat);
                 runningDistanceKm += distanceKm;
 

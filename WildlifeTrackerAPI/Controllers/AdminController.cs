@@ -9,14 +9,14 @@ using WildlifeTrackerAPI.Services;
 using CsvHelper;
 using System.Text;
 using System.Globalization;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using Microsoft.EntityFrameworkCore;
 
 namespace WildlifeTrackerAPI.Controllers
 {
     [Route("api/[controller]/[action]")]
     [ApiController]
-    public class SeedController : ControllerBase
+    public class AdminController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
         private readonly RoleManager<IdentityRole> _roleManager;
@@ -25,8 +25,8 @@ namespace WildlifeTrackerAPI.Controllers
         private readonly IConfiguration _configuration;
         private readonly IMoveBankClient _moveBankClient;
         private readonly IApiCachingService _cachingService;
-        private readonly ILogger<SeedController> _logger;
-        public SeedController(
+        private readonly ILogger<AdminController> _logger;
+        public AdminController(
             ApplicationDbContext context,
             RoleManager<IdentityRole> roleManager,
             UserManager<ApplicationUser> userManager,
@@ -34,7 +34,7 @@ namespace WildlifeTrackerAPI.Controllers
             IConfiguration configuration,
             IMoveBankClient moveBankClient,
             IApiCachingService cachingService,
-            ILogger<SeedController> logger
+            ILogger<AdminController> logger
             )
         {
             _context = context;
@@ -138,7 +138,7 @@ namespace WildlifeTrackerAPI.Controllers
                     }
 
                     if (string.IsNullOrEmpty(record.SensorTypeIds) ||
-                        !TagTypes.IsLocationSensor(record.SensorTypeIds) ||
+                        !SensorTypes.IsLocationSensor(record.SensorTypeIds) ||
                         !record.IHaveDownloadAccess ||
                         !record.ICanSeeData)
                     {

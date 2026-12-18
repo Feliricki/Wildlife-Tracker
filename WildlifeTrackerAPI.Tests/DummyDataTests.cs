@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using WildlifeTrackerAPI.DummyData;
 using WildlifeTrackerAPI.Hubs;
 
@@ -127,17 +127,17 @@ public class DummyDataTests(DummyDataFactory factory) : IClassFixture<DummyDataF
             .Build();
         await connection.StartAsync();
 
-        var request = new EventRequest
+        var request = new TrackRequest
         {
             StudyId = studyId,
             LocalIdentifiers = DummyCatalog.Find(studyId)!.Animals.Select(animal => animal.Name).ToList(),
             SensorType = "GPS",
             GeometryType = "linestring",
-            Options = new EventOptions { EventProfile = "EURING_01" },
+            Options = new TrackOptions { EventProfile = "EURING_01" },
         };
 
         var chunks = new List<TrackChunk>();
-        await foreach (var bytes in connection.StreamAsync<byte[]>("StreamEvents", request))
+        await foreach (var bytes in connection.StreamAsync<byte[]>("StreamTracks", request))
         {
             chunks.Add(MessagePackSerializer.Deserialize<TrackChunk>(bytes));
         }

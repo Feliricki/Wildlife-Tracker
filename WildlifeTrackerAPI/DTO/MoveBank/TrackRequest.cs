@@ -2,12 +2,12 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
-namespace WildlifeTrackerAPI.DTO.MoveBankAttributes;
+namespace WildlifeTrackerAPI.DTO.MoveBank;
 
 
 // TODO: This class will need a custom validator.
 [MessagePackObject(keyAsPropertyName:true)]
-public class EventRequest
+public class TrackRequest
 {
     [Required]
     [JsonPropertyName(name: "studyId")]
@@ -18,11 +18,11 @@ public class EventRequest
 
     [JsonPropertyName(name: "geometryType")]
     public string? GeometryType { get; set; } = null;
-    [JsonPropertyName(name: "options")] public EventOptions Options { get; set; } = default!;
+    [JsonPropertyName(name: "options")] public TrackOptions Options { get; set; } = default!;
 }
 
 [MessagePackObject(keyAsPropertyName:true)]
-public class EventOptions
+public class TrackOptions
 {
     [JsonPropertyName(name: "maxEventsPerIndividual")]
     public int? MaxEventsPerIndividual { get; set; }

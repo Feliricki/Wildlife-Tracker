@@ -1,6 +1,6 @@
 using System.Reflection;
 using Mapster;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using WildlifeTrackerAPI.Models;
 
 namespace WildlifeTrackerAPI.Mappings

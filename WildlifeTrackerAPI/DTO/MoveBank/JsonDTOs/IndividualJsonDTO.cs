@@ -1,7 +1,7 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
-namespace WildlifeTrackerAPI.DTO.MoveBankAttributes.JsonDTOs
+namespace WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs
 {
     // The response when requesting for individuals local identifiers
     public class IndividualJsonDTO

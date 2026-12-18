@@ -4,7 +4,7 @@ using Amazon.SecretsManager.Extensions.Caching;
 using Amazon.SecretsManager.Model;
 using Microsoft.AspNetCore.DataProtection;
 
-namespace WildlifeTrackerAPI.Interfaces
+namespace WildlifeTrackerAPI.Services
 {
     public class KeyDto<T>
     {
@@ -12,12 +12,12 @@ namespace WildlifeTrackerAPI.Interfaces
         public T Data { get; set; } = default!;
     }
 
-    public class MySecretCacheHook : ISecretCacheHook
+    public class SecretCacheHook : ISecretCacheHook
     {
         private readonly ITimeLimitedDataProtector _dataProtector;
         private readonly ILogger _logger;
         private readonly uint _duration;
-        public MySecretCacheHook(
+        public SecretCacheHook(
             ITimeLimitedDataProtector dataProtector,
             ILogger logger,
             uint duration=15)

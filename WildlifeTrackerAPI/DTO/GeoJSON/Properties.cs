@@ -1,5 +1,5 @@
 ﻿using MessagePack;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes.JsonDTOs;
+using WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs;
 using System.Text.Json.Serialization;
 
 namespace WildlifeTrackerAPI.DTO.GeoJSON;
@@ -34,12 +34,12 @@ public class LineStringProperties()
         {
             SourceTimestamp = prevLocation.Timestamp,
             DestinationTimestamp = curLocation.Timestamp,
-            Content = HelperFunctions.CreateContentHelper(
+            Content = TooltipFormatter.CreateContent(
                 localIdentifier: individualLocalIdentifier,
-                curLocation: prevLocation,
-                nextLocation: curLocation,
-                curDistance: currentDistanceKilometers,
-                cumulativeDistance: totalDistanceKilometers),
+                from: prevLocation,
+                to: curLocation,
+                distanceKm: currentDistanceKilometers,
+                cumulativeDistanceKm: totalDistanceKilometers),
             DistanceKm = currentDistanceKilometers,
             DistanceTravelledKm = totalDistanceKilometers
         };

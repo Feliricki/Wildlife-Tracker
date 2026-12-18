@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace WildlifeTrackerAPI.DTO.MoveBankAttributes
+namespace WildlifeTrackerAPI.DTO.MoveBank
 {
     public class StudyDTO
     {
