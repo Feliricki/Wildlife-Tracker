@@ -1,10 +1,13 @@
 import { HttpClient, HttpParams, HttpStatusCode } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, concat, map, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { StudyDTO } from './study';
 import { PagedResult } from '../shared/paged-result';
 import { JsonResponseData } from './json-results/json-data-response';
+import { IndividualJsonDTO } from './json-results/individual-json-dto';
+import { TagJsonDTO } from './json-results/tag-json-dto';
+import { Animal, mergeAnimals } from './animal';
 
 @Injectable({
   providedIn: 'root'
@@ -59,6 +62,20 @@ export class StudyService {
       .set("geojsonFormat", "true");
 
     return this.httpClient.get<GeoJSON.FeatureCollection<GeoJSON.Point, TProp>>(url, { params: params });
+  }
+
+  /**
+   * The animals of a study: its individuals and its tags, asked for one after the other
+   * (forkJoin would run both requests at once).
+   */
+  loadAnimals(studyId: bigint, sortOrder: "asc" | "desc" = "asc"): Observable<Animal[]> {
+    return concat(
+      this.jsonRequest("individual", studyId, sortOrder),
+      this.jsonRequest("tag", studyId, sortOrder),
+    ).pipe(
+      toArray(),
+      map(([individuals, tags]) => mergeAnimals(individuals as IndividualJsonDTO[], tags as TagJsonDTO[])),
+    );
   }
 
   // TODO: Test this function

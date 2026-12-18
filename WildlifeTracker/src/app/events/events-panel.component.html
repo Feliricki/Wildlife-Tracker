@@ -8,11 +8,8 @@
         <button mat-icon-button (click)="closeRightNav()" class="events__mobile-close-button">
           <mat-icon>close</mat-icon>
         </button>
-        <app-individual-selection-form [eventForm]="eventForm" [tableSource]="tableSource" [eventProfilesOptions]="eventProfilesOptions"
-          [selectedEventProfile]="selectedEventProfile" [currentLocationSensors]="currentLocationSensors" [isMobile]="true"
-          [displayedColumns]="displayedColumns" [IsPartiallySelected]="isPartiallySelected" [isAllSelected]="isAllSelected"
-          [TableState]="tableState" [getIndividual]="getIndividual" [trackById]="trackById" [toggleAllRows]="toggleAllRows"
-          [toggleRow]="toggleRow" (submit)="submitForm()">
+        <app-individual-selection-form [animals]="animals()" [loadState]="loadState()" [sensors]="sensors()" [isMobile]="true"
+          (submitted)="submit($event)">
         </app-individual-selection-form>
       </mat-tab>
       <mat-tab label="Control Panel" class="events__mobile-tab">
@@ -34,13 +31,9 @@
 
       <mat-card class="events__desktop-form-card">
         <mat-card-content>
-          <app-individual-selection-form [eventForm]="eventForm" [tableSource]="tableSource"
-            [eventProfilesOptions]="eventProfilesOptions" [selectedEventProfile]="selectedEventProfile"
-            [currentLocationSensors]="currentLocationSensors" [isMobile]="false" [displayedColumns]="displayedColumns"
-            [IsPartiallySelected]="isPartiallySelected" [isAllSelected]="isAllSelected" [TableState]="tableState"
-            [getIndividual]="getIndividual" [trackById]="trackById" [toggleAllRows]="toggleAllRows"
-            [toggleRow]="toggleRow" (submit)="submitForm()">
-          </app-individual-selection-form>
+          <app-individual-selection-form [animals]="animals()" [loadState]="loadState()" [sensors]="sensors()" [isMobile]="false"
+          (submitted)="submit($event)">
+        </app-individual-selection-form>
         </mat-card-content>
       </mat-card>
       <div class="events__desktop-control-panel-card">

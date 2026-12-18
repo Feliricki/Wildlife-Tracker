@@ -1,30 +1,25 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, Signal, WritableSignal, computed, effect, inject, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormArray, FormBuilder, FormControl } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, Signal, computed, effect, inject, untracked } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTabsModule } from '@angular/material/tabs';
-import { distinctUntilChanged, tap } from 'rxjs';
+import { catchError, map, of, startWith, switchMap } from 'rxjs';
 import type { Color } from '@deck.gl/core';
 import { ControlValue } from '../deck-gl/layer-control-change';
 import { LayerCategory, layerCategory } from '../deck-gl/layer-type';
-import { FormDataSource, SourceState } from '../shared/form-data-source';
+import { LoadState } from '../shared/load-state';
 import { NonEmptyArray } from '../shared/non-empty-array';
 import { MapStateService } from '../services/map-state.service';
 import { OverlayStateService } from '../services/overlay-state.service';
 import { LayoutStateService } from '../services/layout-state.service';
-import { TrackOptions, EventProfiles } from '../studies/track-options';
+import { Animal } from '../studies/animal';
 import { TrackRequest } from '../studies/track-request';
-import { IndividualJsonDTO } from '../studies/json-results/individual-json-dto';
-import { TagJsonDTO } from '../studies/json-results/tag-json-dto';
 import { filterForLocationsSensors } from '../studies/location-sensors';
 import { StudyService } from '../studies/study.service';
 import { hexToRgba } from './color-utils';
-import { IndividualSelectionFormComponent, VisualizationControlsComponent } from './components';
-import { EVENT_PROFILE_OPTIONS } from './event-profile-options';
-import { checkboxOptionSelectedValidator } from './validators/validate-checkbox';
-import { sensorValidator } from './validators/sensor-validator';
+import { IndividualSelectionFormComponent, TrackSelection, VisualizationControlsComponent } from './components';
 
 /** Colors offered for the aggregation layers. */
 const COLOR_RANGE_THEMES: Color[][] = [
@@ -32,6 +27,16 @@ const COLOR_RANGE_THEMES: Color[][] = [
   [[1, 152, 189], [73, 227, 206], [216, 254, 181], [254, 237, 177], [254, 173, 84], [209, 55, 78]],
   [[0, 25, 0, 25], [0, 85, 0, 85], [0, 127, 0, 127], [0, 170, 0, 170], [0, 190, 0, 190], [0, 255, 0, 255]],
 ];
+
+/** The animals of the selected study, and how far loading them has got. */
+interface AnimalList {
+    state: LoadState;
+    animals: readonly Animal[];
+}
+
+// One shared empty list, so that switching between states without animals doesn't look like a new list.
+const NO_ANIMALS: readonly Animal[] = [];
+const NO_STUDY: AnimalList = { state: 'idle', animals: NO_ANIMALS };
 
 /** Right-hand panel: pick animals and request their events, then tune how they are drawn. */
 @Component({
@@ -44,13 +49,12 @@ const COLOR_RANGE_THEMES: Color[][] = [
     changeDetection: ChangeDetectionStrategy.OnPush,
     styleUrl: './events-panel.component.scss'
 })
-export class EventsPanelComponent implements OnInit {
+export class EventsPanelComponent {
     private readonly studyService = inject(StudyService);
     private readonly formBuilder = inject(FormBuilder);
     private readonly overlayState = inject(OverlayStateService);
     private readonly ui = inject(LayoutStateService);
     private readonly mapState = inject(MapStateService);
-    private readonly destroyRef = inject(DestroyRef);
 
     readonly currentStudy = this.mapState.currentStudy;
     readonly eventSummary = this.mapState.eventSummary;
@@ -58,11 +62,7 @@ export class EventsPanelComponent implements OnInit {
     readonly category: Signal<LayerCategory> = computed(() => layerCategory(this.currentLayer()));
     readonly isSmallScreen = this.ui.isSmallScreen;
 
-    readonly eventProfilesOptions = EVENT_PROFILE_OPTIONS;
     readonly colorRangeThemes = COLOR_RANGE_THEMES;
-    readonly displayedColumns = ['select', 'name'];
-    readonly selectedEventProfile = EVENT_PROFILE_OPTIONS[0].value;
-    readonly currentLocationSensors: WritableSignal<string[]> = signal([]);
 
     // Sliders shown in the control panel. Each field is the name of a deck.gl layer prop.
     readonly pathForms = this.formBuilder.nonNullable.group({
@@ -90,66 +90,40 @@ export class EventsPanelComponent implements OnInit {
         gpuAggregation: true,
     });
 
-    readonly eventForm = this.formBuilder.nonNullable.group({
-        eventProfiles: this.formBuilder.nonNullable.control<EventProfiles>('EURING_01'),
-        sensorForm: this.formBuilder.control<string | null>(null),
-        checkboxes: new FormArray<FormControl<boolean>>([]),
-    }, {
-        validators: [checkboxOptionSelectedValidator(), sensorValidator()],
-        updateOn: 'change',
-    });
+    private readonly studyId = computed(() => this.currentStudy()?.id);
 
-    readonly tableSource = new FormDataSource(this.studyService, this.checkboxForm);
+    // Whenever the selected study changes, load its animals.
+    //
+    // switchMap is what makes this safe: it maps each study id to a request and unsubscribes from the previous
+    // request when a new id arrives. Clicking through studies quickly therefore never lets a slow answer for
+    // an earlier study overwrite the list of the current one, and the cancelled requests are abandoned.
+    private readonly animalList = toSignal(
+        toObservable(this.studyId).pipe(
+            switchMap(id => (id === undefined ? of(NO_STUDY) : this.loadAnimals(id))),
+        ),
+        { initialValue: NO_STUDY },
+    );
 
-    private currentSortOrder: 'asc' | 'desc' = 'asc';
+    readonly animals = computed(() => this.animalList().animals);
+    readonly loadState = computed(() => this.animalList().state);
+    readonly sensors = computed(() => filterForLocationsSensors(this.currentStudy()?.sensorTypeIds));
+
     private isSubmitting = false;
 
     constructor() {
-        const studyId = computed(() => this.currentStudy()?.id);
+        // Choosing a study brings the panel into view.
         effect(() => {
-            if (studyId() === undefined) return;
-            untracked(() => this.onStudySelected());
+            if (this.studyId() !== undefined) untracked(() => this.ui.openRightPanel());
         });
     }
 
-    ngOnInit(): void {
-        this.eventForm.disable();
-
-        this.tableSource.DataStateAsObservable
-            .pipe(
-                distinctUntilChanged(),
-                tap(state => this.onTableStateChange(state)),
-                takeUntilDestroyed(this.destroyRef),
-            )
-            .subscribe();
-    }
-
-    private onStudySelected(): void {
-        const study = this.currentStudy();
-        if (!study) return;
-
-        this.eventForm.enable();
-        this.checkboxForm.clear();
-        this.currentLocationSensors.set(filterForLocationsSensors(study.sensorTypeIds));
-        this.tableSource.getAnimalData(study.id, this.currentSortOrder);
-        this.ui.openRightPanel();
-    }
-
-    private onTableStateChange(state: SourceState): void {
-        switch (state) {
-            case 'loading':
-            case 'error':
-                this.checkboxForm.disable();
-                break;
-            case 'loaded':
-                this.eventForm.markAsPristine();
-                this.checkboxForm.enable();
-                this.sensorForm.setValue(this.currentLocationSensors().at(0) ?? null);
-                break;
-            case 'initial':
-                this.eventForm.disable();
-                break;
-        }
+    /** Emits "loading" at once, then the animals, or "error" if the request fails. */
+    private loadAnimals(studyId: bigint) {
+        return this.studyService.loadAnimals(studyId).pipe(
+            map((animals): AnimalList => ({ state: 'loaded', animals })),
+            catchError(() => of<AnimalList>({ state: 'error', animals: NO_ANIMALS })),
+            startWith<AnimalList>({ state: 'loading', animals: NO_ANIMALS }),
+        );
     }
 
     // Edits made in the control panel go to the map.
@@ -174,56 +148,16 @@ export class EventsPanelComponent implements OnInit {
         this.ui.closeRightPanel();
     }
 
-    // These are handed to the selection form as inputs, so they are arrow functions to keep `this`.
-    readonly toggleRow = (index: number): void => this.tableSource.toggleRow(index);
-
-    readonly toggleAllRows = (): void => {
-        this.tableSource.toggleAllRows();
-        this.eventForm.markAsDirty();
-    };
-
-    readonly trackById = (index: number): number => index;
-
-    readonly getIndividual = (index: number): Signal<TagJsonDTO | IndividualJsonDTO | null> =>
-        this.tableSource.getIndividual(index);
-
-    get tableState(): Signal<SourceState> {
-        return this.tableSource.TableState;
-    }
-
-    get isAllSelected(): Signal<boolean> {
-        return this.tableSource.IsAllSelected;
-    }
-
-    get isPartiallySelected(): Signal<boolean> {
-        return this.tableSource.IsPartiallySelected;
-    }
-
-    get checkboxForm(): FormArray<FormControl<boolean>> {
-        return this.eventForm.controls.checkboxes;
-    }
-
-    get sensorForm(): FormControl<string | null> {
-        return this.eventForm.controls.sensorForm;
-    }
-
-    submitForm(): void {
-        if (this.isSubmitting || this.eventForm.invalid) return;
-
+    submit(selection: TrackSelection): void {
         const study = this.currentStudy();
-        const sensor = this.sensorForm.value;
-        if (!study || this.tableState() !== 'loaded' || sensor == null) return;
+        if (this.isSubmitting || !study || selection.identifiers.length === 0) return;
 
-        const eventProfiles = this.eventForm.controls.eventProfiles;
-        const options: TrackOptions = {
-            EventProfile: eventProfiles.valid ? eventProfiles.value : undefined,
-        };
         const request: TrackRequest = {
             StudyId: study.id,
-            LocalIdentifiers: this.tableSource.taggedAndSelectedIndividuals() as NonEmptyArray<string>,
-            SensorType: sensor,
+            LocalIdentifiers: selection.identifiers as NonEmptyArray<string>,
+            SensorType: selection.sensor,
             GeometryType: 'linestring',
-            Options: options,
+            Options: { EventProfile: selection.profile },
         };
 
         // Ignore repeated clicks for a moment.

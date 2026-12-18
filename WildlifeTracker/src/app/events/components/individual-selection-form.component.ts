@@ -1,138 +1,131 @@
-import { Component, Input, Output, EventEmitter, Signal, ChangeDetectionStrategy } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatSelectModule } from '@angular/material/select';
-import { MatDividerModule } from '@angular/material/divider';
-import { MatTooltipModule } from '@angular/material/tooltip';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatTableModule } from '@angular/material/table';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatSortModule } from '@angular/material/sort';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatDividerModule } from '@angular/material/divider';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { EventProfileOption } from '../event-profile-options';
-import { SourceState } from '../../shared/form-data-source';
-import { FormDataSource } from '../../shared/form-data-source';
-import { TagJsonDTO } from '../../studies/json-results/tag-json-dto';
-import { IndividualJsonDTO } from '../../studies/json-results/individual-json-dto';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTableModule } from '@angular/material/table';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { LoadState } from '../../shared/load-state';
+import { Animal } from '../../studies/animal';
+import { EventProfiles } from '../../studies/track-options';
+import { EVENT_PROFILE_OPTIONS } from '../event-profile-options';
+
+/** What the user asked for: these animals, seen through this sensor and thinned out by this profile. */
+export interface TrackSelection {
+  profile: EventProfiles;
+  sensor: string;
+  identifiers: string[];
+}
 
 /**
- * This component is used to select individuals for an event retrieval.
- * Several fields are available to filter and select individuals
+ * Pick the animals of a study to show on the map, together with the sensor and the event reduction profile.
+ *
+ * All the state is signals. The selection is a set of identifiers, so ticking a box or selecting every animal
+ * costs one copy of that set, no matter how many animals there are.
  */
 @Component({
-    selector: 'app-individual-selection-form',
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [
-        CommonModule,
-        ReactiveFormsModule,
-        MatFormFieldModule,
-        MatSelectModule,
-        MatDividerModule,
-        MatTooltipModule,
-        MatButtonModule,
-        MatTableModule,
-        MatCheckboxModule,
-        MatSortModule,
-        MatProgressBarModule,
-        MatIconModule
-    ],
-    template: `
-    <form [formGroup]="eventForm" class="event-form" (ngSubmit)="onSubmit()">
-      <div class="event-form__controls" [ngClass]="{'event-form__controls--mobile': isMobile}">
-        <mat-form-field class="event-form__profile-select dense-5" [appearance]="isMobile ? 'fill' : 'outline'">
+  selector: 'app-individual-selection-form',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    MatButtonModule,
+    MatCheckboxModule,
+    MatDividerModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatProgressBarModule,
+    MatSelectModule,
+    MatTableModule,
+    MatTooltipModule,
+  ],
+  template: `
+    <form class="event-form" (submit)="submit($event)">
+      <div class="event-form__controls" [class.event-form__controls--mobile]="isMobile()">
+        <mat-form-field class="event-form__profile-select dense-5" [appearance]="isMobile() ? 'fill' : 'outline'">
           <mat-label>Reduction Profile</mat-label>
-          <mat-select formControlName="eventProfiles"
-            [(value)]="selectedEventProfile"
+          <mat-select [value]="profile()" (selectionChange)="profile.set($event.value)"
+            [disabled]="loadState() === 'idle'"
             matTooltip="Limit the number of events to improve performance and reduce clutter.">
-            @for (option of eventProfilesOptions; track option.value){
-            <mat-divider></mat-divider>
-            <mat-option [value]="option.value">{{option.name}}</mat-option>
+            @for (option of profileOptions; track option.value) {
+              <mat-divider></mat-divider>
+              <mat-option [value]="option.value">{{ option.name }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
 
-        <mat-form-field class="event-form__sensor-select dense-5" [appearance]="isMobile ? 'fill' : 'outline'">
+        <mat-form-field class="event-form__sensor-select dense-5" [appearance]="isMobile() ? 'fill' : 'outline'">
           <mat-label>Sensors</mat-label>
-          <mat-select formControlName="sensorForm" matTooltip="Select a sensor type.">
-            @for (option of currentLocationSensors(); track option) {
-            <mat-divider></mat-divider>
-            <mat-option [value]="option">{{ option }}</mat-option>
+          <mat-select [value]="sensor()" (selectionChange)="sensor.set($event.value)"
+            [disabled]="loadState() === 'idle'" matTooltip="Select a sensor type.">
+            @for (option of sensors(); track option) {
+              <mat-divider></mat-divider>
+              <mat-option [value]="option">{{ option }}</mat-option>
             } @empty {
-            <mat-option [value]="null">-</mat-option>
+              <mat-option [value]="null">-</mat-option>
             }
           </mat-select>
-
-          @if (eventForm.dirty && eventForm.hasError("noSensorSelected")) {
-          <mat-error>No Sensor Selected.</mat-error>
+          @if (loadState() === 'loaded' && sensors().length === 0) {
+            <mat-hint>This study has no location sensor.</mat-hint>
           }
         </mat-form-field>
       </div>
 
-      <table mat-table formArrayName="checkboxes" matSort matSortDisableClear matSortActive="name"
-        matSortDirection="asc" [dataSource]="tableSource" #Table [trackBy]="trackById"
-        class="event-form__table dense-5" [ngClass]="{'event-form__table--mobile': isMobile}">
+      <table mat-table [dataSource]="animals()" [trackBy]="trackByIdentifier"
+        class="event-form__table dense-5" [class.event-form__table--mobile]="isMobile()">
 
         <ng-container matColumnDef="select">
           <th mat-header-cell *matHeaderCellDef>
-            <mat-checkbox [checked]="isAllSelected()" [disabled]="TableState() !== 'loaded'"
-              [indeterminate]="!isAllSelected() && IsPartiallySelected()"
-              (change)="$event ? toggleAllRows() : null"></mat-checkbox>
+            <mat-checkbox [checked]="allSelected()" [indeterminate]="someSelected()"
+              [disabled]="loadState() !== 'loaded'" (change)="toggleAll()"></mat-checkbox>
           </th>
-          <td mat-cell *matCellDef="let control; let j = index;" class="event-form__table-cell">
-            <mat-checkbox [formControlName]="j" (click)="$event.stopPropagation()" (change)="toggleRow(j)"
-              [id]="j"></mat-checkbox>
+          <td mat-cell *matCellDef="let animal" class="event-form__table-cell">
+            <mat-checkbox [checked]="isSelected(animal)" [disabled]="loadState() !== 'loaded'"
+              (click)="$event.stopPropagation()" (change)="toggle(animal)"></mat-checkbox>
           </td>
-          @if (!isMobile) {
           <td mat-footer-cell *matFooterCellDef>
-            <button mat-raised-button class="event-form__submit-button"
-              [disabled]="eventForm.invalid" color="primary" type="submit">
-              Submit
-            </button>
+            <button mat-raised-button class="event-form__submit-button" color="primary" type="submit"
+              [disabled]="!canSubmit()">Submit</button>
           </td>
-          }
         </ng-container>
 
-        <ng-container matColumnDef="name" class="ng-container">
-          <th mat-header-cell class="event-form__table-header-cell" *matHeaderCellDef mat-sort-header
-            sortActionDescription="Sort by name">
+        <ng-container matColumnDef="name">
+          <th mat-header-cell class="event-form__table-header-cell" *matHeaderCellDef>
             <div class="event-form__table-header-content">
               <span>Animals</span>
               <mat-icon
                 matTooltip="Each animal is assigned a unique individual identifier provided by the owner of the study."
-                aria-label="false" fontIcon="info"></mat-icon>
+                fontIcon="info"></mat-icon>
             </div>
           </th>
-          <td mat-cell *matCellDef="let control; let j = index;" class="event-form__table-cell">
-            <p>{{ getIndividual(j)()?.local_identifier }}</p>
+          <td mat-cell *matCellDef="let animal" class="event-form__table-cell">
+            <p>{{ animal.localIdentifier }}</p>
           </td>
-          @if (!isMobile) {
-          <td mat-footer-cell *matFooterCellDef>
-          </td>
-          }
+          <td mat-footer-cell *matFooterCellDef></td>
         </ng-container>
 
-        <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky:true"></tr>
-        <tr mat-row *matRowDef="let row; let i = index; columns:displayedColumns;"></tr>
-        @if (!isMobile) {
-        <tr mat-footer-row *matFooterRowDef="displayedColumns; sticky: true">
+        <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+        @if (!isMobile()) {
+          <tr mat-footer-row *matFooterRowDef="displayedColumns; sticky: true"></tr>
         }
       </table>
 
-      @if (isMobile) {
-      <button mat-raised-button class="event-form__submit-button" [disabled]="eventForm.invalid"
-        color="primary" type="submit">
-        Submit
-      </button>
+      @if (isMobile()) {
+        <button mat-raised-button class="event-form__submit-button" color="primary" type="submit"
+          [disabled]="!canSubmit()">Submit</button>
       }
     </form>
 
-    @if (TableState() === "loading"){
-    <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+    @if (loadState() === 'loading') {
+      <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+    }
+    @if (loadState() === 'error') {
+      <p class="event-form__error">The animals of this study could not be loaded.</p>
     }
   `,
-    styles: [`
+  styles: [`
     .event-form {
       width: 100%;
     }
@@ -147,10 +140,7 @@ import { IndividualJsonDTO } from '../../studies/json-results/individual-json-dt
       flex-direction: column;
     }
 
-    .event-form__profile-select {
-      flex: 1;
-    }
-
+    .event-form__profile-select,
     .event-form__sensor-select {
       flex: 1;
     }
@@ -176,28 +166,64 @@ import { IndividualJsonDTO } from '../../studies/json-results/individual-json-dt
     .event-form__submit-button {
       margin-top: 1rem;
     }
-  `]
+
+    .event-form__error {
+      color: var(--mat-sys-error, #b3261e);
+    }
+  `],
 })
 export class IndividualSelectionFormComponent {
-  @Input() eventForm!: FormGroup;
-  @Input() tableSource!: FormDataSource;
-  @Input() eventProfilesOptions!: readonly EventProfileOption[];
-  @Input() selectedEventProfile!: string;
-  @Input() currentLocationSensors!: Signal<string[]>;
-  @Input() isMobile: boolean = false;
-  @Input() displayedColumns: string[] = ['select', 'name'];
-  @Input() IsPartiallySelected!: Signal<boolean>;
-  @Input() isAllSelected!: Signal<boolean>;
-  @Input() TableState!: Signal<SourceState>;
-  @Input() getIndividual!: (index: number) => Signal<TagJsonDTO | IndividualJsonDTO | null>;
-  @Input() trackById!: (index: number) => number;
-  @Input() toggleAllRows!: () => void;
-  @Input() toggleRow!: (index: number) => void;
+  readonly animals = input.required<readonly Animal[]>();
+  readonly loadState = input.required<LoadState>();
+  /** The location sensors of the study. The first one is chosen whenever this changes. */
+  readonly sensors = input.required<readonly string[]>();
+  readonly isMobile = input(false);
 
-  @Output() submitEmitter = new EventEmitter<void>();
+  readonly submitted = output<TrackSelection>();
 
+  protected readonly profileOptions = EVENT_PROFILE_OPTIONS;
+  protected readonly displayedColumns = ['select', 'name'];
+  protected readonly profile = signal<EventProfiles>(EVENT_PROFILE_OPTIONS[0].value);
 
-  onSubmit() {
-    this.submitEmitter.emit();
+  // A linkedSignal follows its source: a new study brings a new list of sensors and animals, and these start over.
+  protected readonly sensor = linkedSignal<readonly string[], string | null>({
+    source: this.sensors,
+    computation: sensors => sensors.at(0) ?? null,
+  });
+  private readonly selected = linkedSignal<readonly Animal[], ReadonlySet<string>>({
+    source: this.animals,
+    computation: () => new Set(),
+  });
+
+  protected readonly allSelected = computed(
+    () => this.animals().length > 0 && this.selected().size === this.animals().length);
+  protected readonly someSelected = computed(() => this.selected().size > 0 && !this.allSelected());
+  protected readonly canSubmit = computed(
+    () => this.loadState() === 'loaded' && this.selected().size > 0 && this.sensor() !== null);
+
+  protected readonly trackByIdentifier = (_: number, animal: Animal): string => animal.localIdentifier;
+
+  protected isSelected(animal: Animal): boolean {
+    return this.selected().has(animal.localIdentifier);
+  }
+
+  protected toggle(animal: Animal): void {
+    this.selected.update(current => {
+      const next = new Set(current);
+      if (!next.delete(animal.localIdentifier)) next.add(animal.localIdentifier);
+      return next;
+    });
+  }
+
+  protected toggleAll(): void {
+    this.selected.set(this.allSelected() ? new Set() : new Set(this.animals().map(animal => animal.localIdentifier)));
+  }
+
+  protected submit(event: Event): void {
+    event.preventDefault();
+    const sensor = this.sensor();
+    if (!this.canSubmit() || sensor === null) return;
+
+    this.submitted.emit({ profile: this.profile(), sensor, identifiers: [...this.selected()] });
   }
 }
