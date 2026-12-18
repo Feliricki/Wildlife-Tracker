@@ -64,12 +64,13 @@ builder.Services.AddSwaggerGen();
 
 builder.Services.AddHealthChecks();
 
-builder.Services.AddHttpClient<IMoveBankService, MoveBankService>(client =>
+builder.Services.AddHttpClient<IMoveBankClient, MoveBankClient>(client =>
 {
     client.BaseAddress = new Uri("https://www.movebank.org/movebank/service/");
     client.Timeout = TimeSpan.FromSeconds(20);
 });
 
+builder.Services.AddScoped<IMoveBankService, MoveBankService>();
 builder.Services.AddSingleton<IMoveBankTokenProvider, MoveBankTokenProvider>();
 builder.Services.AddHttpContextAccessor();
 
@@ -87,8 +88,6 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 builder.Services.AddMapster();
 builder.Services.RegisterMapsterConfiguration();
-
-builder.Services.AddSingleton<IAutoCompleteService, AutoCompleteService>();
 
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<JwtHandler>();

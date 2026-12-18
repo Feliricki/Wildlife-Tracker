@@ -23,7 +23,7 @@ namespace WildlifeTrackerAPI.Controllers
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IWebHostEnvironment _env;
         private readonly IConfiguration _configuration;
-        private readonly IMoveBankService _moveBankService;
+        private readonly IMoveBankClient _moveBankClient;
         private readonly IApiCachingService _cachingService;
         private readonly ILogger<SeedController> _logger;
         public SeedController(
@@ -32,7 +32,7 @@ namespace WildlifeTrackerAPI.Controllers
             UserManager<ApplicationUser> userManager,
             IWebHostEnvironment env,
             IConfiguration configuration,
-            IMoveBankService moveBankService,
+            IMoveBankClient moveBankClient,
             IApiCachingService cachingService,
             ILogger<SeedController> logger
             )
@@ -42,7 +42,7 @@ namespace WildlifeTrackerAPI.Controllers
             _userManager = userManager;
             _env = env;
             _configuration = configuration;
-            _moveBankService = moveBankService;
+            _moveBankClient = moveBankClient;
             _cachingService = cachingService;
             _logger = logger;
         }
@@ -108,11 +108,7 @@ namespace WildlifeTrackerAPI.Controllers
             try
             {
                 _logger.LogInformation("Beginning update to studies database.");
-                using var response = await _moveBankService.DirectRequest(entityType: "study", parameters: null, headers: null, authorizedUser: true);
-                if (response == null)
-                {
-                    throw new Exception("Response error");
-                }
+                using var response = await _moveBankClient.DirectRequest(entityType: "study");
                 using var stream = new StreamReader(await response.Content.ReadAsStreamAsync(), Encoding.UTF8);
                 using var csvReader = new CsvReader(stream, CultureInfo.InvariantCulture);
 

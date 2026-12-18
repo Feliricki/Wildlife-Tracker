@@ -11,7 +11,8 @@ namespace WildlifeTrackerAPI.Services
 
     public class JwtHandler(
         IConfiguration configuration,
-        UserManager<ApplicationUser> userManager)
+        UserManager<ApplicationUser> userManager,
+        ILogger<JwtHandler> logger)
     {
         private readonly IConfiguration _configuration = configuration;
         private readonly UserManager<ApplicationUser> _userManager = userManager;
@@ -89,7 +90,7 @@ namespace WildlifeTrackerAPI.Services
         {
             if (!await ValidateToken(token))
             {
-                Console.WriteLine("Failed to validate token");
+                logger.LogWarning("Failed to validate token");
                 return [];
             }
 

@@ -59,6 +59,7 @@ namespace WildlifeTrackerAPI.Hubs
         public async IAsyncEnumerable<byte[]> StreamEvents(
             EventRequest request,
             [FromServices] IMoveBankService moveBankService,
+            [FromServices] IMoveBankClient moveBankClient,
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             logger.LogInformation(
@@ -77,12 +78,7 @@ namespace WildlifeTrackerAPI.Hubs
             }
 
             // TODO: Decide if this http call still needs to be made if all requested individuals are cached.
-            var response = await moveBankService.DirectRequestEvents(request);
-            if (response is null)
-            {
-                logger.LogWarning("MoveBank returned no response for study {StudyId}.", request.StudyId);
-                yield break;
-            }
+            var response = await moveBankClient.RequestEvents(request);
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var streamReader = new StreamReader(stream, Encoding.UTF8);
