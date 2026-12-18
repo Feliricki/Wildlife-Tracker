@@ -1,46 +1,45 @@
-using System.Net;
-using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
 
 namespace WildlifeTrackerAPI.Middleware
 {
-    public class ExceptionHandlerMiddleware
+    /// <summary>
+    /// Turns an unhandled exception into a generic 500. The details go to the log, with a trace id the client can
+    /// quote. The exception message only reaches the response in development: it can contain SQL, paths and URLs.
+    /// </summary>
+    public class ExceptionHandlerMiddleware(
+        RequestDelegate next,
+        ILogger<ExceptionHandlerMiddleware> logger,
+        IHostEnvironment environment)
     {
-        private readonly RequestDelegate _next;
-        private readonly ILogger<ExceptionHandlerMiddleware> _logger;
-
-        public ExceptionHandlerMiddleware(RequestDelegate next, ILogger<ExceptionHandlerMiddleware> logger)
-        {
-            _next = next;
-            _logger = logger;
-        }
-
         public async Task InvokeAsync(HttpContext context)
         {
             try
             {
-                await _next(context);
+                await next(context);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An unhandled exception has occurred.");
-                await HandleExceptionAsync(context, ex);
+                logger.LogError(ex, "An unhandled exception has occurred. Trace id {TraceId}.", context.TraceIdentifier);
+
+                if (context.Response.HasStarted)
+                {
+                    // Too late to change the status or body.
+                    throw;
+                }
+
+                context.Response.Clear();
+                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+                await context.Response.WriteAsJsonAsync(
+                    new ProblemDetails
+                    {
+                        Status = StatusCodes.Status500InternalServerError,
+                        Title = "An unexpected error occurred.",
+                        Detail = environment.IsDevelopment() ? ex.Message : null,
+                        Extensions = { ["traceId"] = context.TraceIdentifier },
+                    },
+                    options: null,
+                    contentType: "application/problem+json");
             }
-        }
-
-        private static Task HandleExceptionAsync(HttpContext context, Exception exception)
-        {
-            context.Response.ContentType = "application/json";
-            context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
-
-            var response = new
-            {
-                StatusCode = context.Response.StatusCode,
-                Message = "Internal Server Error from the custom middleware.",
-                Detailed = exception.Message
-            };
-
-            var jsonResponse = JsonSerializer.Serialize(response);
-            return context.Response.WriteAsync(jsonResponse);
         }
     }
 }

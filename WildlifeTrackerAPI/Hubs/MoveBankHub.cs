@@ -6,6 +6,7 @@ using CsvHelper;
 using MessagePack;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
+using WildlifeTrackerAPI.Attributes;
 using WildlifeTrackerAPI.Constants;
 using WildlifeTrackerAPI.DTO.GeoJSON;
 using WildlifeTrackerAPI.DTO.MoveBankAttributes;
@@ -62,19 +63,19 @@ namespace WildlifeTrackerAPI.Hubs
             [FromServices] IMoveBankClient moveBankClient,
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
+            if (EventRequestValidatorAttribute.Validate(request) is { } problem)
+            {
+                throw new HubException(problem);
+            }
+
             logger.LogInformation(
                 "Streaming events for study {StudyId} ({Count} individuals).",
-                request.StudyId, request.LocalIdentifiers?.Count ?? 0);
+                request.StudyId, request.LocalIdentifiers!.Count);
 
             var isAdmin = Context.User?.IsInRole(RoleNames.Administrator) ?? false;
             if (!await moveBankService.CanAccessStudyAsync(request.StudyId, isAdmin))
             {
                 throw new HubException("User is not authorized to view this study.");
-            }
-
-            if (request.LocalIdentifiers is not { Count: > 0 })
-            {
-                yield break;
             }
 
             // TODO: Decide if this http call still needs to be made if all requested individuals are cached.
