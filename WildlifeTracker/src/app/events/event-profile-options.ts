@@ -1,4 +1,4 @@
-import { EventProfiles } from '../studies/EventOptions';
+import { EventProfiles } from '../studies/event-options';
 
 export interface EventProfileOption {
   value: EventProfiles;

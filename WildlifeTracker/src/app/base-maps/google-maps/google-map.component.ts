@@ -16,7 +16,7 @@ import { NgElement, WithProperties } from '@angular/elements';
 import { InfoWindowComponent } from './info-window/info-window.component';
 import { DeckOverlayController, StreamStatus } from '../../deckGL/DeckOverlayController';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { EventRequest } from "../../studies/EventRequest";
+import { EventRequest } from "../../studies/event-request";
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';

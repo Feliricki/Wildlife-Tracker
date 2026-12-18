@@ -2,7 +2,7 @@ import { MapboxOverlay } from '@deck.gl/mapbox';
 import type { Layer } from '@deck.gl/core';
 import { signal } from '@angular/core';
 import type mapboxgl from 'mapbox-gl';
-import type { EventRequest } from '../studies/EventRequest';
+import type { EventRequest } from '../studies/event-request';
 import type { EventSummary } from '../events/event-summary';
 import { clearIndividualColors } from './individual-colors';
 import type { ControlChange, LayerOverrides } from './layer-control-change';

@@ -8,7 +8,7 @@ import mapboxgl, { GeoJSONSource, MapboxGeoJSONFeature } from 'mapbox-gl';
 import { DeckOverlayController } from '../../deckGL/deck-overlay.controller';
 import { MapStateService } from '../../services/map-state.service';
 import { OverlayStateService } from '../../services/overlay-state.service';
-import { EventRequest } from '../../studies/EventRequest';
+import { EventRequest } from '../../studies/event-request';
 import { StudyDTO } from '../../studies/study';
 import { StudyService } from '../../studies/study.service';
 import { InfoWindowComponent } from '../info-window/info-window.component';

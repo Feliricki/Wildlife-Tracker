@@ -1,5 +1,5 @@
 import { NonEmptyArray } from "../HelperTypes/NonEmptyArray";
-import { EventOptions } from "./EventOptions";
+import { EventOptions } from "./event-options";
 
 // INFO: These interfaces are used to make request to the backend.
 // The request is split into the necessary and optional parts.

@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { ControlChange } from '../deckGL/layer-control-change';
 import { LayerType } from '../deckGL/layer-type';
-import { EventRequest } from '../studies/EventRequest';
+import { EventRequest } from '../studies/event-request';
 
 /**
  * Connects the panels that issue overlay commands to the map that carries them out.
