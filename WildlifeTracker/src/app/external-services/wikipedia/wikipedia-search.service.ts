@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Pages, SearchResult } from './wikipedia-responses';
 import { Observable } from 'rxjs';
@@ -7,15 +7,15 @@ import { Observable } from 'rxjs';
   providedIn: 'root'
 })
 export class WikipediaSearchService {
+  private httpClient = inject(HttpClient);
+
 
   baseUrl = 'https://api.wikimedia.org/core/v1/wikipedia/';
   endpoint = '/search/page';
 
   openSearchUrl = 'https://en.wikipedia.org/w/api.php';
 
-  constructor(
-    private httpClient: HttpClient
-  ) {
+  constructor() {
     return;
   }
 

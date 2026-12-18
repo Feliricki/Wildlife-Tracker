@@ -1,4 +1,4 @@
-import { Component, Inject, inject } from "@angular/core";
+import { Component, inject } from "@angular/core";
 import { MatButtonModule } from "@angular/material/button";
 import { MAT_SNACK_BAR_DATA, MatSnackBarAction, MatSnackBarLabel, MatSnackBarRef } from "@angular/material/snack-bar";
 
@@ -29,6 +29,7 @@ import { MAT_SNACK_BAR_DATA, MatSnackBarAction, MatSnackBarLabel, MatSnackBarRef
     imports: [MatButtonModule, MatSnackBarLabel, MatSnackBarAction, MatSnackBarAction]
 })
 export class SnackbarComponent {
+  data = inject(MAT_SNACK_BAR_DATA);
+
   snackBarRef = inject(MatSnackBarRef);
-  constructor(@Inject(MAT_SNACK_BAR_DATA) public data: string) { }
 }

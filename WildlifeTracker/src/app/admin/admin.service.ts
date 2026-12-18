@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { EMPTY, Observable, concatMap } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { AuthService } from '../auth/auth.service';
@@ -9,8 +9,9 @@ import { UpdateStudiesResult } from './models/update-studies';
     providedIn: 'root'
 })
 export class AdminService {
+    private httpClient = inject(HttpClient);
+    private authService = inject(AuthService);
 
-    constructor(private httpClient: HttpClient, private authService: AuthService) { }
 
 
     // NOTE:Errors should be handle in places where this is used

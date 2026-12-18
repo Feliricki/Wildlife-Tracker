@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { MatToolbarModule } from '@angular/material/toolbar'
 import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -11,10 +11,8 @@ import { MatButtonModule } from '@angular/material/button';
     imports: [MatToolbarModule, MatButtonModule, RouterLink, MatIconModule]
 })
 export class NavBarComponent {
+    private activatedRoute = inject(ActivatedRoute);
 
-    constructor(private activatedRoute: ActivatedRoute) {
-
-    }
 
     matchRoute(route: string): boolean {
         return this.activatedRoute.component !== null && this.activatedRoute.component !== undefined && this.activatedRoute.component.name === route;

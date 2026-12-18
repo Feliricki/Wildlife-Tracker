@@ -18,6 +18,9 @@ import { filter } from 'rxjs';
   ]
 })
 export class AppComponent implements OnInit {
+  private injector = inject(Injector);
+  private lumaDeviceService = inject(LumaDeviceService);
+
 
   private swUpdate = inject(SwUpdate);
 
@@ -47,7 +50,7 @@ export class AppComponent implements OnInit {
     }, 6 * 60 * 60 * 1000);
   }
 
-  constructor(private injector: Injector, private lumaDeviceService: LumaDeviceService) {
+  constructor() {
     this.lumaDeviceService.initializeDevice();
     const infoWindowEl = createCustomElement(InfoWindowComponent, { injector: this.injector });
     customElements.define('info-window-el', infoWindowEl);
