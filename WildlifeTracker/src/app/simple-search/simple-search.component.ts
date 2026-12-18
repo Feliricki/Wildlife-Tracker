@@ -26,7 +26,7 @@ import { MatSelectModule } from '@angular/material/select';
 // Import state services
 import { UIStateService } from '../services/ui-state.service';
 import { MapStateService } from '../services/map-state.service';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 
 interface WikiLinks {
   title: string;
@@ -136,7 +136,7 @@ export class SimpleSearchComponent implements OnInit {
 
   private setupStateSubscriptions(): void {
     // Watch for studies changes from the map state service
-    this.mapStateService.studies$
+    toObservable(this.mapStateService.studies)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(studies => {
         if (studies && studies.size > 0) {

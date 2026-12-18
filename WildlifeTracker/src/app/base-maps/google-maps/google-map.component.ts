@@ -1,3 +1,6 @@
+// NOT IN USE. The Google Maps basemap was phased out in favor of Mapbox and is kept only for reference.
+// Nothing imports it, so it is not compiled and no longer matches the services and DeckOverlayController API.
+
 import { Component, AfterViewInit, ChangeDetectionStrategy, Injector, inject, signal, DestroyRef } from '@angular/core';
 import { distinctUntilChanged, forkJoin, from, Observable, skip } from 'rxjs';
 import { StudyService } from '../../studies/study.service';

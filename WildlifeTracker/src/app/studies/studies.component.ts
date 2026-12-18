@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ViewChild, WritableSignal, signal, Output, EventEmitter, AfterViewInit } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, WritableSignal, signal, AfterViewInit } from '@angular/core';
 import { Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { StudyDTO } from './study';

@@ -2,7 +2,7 @@ import { Component, Injector, OnInit, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { NavBarComponent } from './nav-bar/nav-bar.component';
 import { createCustomElement } from '@angular/elements';
-import { InfoWindowComponent } from './base-maps/google maps/info-window/info-window.component';
+import { InfoWindowComponent } from './base-maps/info-window/info-window.component';
 import { CustomButtonComponent } from './base-maps/mapbox/custom-button/custom-button.component';
 import { LumaDeviceService } from './services/luma-device.service';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
