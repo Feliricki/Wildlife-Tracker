@@ -54,7 +54,7 @@ public class StudyAccessTests(StudyAccessFactory factory) : IClassFixture<StudyA
 {
     public class Startup;
 
-    public enum Route { Individuals, Tags, StudyEntity, EventData, Hub }
+    public enum Route { Individuals, Tags, StudyEntity, Hub }
 
     public enum Caller { Anonymous, Moderator, Admin, ExpiredAdmin, ForgedAdmin }
 
@@ -172,9 +172,7 @@ public class StudyAccessTests(StudyAccessFactory factory) : IClassFixture<StudyA
 
         if (route == Route.Hub) return await Stream(events, token);
 
-        using var request = route == Route.EventData
-            ? new HttpRequestMessage(HttpMethod.Post, "/api/MoveBank/GetEventData") { Content = JsonContent.Create(events) }
-            : new HttpRequestMessage(HttpMethod.Get, $"/api/MoveBank/GetJsonData?entityType={EntityType(route)}&studyId={studyId}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/MoveBank/GetJsonData?entityType={EntityType(route)}&studyId={studyId}");
         if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         using var response = await _client.SendAsync(request);

@@ -28,8 +28,6 @@ namespace WildlifeTrackerAPI.Services
         Task<bool> CanAccessStudyAsync(long studyId, bool isUserAdmin);
         Task<object> GetAllStudiesAsync(bool isUserAdmin, bool geojsonFormat);
         Task<string> GetJsonDataAsync(string entityType, long studyId, string sortOrder, bool isUserAdmin);
-        Task<object> GetEventDataAsync(EventRequest request);
-
         Task<HttpResponseMessage?> DirectRequestEvents(EventRequest request);
 
         Task<HttpResponseMessage?> DirectRequest(
@@ -72,14 +70,6 @@ namespace WildlifeTrackerAPI.Services
             _cachingService = cachingService;
         }
         
-        private static readonly Expression<Func<Studies, bool>> ValidLicenseExp = study => study.LicenseType == "CC_0" || study.LicenseType == "CC_BY" || study.LicenseType == "CC_BY_NC";
-
-        private static bool IsLicenseValid(Studies study)
-        {
-            string[] validLicenses = ["CC_0", "CC_BY", "CC_BY_NC"];
-            return validLicenses.Contains(study.LicenseType.Trim());
-        }
-
         public async Task<StudyDTO?> GetStudyAsync(long studyId, bool isUserAdmin)
         {
             var cacheKey = $"GetStudy:{isUserAdmin}-{studyId}";
@@ -92,7 +82,7 @@ namespace WildlifeTrackerAPI.Services
                     return null; // Or throw a specific exception
                 }
 
-                if (!isUserAdmin && !IsLicenseValid(study))
+                if (!isUserAdmin && !StudyLicensePolicy.AllowsEveryone(study))
                 {
                     return null; // Or throw an unauthorized exception
                 }
@@ -110,7 +100,7 @@ namespace WildlifeTrackerAPI.Services
 
             if (!isUserAdmin)
             {
-                query = query.Where(ValidLicenseExp);
+                query = query.Where(StudyLicensePolicy.IsOpen);
             }
 
             return await query.AnyAsync();
@@ -126,22 +116,13 @@ namespace WildlifeTrackerAPI.Services
 
                 if (!isUserAdmin)
                 {
-                    query = query.Where(ValidLicenseExp);
+                    query = query.Where(StudyLicensePolicy.IsOpen);
                 }
 
                 var dtoArray = await query.ProjectToType<StudyDTO>().ToArrayAsync();
 
-                if (geojsonFormat)
-                {
-                    var studies = await query.ToArrayAsync();
-                    var collection = PointFeatureCollection<StudyDTO>.CreateFromStudies(dtoArray, Func);
-                    return collection;
-                }
-
-                return dtoArray;
+                return geojsonFormat ? StudyFeatureCollection.Create(dtoArray) : dtoArray;
             });
-
-            static StudyDTO Func(StudyDTO study) => study;
         }
 
         public async Task<ApiResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin)
@@ -155,7 +136,7 @@ namespace WildlifeTrackerAPI.Services
 
                 if (!isUserAdmin)
                 {
-                    query = query.Where(ValidLicenseExp);
+                    query = query.Where(StudyLicensePolicy.IsOpen);
                 }
 
                 var dtoQuery = query.ProjectToType<StudyDTO>();
@@ -232,67 +213,31 @@ namespace WildlifeTrackerAPI.Services
             return contentArray;
         }
 
-        private object ParseResponseContent(string entityType, byte[] responseContent)
-        {
-            var parser = GetEntityParser(entityType);
-            if (parser == null)
+        private static object ParseResponseContent(string entityType, byte[] content) =>
+            entityType.ToLowerInvariant() switch
             {
-                throw new ArgumentException($"Unsupported entity type: {entityType}", nameof(entityType));
-            }
-
-            return parser(responseContent);
-        }
-
-        private Func<byte[], object>? GetEntityParser(string entityType)
-        {
-            return entityType.ToLower() switch
-            {
-                "study" => ParseStudyData,
-                "individual" => ParseIndividualData,
-                "tag" => ParseTagData,
-                _ => null
+                "study" => ParseEntities<StudyJsonDTO, StudiesRecord>(content),
+                "individual" => ParseEntities<IndividualJsonDTO, IndividualRecord>(content),
+                "tag" => ParseEntities<TagJsonDTO, TagRecord>(content),
+                _ => throw new ArgumentException($"Unsupported entity type: {entityType}", nameof(entityType)),
             };
-        }
 
-        private object ParseStudyData(byte[] content)
+        // MoveBank answers with JSON when it can and CSV otherwise.
+        private static List<TDto> ParseEntities<TDto, TRecord>(byte[] content)
+            where TDto : class
+            where TRecord : class
         {
             try
             {
-                // Try parsing as JSON first
-                return JsonSerializer.Deserialize<List<StudyJsonDTO>>(content) ?? new List<StudyJsonDTO>();
+                return JsonSerializer.Deserialize<List<TDto>>(content) ?? [];
             }
-            catch
+            catch (System.Text.Json.JsonException)
             {
-                // Fallback to CSV parsing if JSON parsing fails
-                return ParseCsvData<StudiesRecord, StudyJsonDTO>(content);
+                return ParseCsvData<TRecord, TDto>(content);
             }
         }
 
-        private object ParseIndividualData(byte[] content)
-        {
-            try
-            {
-                return JsonSerializer.Deserialize<List<IndividualJsonDTO>>(content) ?? new List<IndividualJsonDTO>();
-            }
-            catch
-            {
-                return ParseCsvData<IndividualRecord, IndividualJsonDTO>(content);
-            }
-        }
-
-        private object ParseTagData(byte[] content)
-        {
-            try
-            {
-                return JsonSerializer.Deserialize<List<TagJsonDTO>>(content) ?? new List<TagJsonDTO>();
-            }
-            catch
-            {
-                return ParseCsvData<TagRecord, TagJsonDTO>(content);
-            }
-        }
-
-        private List<TDto> ParseCsvData<TRecord, TDto>(byte[] content)
+        private static List<TDto> ParseCsvData<TRecord, TDto>(byte[] content)
             where TRecord : class
             where TDto : class
         {
@@ -331,84 +276,6 @@ namespace WildlifeTrackerAPI.Services
             };
         }
 
-
-        public async Task<object> GetEventDataAsync(EventRequest request)
-        {
-            var response = await DirectRequestEvents(request);
-
-            if (response is null)
-            {
-                throw new InvalidOperationException("Null response from movebank service");
-            }
-
-            var responseContentArray = await response.Content.ReadAsByteArrayAsync();
-
-            using var memStream = new MemoryStream(responseContentArray);
-            using var stream = new StreamReader(memStream, Encoding.UTF8);
-            using var csvReader = new CsvReader(stream, CultureInfo.InvariantCulture);
-
-            var records = new List<EventRecord>();
-            while (await csvReader.ReadAsync())
-            {
-                var record = csvReader.GetRecord<EventRecord>();
-                if (record?.Timestamp is null || record.LocationLat is null || record.LocationLong is null)
-                {
-                    continue;
-                }
-                records.Add(record);
-            }
-
-            var data = LineStringFeatureCollection<LineStringPropertiesV1>.RecordToEventJsonDto(records, request.StudyId);
-
-            if (data is null)
-            {
-                throw new Exception("Data was null");
-            }
-            if (request.GeometryType is null)
-            {
-                // Return unprocessed json data
-                return data;
-            }
-
-            data.IndividualEvents.ForEach(l => l.Locations.Sort((x, y) => x.Timestamp.CompareTo(y.Timestamp)));
-
-            object collection;
-            switch (request.GeometryType.ToLower())
-            {
-                case "linestring":
-                    var lineCollections = LineStringFeatureCollection<LineStringPropertiesV1>
-                        .CombineLineStringFeatures(data);
-                    collection = lineCollections;
-                    break;
-                case "point":
-                    var pointCollection = PointFeatureCollection<PointProperties>
-                        .CombinePointFeatures(data, PropertyFunc);
-                    collection = pointCollection;
-                    break;
-                default:
-                    throw new ArgumentException("GeoJSON parameter was passed an invalid value.");
-            }
-
-            return collection;
-
-            static PointProperties PropertyFunc(LocationJsonDTO location) => new()
-            {
-                Date = TimestampToDateTime(location.Timestamp),
-                DateString = FormatTimestamp(location.Timestamp),
-                Timestamp = location.Timestamp
-            };
-        }
-
-        private static DateTime TimestampToDateTime(long timestamp)
-        {
-            return DateTimeOffset.FromUnixTimeMilliseconds(timestamp).LocalDateTime;
-        }
-
-        private static string FormatTimestamp(long timestamp)
-        {
-            var date = DateTimeOffset.FromUnixTimeMilliseconds(timestamp).LocalDateTime;
-            return "Date: " + date.ToLongDateString() + " Time: " + date.ToLongTimeString();
-        }
 
         public async Task<HttpResponseMessage?> DirectRequestEvents(EventRequest request)
         {
@@ -503,10 +370,10 @@ namespace WildlifeTrackerAPI.Services
 
             if (!HasLicenseTerms(response) || studyId is null)
             {
-                Console.WriteLine("Returning the http response without sending another request asking for permissions.");
+                _logger.LogDebug("No license terms to accept for this response.");
                 return response;
             } 
-            Console.WriteLine("Requesting permission for direct read response");
+            _logger.LogInformation("Accepting license terms for study {StudyId}.", studyId);
 
             // INFO: In this case, the another request is sent asking for permission and the study is stored in my database to credit at another time.                
             response = await GetPermissionForDirectRead(request, response);
