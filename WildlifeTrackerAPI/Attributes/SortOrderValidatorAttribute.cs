@@ -11,7 +11,6 @@ namespace WildlifeTrackerAPI.Attributes
         protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
         {
             var strValue = value as string;
-            Console.WriteLine(validationContext.ObjectType.ToString());
             if (!string.IsNullOrEmpty(strValue) && AllowedValues.Contains(strValue.ToLower()))
             {
                 return ValidationResult.Success;
