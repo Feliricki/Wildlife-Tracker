@@ -7,24 +7,24 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatTabsModule } from '@angular/material/tabs';
 import { distinctUntilChanged, tap } from 'rxjs';
 import type { Color } from '@deck.gl/core';
-import { ControlValue } from '../deckGL/layer-control-change';
-import { LayerCategory, layerCategory } from '../deckGL/layer-type';
-import { FormDataSource, SourceState } from '../HelperTypes/FormDataSource';
-import { NonEmptyArray } from '../HelperTypes/NonEmptyArray';
+import { ControlValue } from '../deck-gl/layer-control-change';
+import { LayerCategory, layerCategory } from '../deck-gl/layer-type';
+import { FormDataSource, SourceState } from '../shared/form-data-source';
+import { NonEmptyArray } from '../shared/non-empty-array';
 import { MapStateService } from '../services/map-state.service';
 import { OverlayStateService } from '../services/overlay-state.service';
-import { UIStateService } from '../services/ui-state.service';
-import { EventOptions, EventProfiles } from '../studies/event-options';
-import { EventRequest } from '../studies/event-request';
-import { IndividualJsonDTO } from '../studies/JsonResults/IndividualJsonDTO';
-import { TagJsonDTO } from '../studies/JsonResults/TagJsonDTO';
+import { LayoutStateService } from '../services/layout-state.service';
+import { TrackOptions, EventProfiles } from '../studies/track-options';
+import { TrackRequest } from '../studies/track-request';
+import { IndividualJsonDTO } from '../studies/json-results/individual-json-dto';
+import { TagJsonDTO } from '../studies/json-results/tag-json-dto';
 import { filterForLocationsSensors } from '../studies/location-sensors';
 import { StudyService } from '../studies/study.service';
 import { hexToRgba } from './color-utils';
-import { AnimalSelectionFormComponent, VisualizationControlsComponent } from './components';
+import { IndividualSelectionFormComponent, VisualizationControlsComponent } from './components';
 import { EVENT_PROFILE_OPTIONS } from './event-profile-options';
-import { checkboxOptionSelectedValidator } from './Validators/ValidateCheckbox';
-import { sensorValidator } from './Validators/SensorValidator';
+import { checkboxOptionSelectedValidator } from './validators/validate-checkbox';
+import { sensorValidator } from './validators/sensor-validator';
 
 /** Colors offered for the aggregation layers. */
 const COLOR_RANGE_THEMES: Color[][] = [
@@ -35,20 +35,20 @@ const COLOR_RANGE_THEMES: Color[][] = [
 
 /** Right-hand panel: pick animals and request their events, then tune how they are drawn. */
 @Component({
-    selector: 'app-events',
+    selector: 'app-events-panel',
     imports: [
         MatTabsModule, MatCardModule, MatIconModule, MatButtonModule,
-        AnimalSelectionFormComponent, VisualizationControlsComponent,
+        IndividualSelectionFormComponent, VisualizationControlsComponent,
     ],
-    templateUrl: './animal-data-panel.component.html',
+    templateUrl: './events-panel.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    styleUrl: './animal-data-panel.component.scss'
+    styleUrl: './events-panel.component.scss'
 })
-export class AnimalDataPanelComponent implements OnInit {
+export class EventsPanelComponent implements OnInit {
     private readonly studyService = inject(StudyService);
     private readonly formBuilder = inject(FormBuilder);
     private readonly overlayState = inject(OverlayStateService);
-    private readonly ui = inject(UIStateService);
+    private readonly ui = inject(LayoutStateService);
     private readonly mapState = inject(MapStateService);
     private readonly destroyRef = inject(DestroyRef);
 
@@ -215,10 +215,10 @@ export class AnimalDataPanelComponent implements OnInit {
         if (!study || this.tableState() !== 'loaded' || sensor == null) return;
 
         const eventProfiles = this.eventForm.controls.eventProfiles;
-        const options: EventOptions = {
+        const options: TrackOptions = {
             EventProfile: eventProfiles.valid ? eventProfiles.value : undefined,
         };
-        const request: EventRequest = {
+        const request: TrackRequest = {
             StudyId: study.id,
             LocalIdentifiers: this.tableSource.taggedAndSelectedIndividuals() as NonEmptyArray<string>,
             SensorType: sensor,

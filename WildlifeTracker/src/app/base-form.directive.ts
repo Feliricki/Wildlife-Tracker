@@ -3,7 +3,7 @@ import { FormGroup, AbstractControl } from '@angular/forms';
 
 // Shared form helpers for components; the decorator is only there so Angular accepts the base class.
 @Directive()
-export abstract class BaseFormComponent {
+export abstract class BaseFormDirective {
 
   // the form model
   form!: FormGroup;

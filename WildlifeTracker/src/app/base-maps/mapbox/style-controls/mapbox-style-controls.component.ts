@@ -2,7 +2,7 @@ import { Component, Input } from "@angular/core";
 import { MatButtonModule } from "@angular/material/button";
 import { MatIconModule } from "@angular/material/icon";
 import mapboxgl from "mapbox-gl";
-import { setSourceLayers } from "../layer-controls";
+import { setSourceLayers } from "../study-layers";
 
 type MapLayers = "standard" | "outdoors" | "satellite";
 
@@ -18,18 +18,17 @@ enum MapStyles {
 }
 
 
-// TODO:This component needs a rename
 // Needed functionality
 // Given a layer, returns it's same layer version
 // with and without 3d terrain enabled.
 // with and without labels.
 @Component({
-    selector: "app-custom-button",
-    styleUrl: './custom-button.scss',
-    templateUrl: './custom-button.component.html',
+    selector: "app-mapbox-style-controls",
+    styleUrl: './mapbox-style-controls.component.scss',
+    templateUrl: './mapbox-style-controls.component.html',
     imports: [MatButtonModule, MatIconModule]
 })
-export class CustomButtonComponent {
+export class MapboxStyleControlsComponent {
   readonly standardLayers = [
     MapStyles.StandardLabel, MapStyles.StandardNoLabel
   ];

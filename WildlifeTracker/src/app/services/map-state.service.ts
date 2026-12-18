@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { EventSummary } from '../events/event-summary';
-import { StreamStatus } from '../deckGL/deck-overlay.controller';
+import { StreamStatus } from '../deck-gl/deck-overlay.controller';
 import { StudyDTO } from '../studies/study';
 
 /** What the map, the search panel and the event panel share. */

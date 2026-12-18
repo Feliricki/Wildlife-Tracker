@@ -12,17 +12,17 @@ import { MatSortModule } from '@angular/material/sort';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatIconModule } from '@angular/material/icon';
 import { EventProfileOption } from '../event-profile-options';
-import { SourceState } from '../../HelperTypes/FormDataSource';
-import { FormDataSource } from '../../HelperTypes/FormDataSource';
-import { TagJsonDTO } from '../../studies/JsonResults/TagJsonDTO';
-import { IndividualJsonDTO } from '../../studies/JsonResults/IndividualJsonDTO';
+import { SourceState } from '../../shared/form-data-source';
+import { FormDataSource } from '../../shared/form-data-source';
+import { TagJsonDTO } from '../../studies/json-results/tag-json-dto';
+import { IndividualJsonDTO } from '../../studies/json-results/individual-json-dto';
 
 /**
  * This component is used to select individuals for an event retrieval.
  * Several fields are available to filter and select individuals
  */
 @Component({
-    selector: 'app-event-form',
+    selector: 'app-individual-selection-form',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
         CommonModule,
@@ -178,7 +178,7 @@ import { IndividualJsonDTO } from '../../studies/JsonResults/IndividualJsonDTO';
     }
   `]
 })
-export class AnimalSelectionFormComponent {
+export class IndividualSelectionFormComponent {
   @Input() eventForm!: FormGroup;
   @Input() tableSource!: FormDataSource;
   @Input() eventProfilesOptions!: readonly EventProfileOption[];

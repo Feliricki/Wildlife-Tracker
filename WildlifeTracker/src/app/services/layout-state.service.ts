@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 
 /** Which side panels are open and how big the screen is. */
 @Injectable({ providedIn: 'root' })
-export class UIStateService {
+export class LayoutStateService {
   private readonly _leftPanelOpen = signal(false);
   private readonly _rightPanelOpen = signal(false);
   private readonly _isSmallScreen = signal(false);

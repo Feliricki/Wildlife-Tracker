@@ -1,7 +1,7 @@
 export type EventProfiles =
   "EURING_01" | "EURING_02" | "EURING_03" | "EURING_04";
 
-export interface EventOptions {
+export interface TrackOptions {
   // studyId: bigint;
   // localIdentifiers: string[];
   // sensorType: string;

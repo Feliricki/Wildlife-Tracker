@@ -1,8 +1,8 @@
 import { Injectable, signal } from '@angular/core';
 import { Subject } from 'rxjs';
-import { ControlChange } from '../deckGL/layer-control-change';
-import { LayerType } from '../deckGL/layer-type';
-import { EventRequest } from '../studies/event-request';
+import { ControlChange } from '../deck-gl/layer-control-change';
+import { LayerType } from '../deck-gl/layer-type';
+import { TrackRequest } from '../studies/track-request';
 
 /**
  * Connects the panels that issue overlay commands to the map that carries them out.
@@ -15,7 +15,7 @@ export class OverlayStateService {
   readonly currentLayer = this._currentLayer.asReadonly();
 
   private readonly controlChanges = new Subject<ControlChange>();
-  private readonly eventRequests = new Subject<EventRequest>();
+  private readonly eventRequests = new Subject<TrackRequest>();
   readonly controlChange$ = this.controlChanges.asObservable();
   readonly eventRequest$ = this.eventRequests.asObservable();
 
@@ -27,7 +27,7 @@ export class OverlayStateService {
     this.controlChanges.next(change);
   }
 
-  requestEvents(request: EventRequest): void {
+  requestEvents(request: TrackRequest): void {
     this.eventRequests.next(request);
   }
 }

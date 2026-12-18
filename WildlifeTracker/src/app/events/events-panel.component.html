@@ -8,24 +8,24 @@
         <button mat-icon-button (click)="closeRightNav()" class="events__mobile-close-button">
           <mat-icon>close</mat-icon>
         </button>
-        <app-event-form [eventForm]="eventForm" [tableSource]="tableSource" [eventProfilesOptions]="eventProfilesOptions"
+        <app-individual-selection-form [eventForm]="eventForm" [tableSource]="tableSource" [eventProfilesOptions]="eventProfilesOptions"
           [selectedEventProfile]="selectedEventProfile" [currentLocationSensors]="currentLocationSensors" [isMobile]="true"
           [displayedColumns]="displayedColumns" [IsPartiallySelected]="isPartiallySelected" [isAllSelected]="isAllSelected"
           [TableState]="tableState" [getIndividual]="getIndividual" [trackById]="trackById" [toggleAllRows]="toggleAllRows"
           [toggleRow]="toggleRow" (submit)="submitForm()">
-        </app-event-form>
+        </app-individual-selection-form>
       </mat-tab>
       <mat-tab label="Control Panel" class="events__mobile-tab">
         <button mat-icon-button (click)="closeRightNav()" class="events__mobile-close-button">
           <mat-icon>close</mat-icon>
         </button>
-        <app-control-panel [category]="category" [currentLayer]="currentLayer"
+        <app-visualization-controls [category]="category" [currentLayer]="currentLayer"
           [eventSummary]="eventSummary" [pathForms]="pathForms" [pointForms]="pointForms"
           [aggregationForms]="aggregationForms" [colorRangeThemes]="colorRangeThemes" [isMobile]="true"
           (pathControlChange)="pathControlChange($event.value, $event.option)"
           (pointControlChange)="pointControlChange($event.value, $event.option, $event.colorChange)"
           (aggregationControlChange)="aggregationControlChange($event.value, $event.option)">
-        </app-control-panel>
+        </app-visualization-controls>
       </mat-tab>
     </mat-tab-group>
   } @else {
@@ -34,23 +34,23 @@
 
       <mat-card class="events__desktop-form-card">
         <mat-card-content>
-          <app-event-form [eventForm]="eventForm" [tableSource]="tableSource"
+          <app-individual-selection-form [eventForm]="eventForm" [tableSource]="tableSource"
             [eventProfilesOptions]="eventProfilesOptions" [selectedEventProfile]="selectedEventProfile"
             [currentLocationSensors]="currentLocationSensors" [isMobile]="false" [displayedColumns]="displayedColumns"
             [IsPartiallySelected]="isPartiallySelected" [isAllSelected]="isAllSelected" [TableState]="tableState"
             [getIndividual]="getIndividual" [trackById]="trackById" [toggleAllRows]="toggleAllRows"
             [toggleRow]="toggleRow" (submit)="submitForm()">
-          </app-event-form>
+          </app-individual-selection-form>
         </mat-card-content>
       </mat-card>
       <div class="events__desktop-control-panel-card">
-        <app-control-panel [category]="category" [currentLayer]="currentLayer"
+        <app-visualization-controls [category]="category" [currentLayer]="currentLayer"
           [eventSummary]="eventSummary" [pathForms]="pathForms" [pointForms]="pointForms"
           [aggregationForms]="aggregationForms" [colorRangeThemes]="colorRangeThemes" [isMobile]="false"
           (pathControlChange)="pathControlChange($event.value, $event.option)"
           (pointControlChange)="pointControlChange($event.value, $event.option, $event.colorChange)"
           (aggregationControlChange)="aggregationControlChange($event.value, $event.option)">
-        </app-control-panel>
+        </app-visualization-controls>
       </div>
     </div>
   }

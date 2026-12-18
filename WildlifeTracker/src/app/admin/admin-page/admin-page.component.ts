@@ -5,7 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { timeout } from 'rxjs';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { SnackbarComponent } from 'src/app/base-maps/snackbar.component';
+import { SnackbarComponent } from 'src/app/shared/snackbar.component';
 
 @Component({
   selector: 'app-admin-page',

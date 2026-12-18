@@ -2,9 +2,9 @@ import { CollectionViewer, DataSource, SelectionModel } from "@angular/cdk/colle
 import { FormArray, FormControl } from "@angular/forms";
 import { StudyService } from "../studies/study.service";
 import { BehaviorSubject, Observable, catchError, concat, finalize, map, of, tap, toArray } from "rxjs";
-import { IndividualJsonDTO } from "../studies/JsonResults/IndividualJsonDTO";
+import { IndividualJsonDTO } from "../studies/json-results/individual-json-dto";
 import { Signal, WritableSignal, computed, signal } from "@angular/core";
-import { TagJsonDTO } from "../studies/JsonResults/TagJsonDTO";
+import { TagJsonDTO } from "../studies/json-results/tag-json-dto";
 
 export type SourceState = "loading" | "initial" | "error" | "loaded";
 export type FormType = FormControl<[boolean, string]>;

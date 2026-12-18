@@ -13,7 +13,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, debounceTime, EMPTY, Subject, switchMap } from 'rxjs';
 import { MapStateService } from '../services/map-state.service';
-import { UIStateService } from '../services/ui-state.service';
+import { LayoutStateService } from '../services/layout-state.service';
 import { StudyDTO } from '../studies/study';
 import { StudyService } from '../studies/study.service';
 import { StudyDetailsComponent } from './study-details.component';
@@ -46,7 +46,7 @@ type SortOrder = 'asc' | 'desc';
 export class StudySearchComponent {
   private readonly studyService = inject(StudyService);
   private readonly mapState = inject(MapStateService);
-  private readonly ui = inject(UIStateService);
+  private readonly ui = inject(LayoutStateService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
 

@@ -2,7 +2,7 @@ import { MapboxOverlay } from '@deck.gl/mapbox';
 import type { Layer } from '@deck.gl/core';
 import { signal } from '@angular/core';
 import type mapboxgl from 'mapbox-gl';
-import type { EventRequest } from '../studies/event-request';
+import type { TrackRequest } from '../studies/track-request';
 import type { EventSummary } from '../events/event-summary';
 import { clearIndividualColors } from './individual-colors';
 import type { ControlChange, LayerOverrides } from './layer-control-change';
@@ -55,7 +55,7 @@ export class DeckOverlayController {
   }
 
   /** Clears whatever is shown and streams the events for a new request. */
-  loadData(request: EventRequest): void {
+  loadData(request: TrackRequest): void {
     this.reset();
     this._streamStatus.set('streaming');
     this.overlay = this.createOverlay();

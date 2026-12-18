@@ -58,7 +58,7 @@ async function startStream(request: Extract<WorkerRequest, { type: 'Stream' }>['
     // Chunks finish encoding asynchronously, so "StreamEnded" has to wait for the last one.
     let pendingChunks = Promise.resolve();
 
-    streamSubscription = connection.stream<TypedArray>('StreamEvents', request).subscribe({
+    streamSubscription = connection.stream<TypedArray>('StreamTracks', request).subscribe({
       next: payload => {
         const chunk = parseChunk(msgPack.decode(payload) as unknown[]);
         pendingChunks = pendingChunks

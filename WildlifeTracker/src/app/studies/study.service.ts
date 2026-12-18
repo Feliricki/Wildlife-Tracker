@@ -3,8 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { StudyDTO } from './study';
-import { ApiResult } from '../ApiResult';
-import { JsonResponseData } from './JsonResults/JsonDataResponse';
+import { PagedResult } from '../shared/paged-result';
+import { JsonResponseData } from './json-results/json-data-response';
 
 @Injectable({
   providedIn: 'root'
@@ -30,7 +30,7 @@ export class StudyService {
     sortOrder: string,
     filterColumn?: string,
     filterQuery?: string
-  ): Observable<ApiResult<StudyDTO>> {
+  ): Observable<PagedResult<StudyDTO>> {
 
     const url = environment.baseUrl + "api/MoveBank/GetStudies";
     let parameters = new HttpParams()
@@ -44,7 +44,7 @@ export class StudyService {
         .set("filterColumn", filterColumn)
         .set("filterQuery", filterQuery);
     }
-    return this.httpClient.get<ApiResult<StudyDTO>>(url, { params: parameters });
+    return this.httpClient.get<PagedResult<StudyDTO>>(url, { params: parameters });
   }
 
   /** Every study the user may see, without paging. The GeoJSON variant below returns the same studies as points. */

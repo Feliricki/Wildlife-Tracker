@@ -1,4 +1,4 @@
-export interface ApiResult<T> {
+export interface PagedResult<T> {
   data: T[];
   pageIndex: number;
   pageSize: number;

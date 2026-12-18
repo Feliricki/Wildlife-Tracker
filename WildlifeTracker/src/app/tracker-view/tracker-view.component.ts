@@ -16,12 +16,12 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AuthService } from '../auth/auth.service';
 import { MapboxComponent } from '../base-maps/mapbox/mapbox.component';
-import { LAYER_INFO, LAYER_TYPES, LayerType } from '../deckGL/layer-type';
-import { AnimalDataPanelComponent } from '../events/animal-data-panel.component';
+import { LAYER_INFO, LAYER_TYPES, LayerType } from '../deck-gl/layer-type';
+import { EventsPanelComponent } from '../events/events-panel.component';
 import { StudySearchComponent } from '../study-search/study-search.component';
 import { MapStateService } from '../services/map-state.service';
 import { OverlayStateService } from '../services/overlay-state.service';
-import { UIStateService } from '../services/ui-state.service';
+import { LayoutStateService } from '../services/layout-state.service';
 
 @Component({
     selector: 'app-tracker-view',
@@ -29,7 +29,7 @@ import { UIStateService } from '../services/ui-state.service';
     styleUrls: ['./tracker-view.component.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
-        AnimalDataPanelComponent,
+        EventsPanelComponent,
         MapboxComponent,
         StudySearchComponent,
         NgStyle,
@@ -80,7 +80,7 @@ import { UIStateService } from '../services/ui-state.service';
     ]
 })
 export class TrackerViewComponent {
-  private readonly ui = inject(UIStateService);
+  private readonly ui = inject(LayoutStateService);
   private readonly mapState = inject(MapStateService);
   private readonly overlayState = inject(OverlayStateService);
   private readonly breakpointObserver = inject(BreakpointObserver);

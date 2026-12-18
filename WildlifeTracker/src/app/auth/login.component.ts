@@ -2,7 +2,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import {  Router, RouterLink } from '@angular/router';
 import { FormGroup, FormControl, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms';
 
-import { BaseFormComponent } from '../base-form.component';
+import { BaseFormDirective } from '../base-form.directive';
 import { AuthService } from './auth.service';
 import { LoginRequest } from './login-request';
 import { LoginResult } from './login-result';
@@ -18,7 +18,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
     styleUrls: ['./login.component.css'],
     imports: [FormsModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, RouterLink]
 })
-export class LoginComponent extends BaseFormComponent implements OnInit {
+export class LoginComponent extends BaseFormDirective implements OnInit {
   private router = inject(Router);
   private authService = inject(AuthService);
 

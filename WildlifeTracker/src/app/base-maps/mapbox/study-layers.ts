@@ -1,42 +1,6 @@
-import { NgElement, WithProperties } from "@angular/elements";
-import mapboxgl, { GeoJSONSource, IControl } from "mapbox-gl";
-import { CustomButtonComponent } from "./custom-button/custom-button.component";
+import mapboxgl, { GeoJSONSource } from "mapbox-gl";
 
-// NOTE:This class works in tandem with the custom button class.
-export class LayerControl implements IControl {
-  _container?: NgElement & WithProperties<CustomButtonComponent>;
-  _map?: mapboxgl.Map;
-
-  constructor(
-    public collection: GeoJSON.FeatureCollection<GeoJSON.Point>
-  ) {
-  }
-
-  onAdd(map: mapboxgl.Map): HTMLElement {
-    const container = document.createElement('custom-button-el') as NgElement & WithProperties<CustomButtonComponent>;
-    container.map = map;
-    container.collection = this.collection;
-
-    this._container = container;
-    this._map = map;
-
-    return this._container;
-  }
-
-  onRemove(): void {
-    if (!this._container) return;
-
-    this._container.parentNode?.removeChild(this._container);
-    this._map = undefined;
-  }
-
-  setStudiesVisibility(visibility: boolean): void {
-    if (this._container) {
-      this._container.studiesVisible = visibility;
-    }
-  }
-}
-
+// The clustered points that mark each study on the map.
 export function emptyFeatureCollection(): GeoJSON.FeatureCollection {
   return {
     type: "FeatureCollection",

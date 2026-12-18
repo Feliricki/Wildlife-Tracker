@@ -1,6 +1,6 @@
 import type * as GeoJSON from 'geojson';
 import type { BinaryAttribute } from '@loaders.gl/schema';
-import type { EventRequest } from '../studies/event-request';
+import type { TrackRequest } from '../studies/track-request';
 
 /** What the backend sends for each stretch of a track between two consecutive events. */
 export interface TrackSegmentProperties {
@@ -52,7 +52,7 @@ export interface TrackLines {
 }
 
 export type WorkerRequest =
-  | { type: 'Stream'; request: EventRequest; accessToken?: string }
+  | { type: 'Stream'; request: TrackRequest; accessToken?: string }
   | { type: 'Cleanup' };
 
 export type WorkerResponse = TrackChunkMessage | { type: 'StreamEnded' } | { type: 'StreamError' };

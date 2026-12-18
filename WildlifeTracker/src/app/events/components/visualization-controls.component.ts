@@ -9,7 +9,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MtxColorpickerModule } from '@ng-matero/extensions/colorpicker';
 import { MatInputModule } from '@angular/material/input';
 import type { Color } from '@deck.gl/core';
-import { LayerCategory, LayerType } from '../../deckGL/layer-type';
+import { LayerCategory, LayerType } from '../../deck-gl/layer-type';
 import { EventSummary } from '../event-summary';
 import { distinctUntilChanged, Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -37,7 +37,7 @@ interface AggregationControlChangeEvent {
 }
 
 @Component({
-    selector: 'app-control-panel',
+    selector: 'app-visualization-controls',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
     ReactiveFormsModule,

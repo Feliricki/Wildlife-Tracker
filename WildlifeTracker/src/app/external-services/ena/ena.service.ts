@@ -7,7 +7,7 @@ import { TaxaSuggestion } from './suggestions-dto';
 @Injectable({
   providedIn: 'root'
 })
-export class ENAAPIService {
+export class EnaService {
   private httpClient = inject(HttpClient);
 
   // Can be used with a scientific or common name

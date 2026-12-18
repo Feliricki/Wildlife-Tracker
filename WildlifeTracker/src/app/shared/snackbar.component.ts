@@ -3,7 +3,7 @@ import { MatButtonModule } from "@angular/material/button";
 import { MAT_SNACK_BAR_DATA, MatSnackBarAction, MatSnackBarLabel, MatSnackBarRef } from "@angular/material/snack-bar";
 
 @Component({
-    selector: "app-google-maps-snackbar",
+    selector: "app-snackbar",
     template: `<span class="snackbar-label" matSnackBarLabel>
       {{data}}
     </span>
