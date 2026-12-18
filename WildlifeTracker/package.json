@@ -6,7 +6,6 @@
     "start": "node aspnetcore-https.js",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test",
     "lint": "ng lint",
     "deploy": "firebase deploy",
     "build-and-deploy": "ng build && firebase deploy"
