@@ -55,8 +55,8 @@ export class AppComponent implements OnInit {
     const infoWindowEl = createCustomElement(InfoWindowComponent, { injector: this.injector });
     customElements.define('info-window-el', infoWindowEl);
 
-    const customButtonEl = createCustomElement(MapboxStyleControlsComponent, { injector: this.injector });
-    customElements.define('mapbox-style-controls-el', customButtonEl);
+    const styleControlsEl = createCustomElement(MapboxStyleControlsComponent, { injector: this.injector });
+    customElements.define('mapbox-style-controls-el', styleControlsEl);
   }
   title = 'Animal tracker';
 }
