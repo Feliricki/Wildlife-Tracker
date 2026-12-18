@@ -1,0 +1,127 @@
+import { MapboxOverlay } from '@deck.gl/mapbox';
+import type { Layer } from '@deck.gl/core';
+import { signal } from '@angular/core';
+import type mapboxgl from 'mapbox-gl';
+import type { TrackRequest } from '../studies/track-request';
+import type { EventSummary } from '../events/event-summary';
+import { clearIndividualColors } from './individual-colors';
+import type { ControlChange, LayerOverrides } from './layer-control-change';
+import { createLayers } from './layer-factory';
+import { LayerType, layerCategory } from './layer-type';
+import { renderTooltip } from './tooltip';
+import { TrackStore } from './track-store';
+import type { WorkerRequest, WorkerResponse } from './track-types';
+
+export type StreamStatus = 'standby' | 'streaming' | 'error';
+
+const EMPTY_SUMMARY: EventSummary = { numberOfEvents: 0, numberOfIndividuals: 0, currentIndividuals: new Set() };
+
+/**
+ * Owns the deck.gl overlay on a Mapbox map. A web worker streams the events and encodes them into buffers;
+ * this class stores what arrives and keeps the overlay's layers in sync with it.
+ */
+export class DeckOverlayController {
+  private readonly _streamStatus = signal<StreamStatus>('standby');
+  private readonly _summary = signal<EventSummary>(EMPTY_SUMMARY);
+  readonly streamStatus = this._streamStatus.asReadonly();
+  readonly summary = this._summary.asReadonly();
+
+  private readonly store = new TrackStore();
+  private readonly worker = new Worker(new URL('./track-stream.worker', import.meta.url));
+  private overlay?: MapboxOverlay;
+  private layers: Layer[] = [];
+  private overrides: LayerOverrides = { path: {}, point: {}, aggregation: {} };
+  private tooltipEnabled = true;
+
+  constructor(
+    private readonly map: mapboxgl.Map,
+    private layerType: LayerType,
+  ) {
+    this.worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
+      switch (data.type) {
+        case 'TrackChunk':
+          this.store.add(data);
+          this.publishSummary();
+          this.render();
+          break;
+        case 'StreamEnded':
+          this._streamStatus.set('standby');
+          break;
+        case 'StreamError':
+          this._streamStatus.set('error');
+          break;
+      }
+    };
+  }
+
+  /** Clears whatever is shown and streams the events for a new request. */
+  loadData(request: TrackRequest): void {
+    this.reset();
+    this._streamStatus.set('streaming');
+    this.overlay = this.createOverlay();
+    this.map.addControl(this.overlay);
+
+    const message: WorkerRequest = {
+      type: 'Stream',
+      request,
+      accessToken: localStorage.getItem('WildlifeTrackerToken') ?? undefined,
+    };
+    this.worker.postMessage(message);
+  }
+
+  changeLayer(layerType: LayerType): void {
+    if (this.layerType === layerType) return;
+    this.layerType = layerType;
+    this.render();
+  }
+
+  /** Applies an edit from the visualization panel to the layers shown now and to any created later. */
+  applyControlChange(change: ControlChange): void {
+    if (change.field === 'toggleTooltip') {
+      this.tooltipEnabled = change.value as boolean;
+      return;
+    }
+    this.overrides[change.category][change.field] = change.value;
+    if (layerCategory(this.layerType) !== change.category) return;
+    this.layers = this.layers.map(layer => layer.clone({ [change.field]: change.value }));
+    this.overlay?.setProps({ layers: this.layers });
+  }
+
+  destroy(): void {
+    this.reset();
+    this.worker.terminate();
+  }
+
+  private render(): void {
+    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, this.store, this.overrides);
+    this.overlay?.setProps({ layers: this.layers });
+  }
+
+  private publishSummary(): void {
+    this._summary.set({
+      numberOfEvents: this.store.eventCount,
+      numberOfIndividuals: this.store.individuals.size,
+      currentIndividuals: new Set(this.store.individuals),
+    });
+  }
+
+  private reset(): void {
+    this.worker.postMessage({ type: 'Cleanup' } satisfies WorkerRequest);
+    this.store.clear();
+    this.layers = [];
+    clearIndividualColors();
+    this._summary.set(EMPTY_SUMMARY);
+    if (this.overlay) {
+      this.map.removeControl(this.overlay);
+      this.overlay = undefined;
+    }
+  }
+
+  private createOverlay(): MapboxOverlay {
+    return new MapboxOverlay({
+      interleaved: false, // Interleaved mode is buggy as of now.
+      getTooltip: info => (this.tooltipEnabled ? renderTooltip(info, this.store) : null),
+      _typedArrayManagerProps: { overAlloc: 1, poolSize: 0 },
+    });
+  }
+}

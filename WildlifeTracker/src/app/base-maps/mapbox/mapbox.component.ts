@@ -5,16 +5,17 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { NgElement, WithProperties } from '@angular/elements';
 import mapboxgl, { GeoJSONSource, MapboxGeoJSONFeature } from 'mapbox-gl';
-import { DeckOverlayController } from '../../deckGL/deck-overlay.controller';
+import { DeckOverlayController } from '../../deck-gl/deck-overlay.controller';
 import { MapStateService } from '../../services/map-state.service';
 import { OverlayStateService } from '../../services/overlay-state.service';
-import { EventRequest } from '../../studies/event-request';
+import { TrackRequest } from '../../studies/track-request';
 import { StudyDTO } from '../../studies/study';
 import { StudyService } from '../../studies/study.service';
 import { InfoWindowComponent } from '../info-window/info-window.component';
-import { SnackbarComponent } from '../snackbar.component';
+import { SnackbarComponent } from '../../shared/snackbar.component';
 import { HintControl } from './hint-control';
-import { LayerControl, setSourceLayers } from './layer-controls';
+import { MapboxStyleControl } from './mapbox-style-control';
+import { setSourceLayers } from './study-layers';
 
 type LoadState = 'initial' | 'loading' | 'loaded' | 'error';
 type StudyFeature = MapboxGeoJSONFeature & GeoJSON.Feature<GeoJSON.Point, StudyDTO>;
@@ -43,7 +44,7 @@ export class MapboxComponent implements OnInit {
 
   private map?: mapboxgl.Map;
   private deck?: DeckOverlayController;
-  private layerControl?: LayerControl;
+  private styleControl?: MapboxStyleControl;
   private studyCollection?: GeoJSON.FeatureCollection<GeoJSON.Point, StudyDTO>;
   private studiesById = new Map<bigint, StudyDTO>();
   private hoveredClusterId: number | string | null = null;
@@ -57,7 +58,7 @@ export class MapboxComponent implements OnInit {
     effect(() => {
       const visible = this.mapState.pointsVisible();
       untracked(() => {
-        this.layerControl?.setStudiesVisibility(visible);
+        this.styleControl?.setStudiesVisibility(visible);
         this.setStudiesVisible(visible);
       });
     });
@@ -118,8 +119,7 @@ export class MapboxComponent implements OnInit {
           this.showStudies(map, collection);
           this.initializeDeckOverlay(map);
         },
-        error: err => {
-          console.error(err);
+        error: () => {
           this.loadState.set('error');
         },
       });
@@ -130,8 +130,8 @@ export class MapboxComponent implements OnInit {
     this.studiesById = spreadOverlappingStudies(collection);
     this.mapState.setStudies(this.studiesById);
 
-    this.layerControl = new LayerControl(collection);
-    map.addControl(this.layerControl, 'bottom-left').addControl(new HintControl(), 'bottom-left');
+    this.styleControl = new MapboxStyleControl(collection);
+    map.addControl(this.styleControl, 'bottom-left').addControl(new HintControl(), 'bottom-left');
     setSourceLayers(map, collection, STUDIES_SOURCE);
     this.registerStudyInteractions(map);
   }
@@ -204,9 +204,8 @@ export class MapboxComponent implements OnInit {
       : `Events found for ${numberOfIndividuals} animal(s).`);
   }
 
-  private loadEvents(request: EventRequest): void {
+  private loadEvents(request: TrackRequest): void {
     if (!this.deck) {
-      console.error('Received an event request before the map finished loading.');
       return;
     }
     this.deck.loadData(request);

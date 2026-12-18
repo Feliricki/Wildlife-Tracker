@@ -26,7 +26,7 @@ export class AdminService {
     }
 
     private updateStudiesHelper(): Observable<UpdateStudiesResult> {
-        const url = environment.baseUrl + "api/seed/UpdateStudies";
+        const url = environment.baseUrl + "api/Admin/UpdateStudies";
         return this.httpClient.post<UpdateStudiesResult>(url, {}).pipe(
         );
     }

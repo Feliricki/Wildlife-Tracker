@@ -1,0 +1,129 @@
+/// <reference lib="webworker" />
+
+import * as signalR from '@microsoft/signalr';
+import { MessagePackHubProtocol } from '@microsoft/signalr-protocol-msgpack';
+import * as msgPack from '@msgpack/msgpack';
+import { isDevMode } from '@angular/core';
+import type { TypedArray } from '@loaders.gl/schema';
+import { encodeTrackChunk } from './track-encoder';
+import type { TrackChunk, TrackSegment, WorkerRequest, WorkerResponse } from './track-types';
+
+let hubConnection: signalR.HubConnection | null = null;
+let streamSubscription: signalR.ISubscription<unknown> | null = null;
+
+addEventListener('message', ({ data }: MessageEvent<WorkerRequest>) => {
+  switch (data.type) {
+    case 'Stream':
+      void startStream(data.request, data.accessToken);
+      break;
+    case 'Cleanup':
+      void disconnect();
+      break;
+  }
+});
+
+function reply(message: WorkerResponse, transfer: ArrayBufferLike[] = []): void {
+  postMessage(message, transfer as Transferable[]);
+}
+
+async function disconnect(): Promise<void> {
+  streamSubscription?.dispose();
+  streamSubscription = null;
+
+  const connection = hubConnection;
+  hubConnection = null;
+  try {
+    await connection?.stop();
+  } catch (error) {
+    console.warn('Error stopping the hub connection:', error);
+  }
+}
+
+async function startStream(request: Extract<WorkerRequest, { type: 'Stream' }>['request'], accessToken?: string): Promise<void> {
+  try {
+    await disconnect();
+    // Brief delay to ensure server-side cleanup
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    const connection = new signalR.HubConnectionBuilder()
+      .configureLogging(signalR.LogLevel.Debug)
+      .withUrl(hubUrl(), connectionOptions(accessToken))
+      .withHubProtocol(new MessagePackHubProtocol())
+      // Don't add withStatefulReconnect(): the server then pauses whenever 100 KB is unacknowledged,
+      // and acks are sent once a second, so streaming drops to about one chunk per second.
+      .build();
+    hubConnection = connection;
+    await connection.start();
+
+    // Chunks finish encoding asynchronously, so "StreamEnded" has to wait for the last one.
+    let pendingChunks = Promise.resolve();
+
+    streamSubscription = connection.stream<TypedArray>('StreamTracks', request).subscribe({
+      next: payload => {
+        const chunk = parseChunk(msgPack.decode(payload) as unknown[]);
+        pendingChunks = pendingChunks
+          .then(() => {
+            const encoded = encodeTrackChunk(chunk);
+            if (encoded !== null) reply(encoded[0], encoded[1]);
+          })
+          .catch((err: unknown) => console.error('Failed to process chunk:', err));
+      },
+      complete: () => {
+        void pendingChunks.then(() => reply({ type: 'StreamEnded' }));
+      },
+      error: (err: unknown) => {
+        console.error('Stream error:', err);
+        void disconnect();
+        reply({ type: 'StreamError' });
+      },
+    });
+  } catch (error) {
+    console.error('Connection setup error:', error);
+    await disconnect();
+    reply({ type: 'StreamError' });
+  }
+}
+
+function hubUrl(): string {
+  return isDevMode()
+    ? 'https://localhost:4200/api/MoveBank-Hub'
+    : 'https://api.wildlife-tracker.com/api/MoveBank-Hub';
+}
+
+function connectionOptions(accessToken?: string): signalR.IHttpConnectionOptions {
+  const options: signalR.IHttpConnectionOptions = { withCredentials: false };
+  if (accessToken) {
+    options.accessTokenFactory = () => accessToken;
+    // Long polling sends the token as a header. WebSockets and SSE would put it in the URL, where logs record it.
+    options.transport = signalR.HttpTransportType.LongPolling;
+  }
+  return options;
+}
+
+// The hub serializes with MessagePack using array keys, so every object arrives as a positional array:
+// chunk = [features, individualLocalIdentifier, count, index]
+// feature = [type, geometry, properties]; geometry = [type, coordinates]
+function parseChunk(message: unknown[]): TrackChunk {
+  const features = message[0] as unknown[][];
+  return {
+    segments: features.map(parseSegment),
+    individualLocalIdentifier: message[1] as string,
+  };
+}
+
+function parseSegment(feature: unknown[]): TrackSegment {
+  const geometry = feature[1] as unknown[];
+  const properties = feature[2] as (number | string)[];
+
+  return {
+    type: 'Feature',
+    geometry: { type: 'LineString', coordinates: geometry[1] as number[][] },
+    properties: {
+      sourceTimestamp: properties[0] as number,
+      destinationTimestamp: properties[1] as number,
+      content: properties[2] as string,
+      distanceKm: properties[3] as number,
+      distanceTravelledKm: properties[4] as number,
+    },
+  };
+}

@@ -5,7 +5,7 @@ using System.Text.Json;
 using CsvHelper;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Primitives;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes.JsonDTOs;
+using WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs;
 
 namespace WildlifeTrackerAPI.DummyData;
 

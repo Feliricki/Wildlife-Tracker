@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 
 namespace WildlifeTrackerAPI.DTO.GeoJSON;
 

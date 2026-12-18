@@ -10,7 +10,7 @@ public static class EventReduction
         // 24 hours between events
         "EURING_01" => KeepWhen(fixes, (last, next) => next.Timestamp - last.Timestamp >= TimeSpan.FromHours(24)),
         // 50 kilometers between events
-        "EURING_02" => KeepWhen(fixes, (last, next) => HelperFunctions.Haversine(
+        "EURING_02" => KeepWhen(fixes, (last, next) => GeoMath.Haversine(
             last.Position.Longitude, last.Position.Latitude,
             next.Position.Longitude, next.Position.Latitude) >= 50),
         // The last 30 days

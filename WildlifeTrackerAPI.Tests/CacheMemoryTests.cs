@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using WildlifeTrackerAPI.DummyData;
 using WildlifeTrackerAPI.Services;
 
@@ -49,14 +49,14 @@ public sealed class CacheMemoryTests : IDisposable
             .Build();
         await connection.StartAsync();
 
-        var request = new EventRequest
+        var request = new TrackRequest
         {
             StudyId = study.Id,
             LocalIdentifiers = study.Animals.Select(animal => animal.Name).ToList(),
-            Options = new EventOptions { EventProfile = "EURING_01" },
+            Options = new TrackOptions { EventProfile = "EURING_01" },
         };
         var chunks = 0;
-        await foreach (var _ in connection.StreamAsync<byte[]>("StreamEvents", request)) chunks++;
+        await foreach (var _ in connection.StreamAsync<byte[]>("StreamTracks", request)) chunks++;
 
         Assert.True(chunks > 0);
         Assert.Equal(0, Statistics().CurrentEntryCount);

@@ -9,8 +9,8 @@ using Microsoft.AspNetCore.SignalR;
 using WildlifeTrackerAPI.Attributes;
 using WildlifeTrackerAPI.Constants;
 using WildlifeTrackerAPI.DTO.GeoJSON;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes.DirectReadRecords;
+using WildlifeTrackerAPI.DTO.MoveBank;
+using WildlifeTrackerAPI.DTO.MoveBank.DirectReadRecords;
 using WildlifeTrackerAPI.Services;
 
 namespace WildlifeTrackerAPI.Hubs
@@ -35,8 +35,8 @@ namespace WildlifeTrackerAPI.Hubs
 
     public interface IMoveBankHub
     {
-        IAsyncEnumerable<byte[]> StreamEvents(
-            EventRequest request,
+        IAsyncEnumerable<byte[]> StreamTracks(
+            TrackRequest request,
             CancellationToken cancellationToken);
     }
 
@@ -57,13 +57,13 @@ namespace WildlifeTrackerAPI.Hubs
         }
 
         /// <summary>Streams the requested animals' tracks, one animal at a time, in chunks of segments.</summary>
-        public async IAsyncEnumerable<byte[]> StreamEvents(
-            EventRequest request,
+        public async IAsyncEnumerable<byte[]> StreamTracks(
+            TrackRequest request,
             [FromServices] IMoveBankService moveBankService,
             [FromServices] IMoveBankClient moveBankClient,
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            if (EventRequestValidatorAttribute.Validate(request) is { } problem)
+            if (TrackRequestValidatorAttribute.Validate(request) is { } problem)
             {
                 throw new HubException(problem);
             }

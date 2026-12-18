@@ -1,12 +1,9 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { animate, style, transition, trigger, state } from '@angular/animations';
 import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
-import { NgStyle } from '@angular/common';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatChipsModule } from '@angular/material/chips';
-import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatRippleModule } from '@angular/material/core';
@@ -16,12 +13,12 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AuthService } from '../auth/auth.service';
 import { MapboxComponent } from '../base-maps/mapbox/mapbox.component';
-import { LAYER_INFO, LAYER_TYPES, LayerType } from '../deckGL/layer-type';
-import { AnimalDataPanelComponent } from '../events/animal-data-panel.component';
+import { LAYER_INFO, LAYER_TYPES, LayerType } from '../deck-gl/layer-type';
+import { EventsPanelComponent } from '../events/events-panel.component';
 import { StudySearchComponent } from '../study-search/study-search.component';
 import { MapStateService } from '../services/map-state.service';
 import { OverlayStateService } from '../services/overlay-state.service';
-import { UIStateService } from '../services/ui-state.service';
+import { LayoutStateService } from '../services/layout-state.service';
 
 @Component({
     selector: 'app-tracker-view',
@@ -29,17 +26,14 @@ import { UIStateService } from '../services/ui-state.service';
     styleUrls: ['./tracker-view.component.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
-        AnimalDataPanelComponent,
+        EventsPanelComponent,
         MapboxComponent,
         StudySearchComponent,
-        NgStyle,
         MatSidenavModule,
         MatButtonModule,
         MatIconModule,
         MatToolbarModule,
         MatMenuModule,
-        MatDividerModule,
-        MatChipsModule,
         MatRippleModule,
         MatTooltipModule,
         MatRadioModule,
@@ -80,7 +74,7 @@ import { UIStateService } from '../services/ui-state.service';
     ]
 })
 export class TrackerViewComponent {
-  private readonly ui = inject(UIStateService);
+  private readonly ui = inject(LayoutStateService);
   private readonly mapState = inject(MapStateService);
   private readonly overlayState = inject(OverlayStateService);
   private readonly breakpointObserver = inject(BreakpointObserver);
@@ -96,16 +90,7 @@ export class TrackerViewComponent {
   readonly currentLayer = this.overlayState.currentLayer;
   readonly isAdmin = inject(AuthService).isAdmin;
 
-  readonly leftNavSmallStyle = { 'min-width': '100px', 'max-width': '400px', 'width': '100%' };
-  readonly leftNavLargeStyle = { 'width': '400px' };
-  readonly menuXSmallStyle = { 'margin-top': '1.5em', 'margin-right': '0.5em' };
-  readonly menuNormalStyle = { 'position': 'fixed', 'left': '1em', 'margin-top': '0.5em' };
-  readonly rightNavStyle = {
-    'width': '800px',
-    'margin-top': '13em',
-    'height': '500px',
-    'background-color': 'rgba(0,0,0,0)',
-  };
+  readonly markerToggleLabel = computed(() => (this.pointsVisible() ? 'Remove markers' : 'Add markers'));
 
   readonly layerMenuOptions = LAYER_TYPES.map(type => ({ type, label: LAYER_INFO[type].label }));
 
@@ -147,7 +132,4 @@ export class TrackerViewComponent {
     this.mapState.togglePointsVisibility();
   }
 
-  markerToggleLabel(): string {
-    return this.pointsVisible() ? 'Remove markers' : 'Add markers';
-  }
 }

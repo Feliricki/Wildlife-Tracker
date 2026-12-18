@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WildlifeTrackerAPI.Constants;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using WildlifeTrackerAPI.Models;
 
 namespace WildlifeTrackerAPI.Tests;
@@ -163,11 +163,11 @@ public class StudyAccessTests(StudyAccessFactory factory) : IClassFixture<StudyA
     private async Task<bool> Request(Route route, Caller caller, long studyId)
     {
         var token = Token(caller);
-        var events = new EventRequest
+        var events = new TrackRequest
         {
             StudyId = studyId,
             LocalIdentifiers = ["A"],
-            Options = new EventOptions { EventProfile = "EURING_01" },
+            Options = new TrackOptions { EventProfile = "EURING_01" },
         };
 
         if (route == Route.Hub) return await Stream(events, token);
@@ -190,7 +190,7 @@ public class StudyAccessTests(StudyAccessFactory factory) : IClassFixture<StudyA
         _ => "individual",
     };
 
-    private async Task<bool> Stream(EventRequest events, string? token)
+    private async Task<bool> Stream(TrackRequest events, string? token)
     {
         await using var connection = new HubConnectionBuilder()
             .WithUrl("https://localhost/api/MoveBank-Hub", options =>
@@ -205,7 +205,7 @@ public class StudyAccessTests(StudyAccessFactory factory) : IClassFixture<StudyA
         try
         {
             var chunks = 0;
-            await foreach (var _ in connection.StreamAsync<byte[]>("StreamEvents", events)) chunks++;
+            await foreach (var _ in connection.StreamAsync<byte[]>("StreamTracks", events)) chunks++;
             return chunks > 0;
         }
         catch (HubException exception) when (exception.Message.Contains("not authorized"))

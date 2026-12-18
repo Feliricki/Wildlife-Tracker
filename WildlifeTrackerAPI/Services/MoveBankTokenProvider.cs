@@ -4,7 +4,7 @@ using Amazon.SecretsManager.Model;
 using Microsoft.AspNetCore.DataProtection;
 using System.Globalization;
 using WildlifeTrackerAPI.DTO;
-using WildlifeTrackerAPI.Interfaces;
+using WildlifeTrackerAPI.Services;
 using JsonSerializer = System.Text.Json.JsonSerializer;
 
 namespace WildlifeTrackerAPI.Services
@@ -50,7 +50,7 @@ namespace WildlifeTrackerAPI.Services
             {
                 VersionStage = "AWSCURRENT",
                 Client = _amazonSecretsManager,
-                CacheHook = new MySecretCacheHook(_protector, logger)
+                CacheHook = new SecretCacheHook(_protector, logger)
             };
         }
 

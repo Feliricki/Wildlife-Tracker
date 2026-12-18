@@ -3,10 +3,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using WildlifeTrackerAPI.Attributes;
-using WildlifeTrackerAPI.Attributes.MoveBankAttributes;
+using WildlifeTrackerAPI.Attributes.MoveBank;
 using WildlifeTrackerAPI.Constants;
 using WildlifeTrackerAPI.DTO;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using WildlifeTrackerAPI.Models;
 using WildlifeTrackerAPI.Services;
 using System.ComponentModel.DataAnnotations;
@@ -46,7 +46,7 @@ namespace WildlifeTrackerAPI.Controllers
 
         [HttpGet(Name = "GetStudies")]
         [ResponseCache(CacheProfileName = "Private-60")]
-        public async Task<ActionResult<ApiResult<StudyDTO>>> GetStudies(
+        public async Task<ActionResult<PagedResult<StudyDTO>>> GetStudies(
             int pageIndex = 0,
             [Range(1, 50)] int pageSize = 10,
             string? sortColumn = "Name",

@@ -177,8 +177,25 @@ run_service() {
     fi
 }
 
+# Stop early, and say what holds the port, if an old API is still running
+# (a closed terminal or tab can leave `dotnet watch` and the API behind).
+check_backend_ports() {
+    command -v lsof &> /dev/null || return 0
+    local port holder
+    for port in 40080 40443; do
+        holder="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | head -n 1)"
+        if [ -n "$holder" ]; then
+            print_color "❌ Error: port $port is already in use by process $holder ($(ps -p "$holder" -o comm= 2>/dev/null))." "$RED"
+            print_color "   A previous run is probably still alive. Stop it with: kill $holder" "$YELLOW"
+            print_color "   (If it was started by 'dotnet watch', also check: pgrep -fl 'dotnet watch')" "$YELLOW"
+            exit 1
+        fi
+    done
+}
+
 # Function to start backend
 start_backend() {
+    check_backend_ports
     print_color "🚀 Starting WildlifeTrackerAPI (.NET 10)..." "$CYAN"
 
     local profile="WildlifeTrackerAPI"
@@ -221,7 +238,7 @@ start_frontend() {
 
 # Function to cleanup on exit
 cleanup() {
-    trap - SIGINT SIGTERM
+    trap - SIGINT SIGTERM SIGHUP
     print_color "\n🛑 Shutting down services..." "$YELLOW"
     # Kill each service's whole process group (negative PID) so child
     # processes like the built API and `ng serve` don't outlive the script.
@@ -248,7 +265,8 @@ cleanup() {
 }
 
 # Set up signal handlers
-trap cleanup SIGINT SIGTERM
+# SIGHUP is what closing the terminal sends: stop the services then too
+trap cleanup SIGINT SIGTERM SIGHUP
 
 # Parse command line arguments
 BACKEND_ONLY=false

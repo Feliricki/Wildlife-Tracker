@@ -90,7 +90,7 @@ builder.Services.AddMapster();
 builder.Services.RegisterMapsterConfiguration();
 
 builder.Services.AddDataProtection();
-builder.Services.AddScoped<JwtHandler>();
+builder.Services.AddScoped<JwtTokenService>();
 
 builder.Services.AddAwsSecrets(builder.Configuration);
 

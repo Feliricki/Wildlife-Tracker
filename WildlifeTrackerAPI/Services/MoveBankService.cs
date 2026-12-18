@@ -9,21 +9,21 @@ using System.Security.Cryptography;
 using System.Text;
 using WildlifeTrackerAPI.DTO;
 using WildlifeTrackerAPI.DTO.GeoJSON;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes.DirectReadDTOs;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes.DirectReadRecords;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes.JsonDTOs;
+using WildlifeTrackerAPI.DTO.MoveBank;
+using WildlifeTrackerAPI.DTO.MoveBank.DirectReadDTOs;
+using WildlifeTrackerAPI.DTO.MoveBank.DirectReadRecords;
+using WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs;
 using WildlifeTrackerAPI.Enums;
 using WildlifeTrackerAPI.Models;
 using WildlifeTrackerAPI.Repositories;
-using EventRequest = WildlifeTrackerAPI.DTO.MoveBankAttributes.EventRequest;
+using TrackRequest = WildlifeTrackerAPI.DTO.MoveBank.TrackRequest;
 using JsonSerializer = System.Text.Json.JsonSerializer;
 
 namespace WildlifeTrackerAPI.Services
 {
     public interface IMoveBankService
     {
-        Task<ApiResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin);
+        Task<PagedResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin);
         Task<StudyDTO?> GetStudyAsync(long studyId, bool isUserAdmin);
         Task<bool> CanAccessStudyAsync(long studyId, bool isUserAdmin);
         Task<object> GetAllStudiesAsync(bool isUserAdmin, bool geojsonFormat);
@@ -100,7 +100,7 @@ namespace WildlifeTrackerAPI.Services
             });
         }
 
-        public async Task<ApiResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin)
+        public async Task<PagedResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin)
         {
             var cacheKey = $"GetStudies:{isUserAdmin}-{pageIndex}-{pageSize}-{sortColumn}-{sortOrder}-{filterColumn}-{filterQuery}";
 
@@ -116,7 +116,7 @@ namespace WildlifeTrackerAPI.Services
 
                 var dtoQuery = query.ProjectToType<StudyDTO>();
 
-                return await ApiResult<StudyDTO>.CreateAsync(
+                return await PagedResult<StudyDTO>.CreateAsync(
                     dtoQuery,
                     pageIndex,
                     pageSize,

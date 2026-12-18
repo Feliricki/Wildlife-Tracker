@@ -1,7 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using WildlifeTrackerAPI.DTO;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using WildlifeTrackerAPI.Services;
 
 namespace WildlifeTrackerAPI.Tests;
@@ -26,7 +26,7 @@ public class MoveBankClientTests
         }
     }
 
-    private static async Task<string> RequestedQuery(EventOptions options)
+    private static async Task<string> RequestedQuery(TrackOptions options)
     {
         var handler = new RecordingHandler();
         var client = new MoveBankClient(
@@ -34,7 +34,7 @@ public class MoveBankClientTests
             new NoToken(),
             NullLogger<MoveBankClient>.Instance);
 
-        await client.RequestEvents(new EventRequest { StudyId = 1, LocalIdentifiers = ["a"], Options = options });
+        await client.RequestEvents(new TrackRequest { StudyId = 1, LocalIdentifiers = ["a"], Options = options });
 
         return handler.Requested!.Query;
     }
@@ -42,7 +42,7 @@ public class MoveBankClientTests
     [Fact]
     public async Task ACompleteRangeIsSentUpstream()
     {
-        var query = await RequestedQuery(new EventOptions { EventProfile = "EURING_01", TimestampStart = 1000, TimestampEnd = 2000 });
+        var query = await RequestedQuery(new TrackOptions { EventProfile = "EURING_01", TimestampStart = 1000, TimestampEnd = 2000 });
 
         Assert.Contains("timestamp_start=1000", query);
         Assert.Contains("timestamp_end=2000", query);
@@ -54,7 +54,7 @@ public class MoveBankClientTests
     [InlineData(null, null)]
     public async Task AnIncompleteRangeIsNotSent(long? start, long? end)
     {
-        var query = await RequestedQuery(new EventOptions { EventProfile = "EURING_01", TimestampStart = start, TimestampEnd = end });
+        var query = await RequestedQuery(new TrackOptions { EventProfile = "EURING_01", TimestampStart = start, TimestampEnd = end });
 
         Assert.DoesNotContain("timestamp_", query);
     }
@@ -62,7 +62,7 @@ public class MoveBankClientTests
     [Fact]
     public async Task TheEventProfileAndAnimalsAreSent()
     {
-        var query = await RequestedQuery(new EventOptions { EventProfile = "EURING_02" });
+        var query = await RequestedQuery(new TrackOptions { EventProfile = "EURING_02" });
 
         Assert.Contains("event_reduction_profile=EURING_02", query);
         Assert.Contains("individual_local_identifier=a", query);

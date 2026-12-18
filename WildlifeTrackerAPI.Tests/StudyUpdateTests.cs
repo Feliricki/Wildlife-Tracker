@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WildlifeTrackerAPI.Constants;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes;
+using WildlifeTrackerAPI.DTO.MoveBank;
 using WildlifeTrackerAPI.Models;
 
 namespace WildlifeTrackerAPI.Tests;
@@ -222,7 +222,7 @@ public sealed class StudyUpdateTests : IDisposable
 
     private Task<HttpResponseMessage> PostUpdate()
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/Seed/UpdateStudies");
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/Admin/UpdateStudies");
         request.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer",
             TestTokens.Create(_factory.Services.GetRequiredService<IConfiguration>(), RoleNames.Administrator));

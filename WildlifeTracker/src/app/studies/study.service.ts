@@ -1,10 +1,13 @@
 import { HttpClient, HttpParams, HttpStatusCode } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, concat, map, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { StudyDTO } from './study';
-import { ApiResult } from '../ApiResult';
-import { JsonResponseData } from './JsonResults/JsonDataResponse';
+import { PagedResult } from '../shared/paged-result';
+import { JsonResponseData } from './json-results/json-data-response';
+import { IndividualJsonDTO } from './json-results/individual-json-dto';
+import { TagJsonDTO } from './json-results/tag-json-dto';
+import { Animal, mergeAnimals } from './animal';
 
 @Injectable({
   providedIn: 'root'
@@ -30,7 +33,7 @@ export class StudyService {
     sortOrder: string,
     filterColumn?: string,
     filterQuery?: string
-  ): Observable<ApiResult<StudyDTO>> {
+  ): Observable<PagedResult<StudyDTO>> {
 
     const url = environment.baseUrl + "api/MoveBank/GetStudies";
     let parameters = new HttpParams()
@@ -44,7 +47,7 @@ export class StudyService {
         .set("filterColumn", filterColumn)
         .set("filterQuery", filterQuery);
     }
-    return this.httpClient.get<ApiResult<StudyDTO>>(url, { params: parameters });
+    return this.httpClient.get<PagedResult<StudyDTO>>(url, { params: parameters });
   }
 
   /** Every study the user may see, without paging. The GeoJSON variant below returns the same studies as points. */
@@ -59,6 +62,23 @@ export class StudyService {
       .set("geojsonFormat", "true");
 
     return this.httpClient.get<GeoJSON.FeatureCollection<GeoJSON.Point, TProp>>(url, { params: params });
+  }
+
+  /**
+   * The animals of a study: its individuals and its tags. Some studies only have one of the two, and a tag's
+   * name is often the animal's name, so the two lists are merged by identifier.
+   *
+   * The requests go one after the other, as they always have: MoveBank may not like two at once,
+   * and forkJoin would send both together.
+   */
+  loadAnimals(studyId: bigint, sortOrder: "asc" | "desc" = "asc"): Observable<Animal[]> {
+    return concat(
+      this.jsonRequest("individual", studyId, sortOrder),
+      this.jsonRequest("tag", studyId, sortOrder),
+    ).pipe(
+      toArray(),
+      map(([individuals, tags]) => mergeAnimals(individuals as IndividualJsonDTO[], tags as TagJsonDTO[])),
+    );
   }
 
   // TODO: Test this function

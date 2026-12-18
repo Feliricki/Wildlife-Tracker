@@ -14,10 +14,10 @@ namespace WildlifeTrackerAPI.Controllers
     [ApiController]
     public class AccountController(
         UserManager<ApplicationUser> userManager,
-        JwtHandler jwtHandler) : ControllerBase
+        JwtTokenService jwtHandler) : ControllerBase
     {
         private readonly UserManager<ApplicationUser> _userManager = userManager;
-        private readonly JwtHandler _jwtHandler = jwtHandler;
+        private readonly JwtTokenService _jwtHandler = jwtHandler;
 
         [HttpPost(Name = "Login")]
         [EnableRateLimiting(RateLimitPolicies.Login)]

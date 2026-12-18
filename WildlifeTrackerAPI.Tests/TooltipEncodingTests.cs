@@ -1,6 +1,6 @@
 using System.Net;
 using WildlifeTrackerAPI.DTO.GeoJSON;
-using WildlifeTrackerAPI.DTO.MoveBankAttributes.JsonDTOs;
+using WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs;
 
 namespace WildlifeTrackerAPI.Tests;
 
@@ -41,7 +41,7 @@ public class TooltipEncodingTests
     {
         var from = new LocationJsonDTO { Timestamp = 0 };
         var to = new LocationJsonDTO { Timestamp = 3_600_000, LocationLat = 1, LocationLong = 1 };
-        var content = HelperFunctions.CreateContentHelper(name, from, to, 1, 1);
+        var content = TooltipFormatter.CreateContent(name, from, to, 1, 1);
 
         Assert.StartsWith("<h5>", content);
         var end = content.IndexOf("</h5><h5>From:</h5>", StringComparison.Ordinal);

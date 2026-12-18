@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, shareReplay } from 'rxjs';
-import { ENAAPIService } from './ENA-API/ena-api.service';
+import { EnaService } from './ena/ena.service';
 import { WikipediaSearchService } from './wikipedia/wikipedia-search.service';
 
 export interface WikiLink {
@@ -19,7 +19,7 @@ function splitTaxa(taxonIds: string): string[] {
  */
 @Injectable({ providedIn: 'root' })
 export class TaxonInfoService {
-  private readonly ena = inject(ENAAPIService);
+  private readonly ena = inject(EnaService);
   private readonly wikipedia = inject(WikipediaSearchService);
 
   private readonly commonNames = new Map<string, Observable<string | null>>();
