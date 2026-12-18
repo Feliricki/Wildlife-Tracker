@@ -18,7 +18,7 @@ import { AuthService } from '../auth/auth.service';
 import { MapboxComponent } from '../base-maps/mapbox/mapbox.component';
 import { LAYER_INFO, LAYER_TYPES, LayerType } from '../deckGL/layer-type';
 import { AnimalDataPanelComponent } from '../events/animal-data-panel.component';
-import { SimpleSearchComponent } from '../simple-search/simple-search.component';
+import { StudySearchComponent } from '../study-search/study-search.component';
 import { MapStateService } from '../services/map-state.service';
 import { OverlayStateService } from '../services/overlay-state.service';
 import { UIStateService } from '../services/ui-state.service';
@@ -31,7 +31,7 @@ import { UIStateService } from '../services/ui-state.service';
     imports: [
         AnimalDataPanelComponent,
         MapboxComponent,
-        SimpleSearchComponent,
+        StudySearchComponent,
         NgStyle,
         MatSidenavModule,
         MatButtonModule,

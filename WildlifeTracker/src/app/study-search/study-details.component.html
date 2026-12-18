@@ -1,0 +1,60 @@
+<div class="details">
+  <div class="first-row">
+    @if (study().timestampFirstDeployedLocation && study().timestampLastDeployedLocation) {
+      <p>
+        First Deployment: {{ study().timestampFirstDeployedLocation | date: 'short' }}<br>
+        Last Deployment: {{ study().timestampLastDeployedLocation | date: 'short' }}
+      </p>
+    }
+    <span class="spacer"></span>
+    <button class="locate-button" mat-mini-fab matTooltip="Pan to study location." aria-label="Pan to study location."
+      (click)="locate.emit()">
+      <mat-icon>location_searching</mat-icon>
+    </button>
+  </div>
+
+  @if (taxa()) {
+    <p>Taxa: {{ taxa() }}</p>
+  }
+
+  @if (study().studyObjective) {
+    <h4>Objective</h4>
+    <p>{{ study().studyObjective }}</p>
+  }
+
+  <p class="facts">
+    <span>Deployments: {{ study().numberOfDeployments }}</span>
+    <span>Individuals: {{ study().numberOfIndividuals }}</span>
+    <span># Of Sensors: {{ study().numberOfTags }}</span>
+    <span>Number of deployed locations: {{ study().numberOfDeployedLocations }}</span>
+  </p>
+
+  @if (study().sensorTypeIds) {
+    <p>Sensors Used: {{ study().sensorTypeIds }}</p>
+  }
+
+  @if (study().grantsUsed) {
+    <h4>Supported by</h4>
+    <p>{{ study().grantsUsed }}</p>
+  }
+
+  <h4>Acknowledgements</h4>
+  @if (study().citation) {
+    <p>{{ study().citation }}</p>
+  }
+  <em>This study was accessed from Movebank.org ("{{ study().name }}", study ID {{ study().id }}) on
+    {{ accessedOn | date: 'full' }}</em>
+
+  @if (wikipediaLinks().length > 0) {
+    <h4>Links</h4>
+    @for (link of wikipediaLinks(); track link.link) {
+      <a class="link" [href]="link.link" target="_blank" rel="noopener">{{ link.link }}</a>
+    }
+  }
+
+  <div class="close-button-container">
+    <button mat-icon-button aria-label="Close the expansion panel." (click)="collapse.emit()">
+      <mat-icon>expand_less</mat-icon>
+    </button>
+  </div>
+</div>

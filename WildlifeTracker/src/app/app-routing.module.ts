@@ -6,14 +6,12 @@ import { ReferenceComponent } from "./static-pages/references/reference.componen
 import { PageNotFoundComponent } from "./page-not-found/page-not-found.component";
 import { AdminPageComponent } from './admin/admin-page/admin-page.component';
 import { adminPageGuard } from './admin/admin-page.guard';
-// import { SuggestionsComponent } from './static-pages/suggestions/suggestions.component';
 
 const routes: Routes = [
     { path: '', component: HomeComponent, pathMatch: 'full' },
     { path: 'references', component: ReferenceComponent },
     { path: 'login', component: LoginComponent },
     { path: "admin-page", component: AdminPageComponent, canActivate: [adminPageGuard] },
-    // { path: 'suggestions', component: SuggestionsComponent},
     { path: '**', component: PageNotFoundComponent },
 ];
 @NgModule({
