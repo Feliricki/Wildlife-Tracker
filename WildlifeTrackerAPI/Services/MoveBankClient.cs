@@ -49,11 +49,11 @@ namespace WildlifeTrackerAPI.Services
                 parameters.Add("event_reduction_profile", options.EventProfile);
             }
 
-            // Unix epoch time. TODO: this comparison looks inverted (the range is only sent when start >= end).
-            if (options.TimestampStart >= options.TimestampEnd)
+            // Unix epoch time. Only a complete range is sent; the request validator has checked the order.
+            if (options.TimestampStart is { } start && options.TimestampEnd is { } end)
             {
-                parameters.Add("timestamp_start", options.TimestampStart.ToString());
-                parameters.Add("timestamp_end", options.TimestampEnd.ToString());
+                parameters.Add("timestamp_start", start.ToString());
+                parameters.Add("timestamp_end", end.ToString());
             }
 
             // Without individuals MoveBank would return all publicly available event data.

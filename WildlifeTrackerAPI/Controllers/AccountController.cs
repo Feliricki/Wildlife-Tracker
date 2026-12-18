@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using WildlifeTrackerAPI.Models;
@@ -12,17 +13,10 @@ namespace WildlifeTrackerAPI.Controllers
     [Route("api/[controller]/[action]")]
     [ApiController]
     public class AccountController(
-        ApplicationDbContext context,
-        ILogger<AccountController> logger,
         UserManager<ApplicationUser> userManager,
-        RoleManager<IdentityRole> roleManager,
         JwtHandler jwtHandler) : ControllerBase
     {
-        // TODO - Implement Class
-        private readonly ApplicationDbContext _context = context;
-        private readonly ILogger<AccountController> _logger = logger;
         private readonly UserManager<ApplicationUser> _userManager = userManager;
-        private readonly RoleManager<IdentityRole> _roleManager = roleManager;
         private readonly JwtHandler _jwtHandler = jwtHandler;
 
         [HttpPost(Name = "Login")]
@@ -71,28 +65,10 @@ namespace WildlifeTrackerAPI.Controllers
             Message = "Invalid username or password.",
         });
 
-        [HttpPost(Name = "Register")]
-        [ResponseCache(CacheProfileName = "NoCache")]
-        public async Task<IActionResult> Register(RegisterDTO registerDTO)
-        {
-            await Task.Delay(1000);
-            throw new NotImplementedException();
-        }
-
-
+        /// <summary>True when the request carries a valid token of an administrator. Anyone else just gets false.</summary>
         [HttpGet(Name = "IsAdmin")]
+        [AllowAnonymous]
         [ResponseCache(CacheProfileName = "NoCache")]
-        public async Task<ActionResult<bool>> IsAdmin([FromHeader(Name = "Authorization")] string authToken)
-        {
-            try
-            {
-                List<string> roles = await _jwtHandler.GetRolesFromToken(authToken);
-                return roles.Contains(RoleNames.Administrator);
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
+        public ActionResult<bool> IsAdmin() => User.IsInRole(RoleNames.Administrator);
     }
 }

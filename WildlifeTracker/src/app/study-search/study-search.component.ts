@@ -10,6 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, debounceTime, EMPTY, Subject, switchMap } from 'rxjs';
 import { MapStateService } from '../services/map-state.service';
 import { UIStateService } from '../services/ui-state.service';
@@ -19,6 +20,8 @@ import { StudyDetailsComponent } from './study-details.component';
 
 const PAGE_SIZE_OPTIONS = [20, 30, 50];
 const MAX_SUGGESTIONS = 5;
+
+type SortOrder = 'asc' | 'desc';
 
 /** The list of studies in the left panel: search by name, page through the results, expand one for details. */
 @Component({
@@ -36,6 +39,7 @@ const MAX_SUGGESTIONS = 5;
     MatInputModule,
     MatPaginatorModule,
     MatProgressSpinnerModule,
+    MatTooltipModule,
     StudyDetailsComponent,
   ],
 })
@@ -56,6 +60,7 @@ export class StudySearchComponent {
   readonly totalCount = signal(0);
   readonly pageIndex = signal(0);
   readonly pageSize = signal(PAGE_SIZE_OPTIONS[0]);
+  readonly sortOrder = signal<SortOrder>('asc');
 
   private readonly typedText = toSignal(this.query.valueChanges.pipe(debounceTime(100)), { initialValue: '' });
 
@@ -76,7 +81,7 @@ export class StudySearchComponent {
       .pipe(
         // A newer request replaces an older one still in flight, so a slow response can't overwrite a fast one.
         switchMap(({ pageIndex, pageSize }) =>
-          this.studyService.getStudies(pageIndex, pageSize, 'name', 'asc', 'name', this.query.value).pipe(
+          this.studyService.getStudies(pageIndex, pageSize, 'name', this.sortOrder(), 'name', this.query.value).pipe(
             catchError(() => {
               this.snackBar.open('Could not load the studies.', 'Dismiss', { duration: 5000 });
               this.studies.update(current => current ?? []);
@@ -100,6 +105,11 @@ export class StudySearchComponent {
   /** Runs the search from the first page. */
   search(): void {
     this.pageRequests.next({ pageIndex: 0, pageSize: this.pageSize() });
+  }
+
+  toggleSortOrder(): void {
+    this.sortOrder.update(order => (order === 'asc' ? 'desc' : 'asc'));
+    this.search();
   }
 
   changePage(event: PageEvent): void {

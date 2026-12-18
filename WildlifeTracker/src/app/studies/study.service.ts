@@ -47,6 +47,12 @@ export class StudyService {
     return this.httpClient.get<ApiResult<StudyDTO>>(url, { params: parameters });
   }
 
+  /** Every study the user may see, without paging. The GeoJSON variant below returns the same studies as points. */
+  getAllStudies(): Observable<StudyDTO[]> {
+    const url = environment.baseUrl + "api/MoveBank/GetAllStudies";
+    return this.httpClient.get<StudyDTO[]>(url);
+  }
+
   getAllStudiesGeoJSON<TProp>(): Observable<GeoJSON.FeatureCollection<GeoJSON.Point, TProp>> {
     const url = environment.baseUrl + "api/MoveBank/GetAllStudies";
     const params = new HttpParams()

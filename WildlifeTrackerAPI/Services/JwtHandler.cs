@@ -11,8 +11,7 @@ namespace WildlifeTrackerAPI.Services
 
     public class JwtHandler(
         IConfiguration configuration,
-        UserManager<ApplicationUser> userManager,
-        ILogger<JwtHandler> logger)
+        UserManager<ApplicationUser> userManager)
     {
         private readonly IConfiguration _configuration = configuration;
         private readonly UserManager<ApplicationUser> _userManager = userManager;
@@ -56,52 +55,7 @@ namespace WildlifeTrackerAPI.Services
             return claims;
         }
 
-        private async Task<bool> ValidateToken(string token)
-        {
-            // TODO: The token includes the 'Bearer ' part
-            var split = token.Split(" ");
-            if (split.Length != 2)
-            {
-                return false;
-            }
-
-            token = split[1];
-            var handler = new JwtSecurityTokenHandler();
-            var validationParameters = new TokenValidationParameters()
-            {
-                IssuerSigningKey = GetSymmetricSecurityKey(),
-                ValidAudience = _configuration["JwtSettings:Audience"],
-                ValidIssuer = _configuration["JwtSettings:Issuer"]
-            };
-            var result = await handler.ValidateTokenAsync(token, validationParameters);
-            return result.IsValid;
-        }
-
         public async Task<List<string>> GetRolesFromUserAsync(ApplicationUser user)
-        {
-            var claims = await GetClaimsAsync(user);
-            return claims
-                .Where(c => c.Type == "role" || c.Type == "roles" || c.Type == "http://schemas.microsoft.com/ws/2008/06/identity/claims/role")
-                .Select(c => c.Value)
-                .ToList();
-        }
-
-        public async Task<List<string>> GetRolesFromToken(string token)
-        {
-            if (!await ValidateToken(token))
-            {
-                logger.LogWarning("Failed to validate token");
-                return [];
-            }
-
-            token = token.Split(" ")[1];
-            var handler = new JwtSecurityTokenHandler();
-            var claims = handler.ReadJwtToken(token);
-            return handler.ReadJwtToken(token)
-                .Claims
-                .Where(c => c.Type == "role" || c.Type == "roles" || c.Type == "http://schemas.microsoft.com/ws/2008/06/identity/claims/role")
-                .Select(c => c.Value)
-                .ToList();
-        }
+            => [.. await _userManager.GetRolesAsync(user)];
     }
 }
