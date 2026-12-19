@@ -9,7 +9,7 @@ import { StudySearchComponent } from './study-search.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PanelComponent, StudySearchComponent],
   template: `
-    <app-panel title="Studies" (closed)="layout.close('studies')">
+    <app-panel title="Studies" panel="studies" (closed)="layout.close('studies')">
       <app-study-search />
     </app-panel>
   `,

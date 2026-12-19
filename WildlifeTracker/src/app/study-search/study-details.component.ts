@@ -32,9 +32,9 @@ import { StudyDTO } from '../studies/study';
       </div>
 
       <dl class="grid grid-cols-3 gap-2 text-center">
-        <div class="rounded-lg bg-muted px-2 py-1.5"><dd class="text-sm font-medium">{{ s.numberOfIndividuals }}</dd><dt class="text-[11px] text-muted-foreground">Animals</dt></div>
-        <div class="rounded-lg bg-muted px-2 py-1.5"><dd class="text-sm font-medium">{{ s.numberOfDeployments }}</dd><dt class="text-[11px] text-muted-foreground">Deployments</dt></div>
-        <div class="rounded-lg bg-muted px-2 py-1.5"><dd class="text-sm font-medium">{{ s.numberOfTags }}</dd><dt class="text-[11px] text-muted-foreground">Tags</dt></div>
+        <div class="tint-animals wt-tint rounded-lg px-2 py-1.5"><dd class="text-sm font-semibold">{{ s.numberOfIndividuals }}</dd><dt class="text-[11px] opacity-80">Animals</dt></div>
+        <div class="tint-style wt-tint rounded-lg px-2 py-1.5"><dd class="text-sm font-semibold">{{ s.numberOfDeployments }}</dd><dt class="text-[11px] opacity-80">Deployments</dt></div>
+        <div class="tint-studies wt-tint rounded-lg px-2 py-1.5"><dd class="text-sm font-semibold">{{ s.numberOfTags }}</dd><dt class="text-[11px] opacity-80">Tags</dt></div>
       </dl>
 
       @if (s.timestampFirstDeployedLocation && s.timestampLastDeployedLocation) {

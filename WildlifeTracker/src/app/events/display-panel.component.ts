@@ -9,7 +9,7 @@ import { VisualizationControlsComponent } from './components';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PanelComponent, VisualizationControlsComponent],
   template: `
-    <app-panel title="Track style" (closed)="layout.close('display')">
+    <app-panel title="Track style" panel="display" (closed)="layout.close('display')">
       <app-visualization-controls />
     </app-panel>
   `,

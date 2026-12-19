@@ -21,7 +21,8 @@
   --card-foreground: #111a1d;
   --popover: #ffffff;
   --popover-foreground: #111a1d;
-  --primary: #111a1d;
+  /* One teal means "this is interactive or chosen" everywhere. */
+  --primary: #0f7a63;
   --primary-foreground: #ffffff;
   --secondary: #eceff0;
   --secondary-foreground: #111a1d;
@@ -32,8 +33,14 @@
   --destructive: #d23b3b;
   --border: #dbe1e3;
   --input: #cfd7da;
-  --ring: #3b6fe0;
-  --highlight: #2f5fcf;
+  --ring: #0f7a63;
+  --highlight: #0f7a63;
+
+  /* Each panel has its own color, taken from what it controls: study markers, tracks, drawing style, the map. */
+  --accent-studies: #b7791f;
+  --accent-animals: #0f7a63;
+  --accent-style: #7c4dcf;
+  --accent-map: #2f5fcf;
 
   --chart-1: #f0b45a;
   --chart-2: #5dd0b0;
@@ -48,7 +55,7 @@
   --sidebar-accent: #e3e8ea;
   --sidebar-accent-foreground: #111a1d;
   --sidebar-border: #dbe1e3;
-  --sidebar-ring: #3b6fe0;
+  --sidebar-ring: #0f7a63;
 
   /* White on black in both themes. The border keeps it visible on a dark map. */
   --tooltip-bg: #000000;
@@ -65,8 +72,8 @@
   --card-foreground: #e6ecee;
   --popover: #151b1e;
   --popover-foreground: #e6ecee;
-  --primary: #e6ecee;
-  --primary-foreground: #0d1214;
+  --primary: #5dd0b0;
+  --primary-foreground: #06201a;
   --secondary: #1c2428;
   --secondary-foreground: #e6ecee;
   --muted: #1c2428;
@@ -76,8 +83,13 @@
   --destructive: #f0706a;
   --border: #263035;
   --input: #2b373c;
-  --ring: #8fb4ff;
-  --highlight: #8fb4ff;
+  --ring: #5dd0b0;
+  --highlight: #5dd0b0;
+
+  --accent-studies: #f0b45a;
+  --accent-animals: #5dd0b0;
+  --accent-style: #c58af0;
+  --accent-map: #8fb4ff;
 
   --sidebar: #151b1e;
   --sidebar-foreground: #e6ecee;
@@ -86,7 +98,7 @@
   --sidebar-accent: #222c31;
   --sidebar-accent-foreground: #e6ecee;
   --sidebar-border: #263035;
-  --sidebar-ring: #8fb4ff;
+  --sidebar-ring: #5dd0b0;
 
   --tooltip-border: rgb(255 255 255 / 0.4);
 }
@@ -116,6 +128,17 @@
   body > canvas:first-child {
     display: none;
   }
+}
+
+/* A panel's color, and soft tinted chips and tiles in it. Set the class on a panel, then use wt-tint or wt-tint-text inside. */
+.tint-studies { --tint: var(--accent-studies); }
+.tint-animals { --tint: var(--accent-animals); }
+.tint-style { --tint: var(--accent-style); }
+.tint-map { --tint: var(--accent-map); }
+.wt-tint-text { color: var(--tint); }
+.wt-tint {
+  color: var(--tint);
+  background: color-mix(in oklab, var(--tint) 14%, transparent);
 }
 
 /* Panels scroll inside themselves, so the scrollbars should match. */
@@ -159,15 +182,17 @@
     height: 14px;
     margin-top: -5px;
     border-radius: 9999px;
-    background: var(--foreground);
-    border: 0;
+    background: var(--highlight);
+    border: 2px solid var(--card);
+    box-sizing: border-box;
   }
   .wt-range::-moz-range-thumb {
     width: 14px;
     height: 14px;
     border-radius: 9999px;
-    background: var(--foreground);
-    border: 0;
+    background: var(--highlight);
+    border: 2px solid var(--card);
+    box-sizing: border-box;
   }
   .wt-range:focus-visible {
     outline: 2px solid color-mix(in oklab, var(--ring) 50%, transparent);

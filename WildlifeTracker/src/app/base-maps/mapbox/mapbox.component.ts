@@ -274,7 +274,7 @@ export class MapboxComponent implements OnInit {
     if (this.layout.isMobile()) this.layout.close('animals');
     // The track style panel is offered, not opened: they would cover the map the user just asked to see.
     const message = `Events found for ${numberOfIndividuals} animal(s).`;
-    untracked(() => toast(message, this.layout.isOpen('display')
+    untracked(() => toast.success(message, this.layout.isOpen('display')
       ? undefined
       : { action: { label: 'Track style', onClick: () => this.layout.open('display') } }));
   }

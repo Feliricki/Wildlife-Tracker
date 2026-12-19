@@ -39,7 +39,7 @@ const NONE: ReadonlySet<string> = new Set();
   viewProviders: [provideIcons({ lucideBird, lucideInfo, lucideTriangleAlert, lucideX })],
   host: { class: 'block h-full min-h-0' },
   template: `
-    <app-panel title="Animals" (closed)="layout.close('animals')">
+    <app-panel title="Animals" panel="animals" (closed)="layout.close('animals')">
       @if (study(); as study) {
         <div class="mb-3 flex items-start justify-between gap-2">
           <div class="min-w-0">
@@ -53,7 +53,7 @@ const NONE: ReadonlySet<string> = new Set();
         </div>
 
         @if (onMap(); as summary) {
-          <p class="mb-3 rounded-lg bg-muted px-2.5 py-1.5 text-xs" role="status">
+          <p class="tint-animals wt-tint mb-3 rounded-lg px-2.5 py-1.5 text-xs" role="status">
             On the map: <strong>{{ summary.numberOfIndividuals }}</strong>
             {{ summary.numberOfIndividuals === 1 ? 'animal' : 'animals' }}, {{ summary.numberOfEvents | number }} events
           </p>

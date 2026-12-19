@@ -33,17 +33,17 @@ import { MapStyleService } from '../services/map-style.service';
           <ng-icon name="lucideScan" />
         </button>
         <button hlmBtn variant="ghost" size="icon-sm" type="button" hlmTooltip="Study markers" position="left" aria-label="Study markers"
-          [attr.aria-pressed]="state.pointsVisible()" [class.text-highlight]="state.pointsVisible()" [class.bg-accent]="state.pointsVisible()"
+          [attr.aria-pressed]="state.pointsVisible()" class="tint-studies" [class.wt-tint]="state.pointsVisible()"
           (click)="state.togglePointsVisibility()">
           <ng-icon name="lucideMapPin" />
         </button>
         <button hlmBtn variant="ghost" size="icon-sm" type="button" hlmTooltip="Terrain" position="left" aria-label="Terrain"
-          [attr.aria-pressed]="style.terrain()" [class.text-highlight]="style.terrain()" [class.bg-accent]="style.terrain()"
+          [attr.aria-pressed]="style.terrain()" class="tint-map" [class.wt-tint]="style.terrain()"
           (click)="style.setTerrain(!style.terrain())">
           <ng-icon name="lucideMountain" />
         </button>
         <button hlmBtn variant="ghost" size="icon-sm" type="button" hlmTooltip="Labels" position="left" aria-label="Labels"
-          [attr.aria-pressed]="style.labels()" [class.text-highlight]="style.labels()" [class.bg-accent]="style.labels()"
+          [attr.aria-pressed]="style.labels()" class="tint-map" [class.wt-tint]="style.labels()"
           (click)="style.setLabels(!style.labels())">
           <ng-icon name="lucideTag" />
         </button>

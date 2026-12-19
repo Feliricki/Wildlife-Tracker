@@ -81,7 +81,8 @@ interface Stored {
               [attr.aria-expanded]="expandedId() === study.id" (click)="toggleExpanded(study)">
               <ng-icon name="lucideChevronRight" class="inline-block shrink-0 text-muted-foreground transition-transform"
                 [class.rotate-90]="expandedId() === study.id" />
-              <span class="min-w-0 flex-1 truncate" [class.text-highlight]="currentStudyId() === study.id">{{ study.name }}</span>
+              <span class="tint-studies min-w-0 flex-1 truncate" [class.wt-tint-text]="currentStudyId() === study.id"
+                [class.font-medium]="currentStudyId() === study.id">{{ study.name }}</span>
               <span class="shrink-0 text-xs text-muted-foreground">{{ study.numberOfIndividuals }}</span>
             </button>
             @if (expandedId() === study.id) {

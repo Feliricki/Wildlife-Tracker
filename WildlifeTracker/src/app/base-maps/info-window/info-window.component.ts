@@ -39,9 +39,9 @@ import { StudyDTO } from '../../studies/study';
         }
 
         <dl class="grid grid-cols-3 gap-2 text-center">
-          <div class="rounded-lg bg-muted px-2 py-1.5"><dd class="text-sm font-medium">{{ study.numberOfIndividuals }}</dd><dt class="text-[11px] text-muted-foreground">Animals</dt></div>
-          <div class="rounded-lg bg-muted px-2 py-1.5"><dd class="text-sm font-medium">{{ study.numberOfDeployments }}</dd><dt class="text-[11px] text-muted-foreground">Deployments</dt></div>
-          <div class="rounded-lg bg-muted px-2 py-1.5"><dd class="text-sm font-medium">{{ study.numberOfDeployedLocations }}</dd><dt class="text-[11px] text-muted-foreground">Locations</dt></div>
+          <div class="tint-animals wt-tint rounded-lg px-2 py-1.5"><dd class="text-sm font-semibold">{{ study.numberOfIndividuals }}</dd><dt class="text-[11px] opacity-80">Animals</dt></div>
+          <div class="tint-style wt-tint rounded-lg px-2 py-1.5"><dd class="text-sm font-semibold">{{ study.numberOfDeployments }}</dd><dt class="text-[11px] opacity-80">Deployments</dt></div>
+          <div class="tint-studies wt-tint rounded-lg px-2 py-1.5"><dd class="text-sm font-semibold">{{ study.numberOfDeployedLocations }}</dd><dt class="text-[11px] opacity-80">Locations</dt></div>
         </dl>
 
         @if (study.sensorTypeIds) {

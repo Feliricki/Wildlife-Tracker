@@ -8,23 +8,11 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { AuthService } from '../auth/auth.service';
 import { MapStateService } from '../services/map-state.service';
+import { PANEL_META } from './panels';
 import { LayoutStateService, PanelId } from '../services/layout-state.service';
 import { ThemeService } from '../services/theme.service';
 
-interface RailItem {
-  panel: PanelId;
-  label: string;
-  icon: string;
-  /** The key that toggles the panel. */
-  key: string;
-}
-
-const ITEMS: readonly RailItem[] = [
-  { panel: 'studies', label: 'Studies', icon: 'lucideList', key: 'S' },
-  { panel: 'animals', label: 'Animals', icon: 'lucideBird', key: 'A' },
-  { panel: 'display', label: 'Track style', icon: 'lucideSlidersHorizontal', key: 'T' },
-  { panel: 'map', label: 'Map & theme', icon: 'lucideLayers', key: 'M' },
-];
+const ITEMS: readonly PanelId[] = ['studies', 'animals', 'display', 'map'];
 
 /** The icon rail that opens panels. On a phone it lies along the bottom edge instead. */
 @Component({
@@ -40,20 +28,21 @@ const ITEMS: readonly RailItem[] = [
       class="flex items-center gap-1 rounded-xl border bg-card p-1.5 shadow-xl shadow-black/25"
       [class]="layout.isMobile() ? 'flex-row justify-around' : 'h-full flex-col'"
     >
-      @for (item of items; track item.panel) {
-        <button hlmBtn variant="ghost" size="icon-sm" type="button"
-          [hlmTooltip]="item.label + ' (' + item.key + ')'" position="right" [attr.aria-keyshortcuts]="item.key"
-          [attr.aria-label]="item.label" [attr.aria-pressed]="layout.isOpen(item.panel)"
-          [class.bg-accent]="layout.isOpen(item.panel)" [class.text-highlight]="layout.isOpen(item.panel)"
-          (click)="layout.toggle(item.panel)">
+      @for (panel of items; track panel) {
+        <button hlmBtn variant="ghost" size="icon-sm" type="button" [class]="meta[panel].tint"
+          [hlmTooltip]="meta[panel].label + ' (' + meta[panel].key + ')'" position="right" [attr.aria-keyshortcuts]="meta[panel].key"
+          [attr.aria-label]="meta[panel].label" [attr.aria-pressed]="layout.isOpen(panel)"
+          [class.wt-tint]="layout.isOpen(panel)" [class.wt-tint-text]="!layout.isOpen(panel)" [class.opacity-80]="!layout.isOpen(panel)"
+          (click)="layout.toggle(panel)">
           <span class="relative inline-flex">
-            <ng-icon [name]="item.icon" />
-            @if (needsAttention(item.panel)) {
-              <span class="absolute -top-1 -right-1 size-2 rounded-full bg-highlight ring-2 ring-card" aria-hidden="true"></span>
+            <ng-icon [name]="meta[panel].icon" />
+            @if (needsAttention(panel)) {
+              <span class="absolute -top-1 -right-1 size-2 rounded-full ring-2 ring-card" aria-hidden="true"
+                style="background: var(--tint)"></span>
             }
           </span>
-          @if (needsAttention(item.panel)) {
-            <span class="sr-only">{{ attentionLabel(item.panel) }}</span>
+          @if (needsAttention(panel)) {
+            <span class="sr-only">{{ attentionLabel(panel) }}</span>
           }
         </button>
       }
@@ -89,6 +78,7 @@ export class RailComponent {
   private readonly mapState = inject(MapStateService);
 
   protected readonly items = ITEMS;
+  protected readonly meta = PANEL_META;
 
   /** True from the moment events appear until the Track style panel has been opened. */
   private readonly styleUnseen = signal(false);

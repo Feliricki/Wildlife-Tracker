@@ -19,7 +19,7 @@ const THEME_OPTIONS: readonly SegmentedOption<ThemePreference>[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PanelComponent, SegmentedComponent, HlmSwitch],
   template: `
-    <app-panel title="Map &amp; theme" (closed)="layout.close('map')">
+    <app-panel title="Map &amp; theme" panel="map" (closed)="layout.close('map')">
       <div class="flex flex-col gap-4 pt-1">
         <section>
           <h3 class="wt-field-label">Basemap</h3>
