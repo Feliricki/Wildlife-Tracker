@@ -41,6 +41,12 @@ export class LayoutStateService {
   });
 
   constructor() {
+    // Only as many panels stay open as fit, so closing one never uncovers another that was waiting underneath.
+    effect(() => {
+      const max = this.maxPanels();
+      untracked(() => this._openPanels.update(open => (open.length > max ? open.slice(-max) : open)));
+    });
+
     effect(() => {
       const open = this._openPanels();
       untracked(() => writeStored(STORAGE_KEY, { open }));
@@ -61,7 +67,7 @@ export class LayoutStateService {
   }
 
   open(panel: PanelId): void {
-    this._openPanels.update(open => [...open.filter(id => id !== panel), panel].slice(-PANEL_IDS.length));
+    this._openPanels.update(open => [...open.filter(id => id !== panel), panel].slice(-this.maxPanels()));
   }
 
   close(panel: PanelId): void {

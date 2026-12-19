@@ -223,9 +223,17 @@ export class MapboxComponent implements OnInit {
   }
 
   private announceResult(numberOfIndividuals: number): void {
-    this.openSnackBar(numberOfIndividuals === 0
-      ? 'No Events Found.'
-      : `Events found for ${numberOfIndividuals} animal(s).`);
+    if (numberOfIndividuals === 0) {
+      this.openSnackBar('No Events Found.');
+      return;
+    }
+    // On a phone the sheet would hide the result, so it gets out of the way.
+    if (this.layout.isMobile()) this.layout.close('animals');
+    // The display settings are offered, not opened: they would cover the map the user just asked to see.
+    const message = `Events found for ${numberOfIndividuals} animal(s).`;
+    untracked(() => toast(message, this.layout.isOpen('display')
+      ? undefined
+      : { action: { label: 'Display settings', onClick: () => this.layout.open('display') } }));
   }
 
   private loadEvents(request: TrackRequest): void {
