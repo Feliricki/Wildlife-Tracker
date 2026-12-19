@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCrosshair } from '@ng-icons/lucide';
+import { lucideChevronDown, lucideChevronUp, lucideCrosshair } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { of, startWith, switchMap } from 'rxjs';
@@ -16,7 +16,7 @@ import { StudyDTO } from '../studies/study';
 @Component({
   selector: 'app-study-details',
   imports: [DatePipe, NgIcon, HlmButton, HlmTooltip],
-  viewProviders: [provideIcons({ lucideCrosshair })],
+  viewProviders: [provideIcons({ lucideChevronDown, lucideChevronUp, lucideCrosshair })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let s = study();
@@ -47,33 +47,42 @@ import { StudyDTO } from '../studies/study';
       @if (taxa()) {
         <p><span class="text-muted-foreground">Taxa:</span> {{ taxa() }}</p>
       }
-      @if (s.studyObjective) {
-        <div><h4 class="mb-0.5 text-xs font-medium text-muted-foreground">Objective</h4><p>{{ s.studyObjective }}</p></div>
-      }
       @if (s.sensorTypeIds) {
         <p><span class="text-muted-foreground">Sensors used:</span> {{ s.sensorTypeIds }}</p>
       }
-      @if (s.grantsUsed) {
-        <div><h4 class="mb-0.5 text-xs font-medium text-muted-foreground">Supported by</h4><p>{{ s.grantsUsed }}</p></div>
-      }
 
-      <div>
-        <h4 class="mb-0.5 text-xs font-medium text-muted-foreground">Acknowledgements</h4>
-        @if (s.citation) {
-          <p>{{ s.citation }}</p>
+      <button type="button" class="flex items-center gap-1 self-start text-xs text-highlight hover:underline"
+        [attr.aria-expanded]="showMore()" (click)="showMore.set(!showMore())">
+        {{ showMore() ? 'Hide details' : 'Details' }}
+        <ng-icon [name]="showMore() ? 'lucideChevronUp' : 'lucideChevronDown'" class="size-3.5" />
+      </button>
+
+      @if (showMore()) {
+        @if (s.studyObjective) {
+          <div><h4 class="mb-0.5 text-xs font-medium text-muted-foreground">Objective</h4><p>{{ s.studyObjective }}</p></div>
         }
-        <p class="mt-1 text-xs text-muted-foreground italic">
-          This study was accessed from Movebank.org ("{{ s.name }}", study ID {{ s.id }}) on {{ accessedOn | date: 'full' }}
-        </p>
-      </div>
+        @if (s.grantsUsed) {
+          <div><h4 class="mb-0.5 text-xs font-medium text-muted-foreground">Supported by</h4><p>{{ s.grantsUsed }}</p></div>
+        }
 
-      @if (wikipediaLinks().length > 0) {
-        <div class="flex flex-col gap-0.5">
-          <h4 class="text-xs font-medium text-muted-foreground">Links</h4>
-          @for (link of wikipediaLinks(); track link.link) {
-            <a class="truncate text-highlight hover:underline" [href]="link.link" target="_blank" rel="noopener">{{ link.link }}</a>
+        <div>
+          <h4 class="mb-0.5 text-xs font-medium text-muted-foreground">Acknowledgements</h4>
+          @if (s.citation) {
+            <p>{{ s.citation }}</p>
           }
+          <p class="mt-1 text-xs text-muted-foreground italic">
+            This study was accessed from Movebank.org ("{{ s.name }}", study ID {{ s.id }}) on {{ accessedOn | date: 'full' }}
+          </p>
         </div>
+
+        @if (wikipediaLinks().length > 0) {
+          <div class="flex flex-col gap-0.5">
+            <h4 class="text-xs font-medium text-muted-foreground">Links</h4>
+            @for (link of wikipediaLinks(); track link.link) {
+              <a class="truncate text-highlight hover:underline" [href]="link.link" target="_blank" rel="noopener">{{ link.link }}</a>
+            }
+          </div>
+        }
       }
     </div>
   `,
@@ -90,6 +99,7 @@ export class StudyDetailsComponent {
   readonly locate = output<void>();
 
   readonly accessedOn = new Date();
+  protected readonly showMore = signal(false);
 
   /** Scientific names first, then with common names once ENA has answered. */
   protected readonly taxa = toSignal(

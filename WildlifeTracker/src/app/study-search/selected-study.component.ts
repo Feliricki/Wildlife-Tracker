@@ -42,6 +42,7 @@ const NO_STUDY: AnimalList = { state: 'idle', animals: NO_ANIMALS };
             <ng-icon name="lucideX" />
           </button>
         </div>
+        <p class="mb-3 -mt-1 text-[11px] text-muted-foreground">Data from Movebank.org, study ID {{ study.id }}. Full acknowledgements are under Details.</p>
         <app-individual-selection-form [animals]="animals()" [loadState]="loadState()" [sensors]="sensors()"
           [firstDate]="study.timestampFirstDeployedLocation" [lastDate]="study.timestampLastDeployedLocation"
           (submitted)="submit($event)" />
