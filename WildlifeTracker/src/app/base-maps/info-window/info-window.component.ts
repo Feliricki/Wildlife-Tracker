@@ -49,7 +49,7 @@ import { StudyDTO } from '../../studies/study';
         }
         <p class="font-mono text-xs text-muted-foreground">{{ study.mainLocationLat }}, {{ study.mainLocationLon }}</p>
 
-        <button hlmBtn size="sm" type="button" class="h-8 w-full" (click)="showAnimals(study)">Show animals</button>
+        <button hlmBtn size="sm" type="button" class="h-8 w-full" (click)="showAnimals(study)">Choose animals</button>
       </div>
     }
   `,

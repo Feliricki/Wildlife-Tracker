@@ -1,8 +1,8 @@
 {
   "name": "WildlifeTracker",
   "short_name": "WildlifeTracker",
-  "theme_color": "#1976d2",
-  "background_color": "#fafafa",
+  "theme_color": "#0d1214",
+  "background_color": "#0d1214",
   "display": "standalone",
   "scope": "./",
   "start_url": "./",

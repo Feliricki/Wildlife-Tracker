@@ -23,7 +23,7 @@ import { StudyDTO } from '../studies/study';
     <div class="flex flex-col gap-3 px-1.5 pb-3 text-[13px]">
       <div class="flex items-center gap-2">
         <button hlmBtn size="sm" type="button" class="h-7 flex-1" [variant]="selected() ? 'secondary' : 'default'" (click)="choose.emit()">
-          {{ selected() ? 'Selected: see Animals' : 'Show animals' }}
+          {{ selected() ? 'Selected, pick animals' : 'Choose animals' }}
         </button>
         <button hlmBtn variant="outline" size="icon-sm" type="button" hlmTooltip="Pan to study location"
           aria-label="Pan to study location" (click)="locate.emit()">
@@ -34,7 +34,7 @@ import { StudyDTO } from '../studies/study';
       <dl class="grid grid-cols-3 gap-2 text-center">
         <div class="rounded-lg bg-muted px-2 py-1.5"><dd class="text-sm font-medium">{{ s.numberOfIndividuals }}</dd><dt class="text-[11px] text-muted-foreground">Animals</dt></div>
         <div class="rounded-lg bg-muted px-2 py-1.5"><dd class="text-sm font-medium">{{ s.numberOfDeployments }}</dd><dt class="text-[11px] text-muted-foreground">Deployments</dt></div>
-        <div class="rounded-lg bg-muted px-2 py-1.5"><dd class="text-sm font-medium">{{ s.numberOfTags }}</dd><dt class="text-[11px] text-muted-foreground">Sensors</dt></div>
+        <div class="rounded-lg bg-muted px-2 py-1.5"><dd class="text-sm font-medium">{{ s.numberOfTags }}</dd><dt class="text-[11px] text-muted-foreground">Tags</dt></div>
       </dl>
 
       @if (s.timestampFirstDeployedLocation && s.timestampLastDeployedLocation) {

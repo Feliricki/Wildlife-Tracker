@@ -32,9 +32,9 @@ export interface TrackSelection {
     <form class="flex flex-col gap-3" (submit)="submit($event)">
       <div class="grid grid-cols-2 gap-2">
         <div>
-          <label class="wt-field-label" for="profile">Reduction profile</label>
+          <label class="wt-field-label" for="profile">Thin out events</label>
           <select id="profile" class="wt-select" [disabled]="loadState() === 'idle'" (change)="selectProfile($event)"
-            title="Limit the number of events to improve performance and reduce clutter.">
+            title="Keep fewer events per animal to load faster and reduce clutter.">
             @for (option of profileOptions; track option.value) {
               <option [value]="option.value" [selected]="option.value === profile()">{{ option.name }}</option>
             }
