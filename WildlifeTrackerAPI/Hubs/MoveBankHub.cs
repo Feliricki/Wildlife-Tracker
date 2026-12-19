@@ -31,6 +31,10 @@ namespace WildlifeTrackerAPI.Hubs
         [Key(3)]
         [JsonPropertyName(name: "index")]
         public int Index { get; set; }
+        /// <summary>How many segments the whole request comes to, so the client can show progress.</summary>
+        [Key(4)]
+        [JsonPropertyName(name: "totalSegments")]
+        public int TotalSegments { get; set; }
     }
 
     public interface IMoveBankHub
@@ -54,6 +58,17 @@ namespace WildlifeTrackerAPI.Hubs
         {
             logger.LogDebug(exception, "Hub connection closed.");
             return base.OnDisconnectedAsync(exception);
+        }
+
+        /// <summary>
+        /// True when the event falls inside the requested range (either end may be open).
+        /// MoveBank is asked for the range too, but checking here keeps the result right whatever it returns.
+        /// </summary>
+        private static bool IsInRange(DateTime timestamp, long? startMilliseconds, long? endMilliseconds)
+        {
+            var milliseconds = new DateTimeOffset(timestamp).ToUnixTimeMilliseconds();
+            return (startMilliseconds is null || milliseconds >= startMilliseconds)
+                   && (endMilliseconds is null || milliseconds <= endMilliseconds);
         }
 
         /// <summary>Streams the requested animals' tracks, one animal at a time, in chunks of segments.</summary>
@@ -85,9 +100,11 @@ namespace WildlifeTrackerAPI.Hubs
             using var streamReader = new StreamReader(stream, Encoding.UTF8);
             using var csvReader = new CsvReader(streamReader, CultureInfo.InvariantCulture);
 
-            var tracks = csvReader
+            // Grouping needs every record anyway, so the size of the whole answer is known before the first chunk is sent.
+            var groups = csvReader
                 .GetRecords<EventRecord>()
                 .Where(record => record?.Timestamp is not null && record.LocationLat is not null && record.LocationLong is not null)
+                .Where(record => IsInRange(record.Timestamp!.Value, request.Options.TimestampStart, request.Options.TimestampEnd))
                 .GroupBy(
                     record => record.IndividualLocalIdentifier,
                     (localIdentifier, records) => new EventRecordGroup
@@ -95,7 +112,13 @@ namespace WildlifeTrackerAPI.Hubs
                         IndividualLocalIdentifier = localIdentifier,
                         Records = records,
                     })
-                .Select(TrackBuilder.ToLineStringGroup);
+                .ToList();
+
+            // n events make n - 1 segments. Animals without an identifier are skipped by the track builder.
+            var totalSegments = groups.Sum(group =>
+                group.IndividualLocalIdentifier is null ? 0 : Math.Max(group.Records!.Count() - 1, 0));
+
+            var tracks = groups.Select(TrackBuilder.ToLineStringGroup);
 
             foreach (var track in tracks)
             {
@@ -111,6 +134,7 @@ namespace WildlifeTrackerAPI.Hubs
                             IndividualLocalIdentifier = track.IndividualLocalIdentifier,
                             Count = segments.Length,
                             Index = index++,
+                            TotalSegments = totalSegments,
                         },
                         cancellationToken: cancellationToken);
                 }

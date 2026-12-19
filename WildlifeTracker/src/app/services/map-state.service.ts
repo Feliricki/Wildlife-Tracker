@@ -1,7 +1,17 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, effect, signal, untracked } from '@angular/core';
 import { EventSummary } from '../events/event-summary';
 import { StreamStatus } from '../deck-gl/deck-overlay.controller';
 import { StudyDTO } from '../studies/study';
+import { isolated, toggled } from '../deck-gl/individual-visibility';
+import { readStored, writeStored } from './persistence';
+
+const STORAGE_KEY = 'wt.view';
+
+/** A request that gave no tracks: it failed, or nothing matched. */
+export interface StreamIssue {
+  kind: 'error' | 'empty';
+  message: string;
+}
 
 /** What the map, the search panel and the event panel share. */
 @Injectable({ providedIn: 'root' })
@@ -11,21 +21,70 @@ export class MapStateService {
   private readonly _focusedStudyId = signal<bigint | null>(null);
   private readonly _eventSummary = signal<EventSummary | null>(null);
   private readonly _streamStatus = signal<StreamStatus>('standby');
+  private readonly _streamIssue = signal<StreamIssue | null>(null);
+  private readonly _streamProgress = signal<number | null>(null);
   private readonly _mapLoaded = signal(false);
-  private readonly _pointsVisible = signal(true);
+  private readonly _pointsVisible = signal(readStored<{ markers: boolean }>(STORAGE_KEY).markers ?? true);
+  private readonly _catalog = signal<ReadonlyMap<bigint, StudyDTO>>(new Map());
+  private readonly _hiddenIndividuals = signal<ReadonlySet<string>>(new Set());
+  private readonly _revealedStudy = signal<StudyDTO | null>(null);
 
   readonly studies = this._studies.asReadonly();
+  /** Every study that has a marker on the map (not just the page the list shows). */
+  readonly catalog = this._catalog.asReadonly();
   /** The study whose events are being requested. */
   readonly currentStudy = this._currentStudy.asReadonly();
   /** The study the map should pan to. */
   readonly focusedStudyId = this._focusedStudyId.asReadonly();
   readonly eventSummary = this._eventSummary.asReadonly();
   readonly streamStatus = this._streamStatus.asReadonly();
+  /** How much of the events has arrived (0 to 1); null while the size isn't known yet. */
+  /** Why the last request gave nothing, or null. The Animals card shows it. */
+  readonly streamIssue = this._streamIssue.asReadonly();
+  readonly streamProgress = this._streamProgress.asReadonly();
   readonly mapLoaded = this._mapLoaded.asReadonly();
   readonly pointsVisible = this._pointsVisible.asReadonly();
+  /** Animals the user switched off in the legend. They stay loaded, they just aren't drawn. */
+  readonly hiddenIndividuals = this._hiddenIndividuals.asReadonly();
+  /** A study the user picked on the map, which the study list should show. The list takes it with consumeReveal. */
+  readonly revealedStudy = this._revealedStudy.asReadonly();
+
+  constructor() {
+    effect(() => {
+      const markers = this._pointsVisible();
+      untracked(() => writeStored(STORAGE_KEY, { markers }));
+    });
+  }
+
+  toggleIndividual(individual: string): void {
+    this._hiddenIndividuals.update(hidden => toggled(hidden, individual));
+  }
+
+  isolateIndividual(individual: string): void {
+    const all = this._eventSummary()?.currentIndividuals ?? [];
+    this._hiddenIndividuals.update(hidden => isolated(all, hidden, individual));
+  }
+
+  showAllIndividuals(): void {
+    if (this._hiddenIndividuals().size > 0) this._hiddenIndividuals.set(new Set());
+  }
+
+  revealStudy(study: StudyDTO): void {
+    this._revealedStudy.set(study);
+  }
+
+  consumeReveal(): StudyDTO | null {
+    const study = this._revealedStudy();
+    if (study) this._revealedStudy.set(null);
+    return study;
+  }
 
   setStudies(studies: ReadonlyMap<bigint, StudyDTO>): void {
     this._studies.set(studies);
+  }
+
+  setCatalog(studies: ReadonlyMap<bigint, StudyDTO>): void {
+    this._catalog.set(studies);
   }
 
   setCurrentStudy(study: StudyDTO | null): void {
@@ -42,6 +101,14 @@ export class MapStateService {
 
   setStreamStatus(status: StreamStatus): void {
     this._streamStatus.set(status);
+  }
+
+  setStreamIssue(issue: StreamIssue | null): void {
+    this._streamIssue.set(issue);
+  }
+
+  setStreamProgress(progress: number | null): void {
+    this._streamProgress.set(progress);
   }
 
   setMapLoaded(loaded: boolean): void {

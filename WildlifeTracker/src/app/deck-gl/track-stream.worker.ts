@@ -6,7 +6,7 @@ import * as msgPack from '@msgpack/msgpack';
 import { isDevMode } from '@angular/core';
 import type { TypedArray } from '@loaders.gl/schema';
 import { encodeTrackChunk } from './track-encoder';
-import type { TrackChunk, TrackSegment, WorkerRequest, WorkerResponse } from './track-types';
+import type { StreamErrorReason, TrackChunk, TrackSegment, WorkerRequest, WorkerResponse } from './track-types';
 
 let hubConnection: signalR.HubConnection | null = null;
 let streamSubscription: signalR.ISubscription<unknown> | null = null;
@@ -74,19 +74,32 @@ async function startStream(request: Extract<WorkerRequest, { type: 'Stream' }>['
       error: (err: unknown) => {
         console.error('Stream error:', err);
         void disconnect();
-        reply({ type: 'StreamError' });
+        reply({ type: 'StreamError', ...classify(err, 'server') });
       },
     });
   } catch (error) {
     console.error('Connection setup error:', error);
     await disconnect();
-    reply({ type: 'StreamError' });
+    reply({ type: 'StreamError', ...classify(error, 'connection') });
   }
+}
+
+/**
+ * Sorts a failure into something the interface can explain. The hub passes on the text of a HubException
+ * (a request it rejected on purpose); anything else it reports only as an unexpected error.
+ */
+function classify(error: unknown, fallback: 'connection' | 'server'): { reason: StreamErrorReason; detail?: string } {
+  const text = error instanceof Error ? error.message : String(error);
+  if (/not authorized|unauthorized|forbidden|\b40[13]\b/i.test(text)) return { reason: 'unauthorized' };
+  const rejected = /HubException: (.+)$/s.exec(text);
+  if (rejected) return { reason: 'rejected', detail: rejected[1].trim() };
+  return { reason: fallback };
 }
 
 function hubUrl(): string {
   return isDevMode()
-    ? 'https://localhost:4200/api/MoveBank-Hub'
+    // The dev server proxies /api, so use whatever address the page itself was opened from.
+    ? `${self.location.origin}/api/MoveBank-Hub`
     : 'https://api.wildlife-tracker.com/api/MoveBank-Hub';
 }
 
@@ -101,29 +114,29 @@ function connectionOptions(accessToken?: string): signalR.IHttpConnectionOptions
 }
 
 // The hub serializes with MessagePack using array keys, so every object arrives as a positional array:
-// chunk = [features, individualLocalIdentifier, count, index]
+// chunk = [features, individualLocalIdentifier, count, index, totalSegments]
 // feature = [type, geometry, properties]; geometry = [type, coordinates]
 function parseChunk(message: unknown[]): TrackChunk {
   const features = message[0] as unknown[][];
   return {
     segments: features.map(parseSegment),
     individualLocalIdentifier: message[1] as string,
+    totalSegments: (message[4] as number | undefined) ?? 0,
   };
 }
 
 function parseSegment(feature: unknown[]): TrackSegment {
   const geometry = feature[1] as unknown[];
-  const properties = feature[2] as (number | string)[];
+  const properties = feature[2] as number[];
 
   return {
     type: 'Feature',
     geometry: { type: 'LineString', coordinates: geometry[1] as number[][] },
     properties: {
-      sourceTimestamp: properties[0] as number,
-      destinationTimestamp: properties[1] as number,
-      content: properties[2] as string,
-      distanceKm: properties[3] as number,
-      distanceTravelledKm: properties[4] as number,
+      sourceTimestamp: properties[0],
+      destinationTimestamp: properties[1],
+      distanceKm: properties[2],
+      distanceTravelledKm: properties[3],
     },
   };
 }

@@ -1,0 +1,253 @@
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
+@import 'tailwindcss/utilities.css';
+
+@import "@spartan-ng/brain/hlm-tailwind-preset.css";
+
+/*
+  Design tokens. Dark is the default (the theme service puts class "dark" on <html>);
+  the light values live in :root. Components only use these names, never raw colours.
+*/
+:root {
+  color-scheme: light;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius: 0.5rem;
+
+  --background: #f4f6f6;
+  --foreground: #111a1d;
+  --card: #ffffff;
+  --card-foreground: #111a1d;
+  --popover: #ffffff;
+  --popover-foreground: #111a1d;
+  /* One teal means "this is interactive or chosen" everywhere. */
+  --primary: #0f7a63;
+  --primary-foreground: #ffffff;
+  --secondary: #eceff0;
+  --secondary-foreground: #111a1d;
+  --muted: #eceff0;
+  --muted-foreground: #5b6b71;
+  --accent: #e3e8ea;
+  --accent-foreground: #111a1d;
+  --destructive: #d23b3b;
+  --border: #dbe1e3;
+  --input: #cfd7da;
+  --ring: #0f7a63;
+  --highlight: #0f7a63;
+
+  /* Each panel has its own color, taken from what it controls: study markers, tracks, drawing style, the map. */
+  --accent-studies: #b7791f;
+  --accent-animals: #0f7a63;
+  --accent-style: #7c4dcf;
+  --accent-map: #2f5fcf;
+
+  --chart-1: #f0b45a;
+  --chart-2: #5dd0b0;
+  --chart-3: #e0613a;
+  --chart-4: #8fb4ff;
+  --chart-5: #c58af0;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #111a1d;
+  --sidebar-primary: #111a1d;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e3e8ea;
+  --sidebar-accent-foreground: #111a1d;
+  --sidebar-border: #dbe1e3;
+  --sidebar-ring: #0f7a63;
+
+  /* White on black in both themes. The border keeps it visible on a dark map. */
+  --tooltip-bg: #000000;
+  --tooltip-fg: #ffffff;
+  --tooltip-border: rgb(255 255 255 / 0.35);
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  --background: #0d1214;
+  --foreground: #e6ecee;
+  --card: #151b1e;
+  --card-foreground: #e6ecee;
+  --popover: #151b1e;
+  --popover-foreground: #e6ecee;
+  --primary: #5dd0b0;
+  --primary-foreground: #06201a;
+  --secondary: #1c2428;
+  --secondary-foreground: #e6ecee;
+  --muted: #1c2428;
+  --muted-foreground: #8b9aa0;
+  --accent: #222c31;
+  --accent-foreground: #e6ecee;
+  --destructive: #f0706a;
+  --border: #263035;
+  --input: #2b373c;
+  --ring: #5dd0b0;
+  --highlight: #5dd0b0;
+
+  --accent-studies: #f0b45a;
+  --accent-animals: #5dd0b0;
+  --accent-style: #c58af0;
+  --accent-map: #8fb4ff;
+
+  --sidebar: #151b1e;
+  --sidebar-foreground: #e6ecee;
+  --sidebar-primary: #e6ecee;
+  --sidebar-primary-foreground: #0d1214;
+  --sidebar-accent: #222c31;
+  --sidebar-accent-foreground: #e6ecee;
+  --sidebar-border: #263035;
+  --sidebar-ring: #5dd0b0;
+
+  --tooltip-border: rgb(255 255 255 / 0.4);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  /* The app is one screen: the map fills it and nothing scrolls. */
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans text-[13px] leading-snug antialiased;
+  }
+
+  app-root {
+    display: block;
+    height: 100%;
+  }
+
+  body > canvas:first-child {
+    display: none;
+  }
+}
+
+/* A panel's color, and soft tinted chips and tiles in it. Set the class on a panel, then use wt-tint or wt-tint-text inside. */
+.tint-studies { --tint: var(--accent-studies); }
+.tint-animals { --tint: var(--accent-animals); }
+.tint-style { --tint: var(--accent-style); }
+.tint-map { --tint: var(--accent-map); }
+.wt-tint-text { color: var(--tint); }
+.wt-tint {
+  color: var(--tint);
+  background: color-mix(in oklab, var(--tint) 14%, transparent);
+}
+
+/* Panels scroll inside themselves, so the scrollbars should match. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+/* Small form controls shared by every panel. */
+@layer components {
+  .wt-select {
+    @apply h-8 w-full rounded-md border border-input bg-transparent px-2 text-[13px] outline-none transition-[color,box-shadow];
+    @apply focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .wt-select option {
+    background: var(--popover);
+    color: var(--popover-foreground);
+  }
+
+  .wt-range {
+    @apply h-4 w-full cursor-pointer appearance-none bg-transparent disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .wt-range::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--highlight) var(--pct, 0%), var(--input) var(--pct, 0%));
+  }
+  .wt-range::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--input);
+  }
+  .wt-range::-moz-range-progress {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--highlight);
+  }
+  .wt-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border-radius: 9999px;
+    background: var(--highlight);
+    border: 2px solid var(--card);
+    box-sizing: border-box;
+  }
+  .wt-range::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: var(--highlight);
+    border: 2px solid var(--card);
+    box-sizing: border-box;
+  }
+  .wt-range:focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--ring) 50%, transparent);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  .wt-field-label {
+    @apply mb-1 block text-xs text-muted-foreground;
+  }
+}
+
+/* The Mapbox popup that opens above a study marker. */
+.study-popup .mapboxgl-popup-content {
+  padding: 0;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+  font-family: var(--font-sans);
+}
+.study-popup.mapboxgl-popup-anchor-top .mapboxgl-popup-tip,
+.study-popup.mapboxgl-popup-anchor-top-left .mapboxgl-popup-tip,
+.study-popup.mapboxgl-popup-anchor-top-right .mapboxgl-popup-tip {
+  border-bottom-color: var(--popover);
+}
+.study-popup.mapboxgl-popup-anchor-bottom .mapboxgl-popup-tip,
+.study-popup.mapboxgl-popup-anchor-bottom-left .mapboxgl-popup-tip,
+.study-popup.mapboxgl-popup-anchor-bottom-right .mapboxgl-popup-tip {
+  border-top-color: var(--popover);
+}
+.study-popup.mapboxgl-popup-anchor-left .mapboxgl-popup-tip {
+  border-right-color: var(--popover);
+}
+.study-popup.mapboxgl-popup-anchor-right .mapboxgl-popup-tip {
+  border-left-color: var(--popover);
+}
+
+/* Mapbox's own controls (scale, attribution) in the theme's colours, kept clear of our controls. */
+.mapboxgl-ctrl-bottom-right {
+  bottom: 0;
+}
+/* On a phone the rail runs along the bottom edge, so the logo and attribution sit above it. */
+@media (max-width: 767px) {
+  .mapboxgl-ctrl-bottom-right {
+    bottom: 3.75rem;
+  }
+}
+.mapboxgl-ctrl-scale,
+.mapboxgl-ctrl-attrib {
+  background: color-mix(in oklab, var(--card) 80%, transparent) !important;
+  color: var(--muted-foreground) !important;
+  border-color: var(--muted-foreground) !important;
+}
+.mapboxgl-ctrl-attrib a {
+  color: var(--muted-foreground) !important;
+}

@@ -49,12 +49,8 @@ namespace WildlifeTrackerAPI.Services
                 parameters.Add("event_reduction_profile", options.EventProfile);
             }
 
-            // Unix epoch time. Only a complete range is sent; the request validator has checked the order.
-            if (options.TimestampStart is { } start && options.TimestampEnd is { } end)
-            {
-                parameters.Add("timestamp_start", start.ToString());
-                parameters.Add("timestamp_end", end.ToString());
-            }
+            // The time range is applied by the hub after download. MoveBank's timestamp_start/timestamp_end
+            // use their own date format, which has not been verified against the live service, so they are not forwarded.
 
             // Without individuals MoveBank would return all publicly available event data.
             if (request.LocalIdentifiers is { Count: > 0 })

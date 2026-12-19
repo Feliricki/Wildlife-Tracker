@@ -6,8 +6,6 @@ import type { TrackRequest } from '../studies/track-request';
 export interface TrackSegmentProperties {
   sourceTimestamp: bigint | number;
   destinationTimestamp: bigint | number;
-  /** Tooltip HTML, built by the backend. */
-  content: string;
   distanceKm: number;
   distanceTravelledKm: number;
 }
@@ -18,10 +16,13 @@ export type TrackSegment = GeoJSON.Feature<GeoJSON.LineString, TrackSegmentPrope
 export interface TrackChunk {
   segments: TrackSegment[];
   individualLocalIdentifier: string;
+  /** How many segments the whole request comes to, for the progress display. */
+  totalSegments: number;
 }
 
 /** A single event location, used by the aggregation layers. */
 export interface EventPoint {
+  individual: string;
   location: [number, number];
   timestamp: number;
 }
@@ -38,10 +39,27 @@ export interface TrackChunkMessage {
   individualLocalIdentifier: string;
   /** Number of segments in the chunk. */
   length: number;
+  totalSegments: number;
   positions: TransferableAttribute;
   sourceTimestamps: TransferableAttribute;
-  /** One UTF-8 encoded tooltip per segment. */
-  tooltips: ArrayBufferLike[];
+  /** What the tooltip of each segment shows. Every array has two values per segment, one for each vertex. */
+  details: SegmentDetailsMessage;
+}
+
+/** Per-segment numbers for the tooltips, as flat buffers. */
+export interface SegmentDetailsMessage {
+  sourceTimestamps: TransferableAttribute;
+  destinationTimestamps: TransferableAttribute;
+  distanceKm: TransferableAttribute;
+  distanceTravelledKm: TransferableAttribute;
+}
+
+/** The same numbers once they are back on the main thread. */
+export interface SegmentDetails {
+  sourceTimestamps: Float64Array;
+  destinationTimestamps: Float64Array;
+  distanceKm: Float64Array;
+  distanceTravelledKm: Float64Array;
 }
 
 /** Rendering input for the arc and line layers. */
@@ -55,4 +73,10 @@ export type WorkerRequest =
   | { type: 'Stream'; request: TrackRequest; accessToken?: string }
   | { type: 'Cleanup' };
 
-export type WorkerResponse = TrackChunkMessage | { type: 'StreamEnded' } | { type: 'StreamError' };
+/** Why a stream failed, as far as the worker can tell. */
+export type StreamErrorReason = 'connection' | 'unauthorized' | 'rejected' | 'server';
+
+export type WorkerResponse =
+  | TrackChunkMessage
+  | { type: 'StreamEnded' }
+  | { type: 'StreamError'; reason: StreamErrorReason; detail?: string };

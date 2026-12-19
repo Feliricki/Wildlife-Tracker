@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark" style="color-scheme: dark">
 
 <head>
   <!-- Google tag (gtag.js) -->
@@ -16,10 +16,9 @@
   <title>Animal Tracker</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The SVG follows the browser's light or dark tabs; browsers without SVG icons use the PNG. -->
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="preconnect" href="https://fonts.gstatic.com">
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&amp;display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
   <link href="https://api.mapbox.com/mapbox-gl-js/v3.2.0/mapbox-gl.css" rel="stylesheet">
 
   <content-security-policy enabled="true">
@@ -31,11 +30,23 @@
 
   <link rel="manifest" href="manifest.webmanifest">
 
-  <meta name="theme-color" content="#1976d2">
+  <meta name="theme-color" content="#0d1214">
+  <script>
+    // Apply the saved theme before Angular starts so the page never flashes the wrong one.
+    (function () {
+      try {
+        var pref = localStorage.getItem('wt.theme') || 'dark';
+        var dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var root = document.documentElement;
+        root.classList.toggle('dark', dark);
+        root.style.colorScheme = dark ? 'dark' : 'light';
+      } catch (e) { /* keep the dark default */ }
+    })();
+  </script>
 
 </head>
 
-<body class="mat-typography">
+<body>
   <app-root></app-root>
   <noscript>Please enable JavaScript to continue using this application.</noscript>
 </body>

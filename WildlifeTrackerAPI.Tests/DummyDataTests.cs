@@ -108,15 +108,53 @@ public class DummyDataTests(DummyDataFactory factory) : IClassFixture<DummyDataF
     }
 
     [Fact]
-    public async Task TooltipShowsWhereTheSegmentStarts()
+    public async Task SegmentsCarryTheDataTheTooltipNeeds()
     {
-        var segment = (await StreamAllAnimals(DummyCatalog.LongMigrationId))[0].Features[0];
-        var from = segment.Properties.Content.Split("<h5>To:</h5>")[0];
+        // The client builds the tooltip from these fields, so they must be consistent.
+        var segments = (await StreamAllAnimals(DummyCatalog.LongMigrationId))
+            .SelectMany(chunk => chunk.Features)
+            .ToList();
 
-        Assert.Contains($"longitude: {(float)segment.Geometry.Coordinates[0][0]}<", from);
+        Assert.NotEmpty(segments);
+        Assert.All(segments, segment =>
+        {
+            Assert.True(segment.Properties.DestinationTimestamp >= segment.Properties.SourceTimestamp);
+            Assert.True(segment.Properties.DistanceKm >= 0);
+            Assert.True(segment.Properties.DistanceTravelledKm >= segment.Properties.DistanceKm);
+        });
     }
 
-    private async Task<List<TrackChunk>> StreamAllAnimals(long studyId)
+    [Fact]
+    public async Task EveryChunkSaysHowManySegmentsTheWholeRequestHas()
+    {
+        var chunks = await StreamAllAnimals(DummyCatalog.LongMigrationId);
+
+        var received = chunks.Sum(chunk => chunk.Features.Count);
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk => Assert.Equal(received, chunk.TotalSegments));
+    }
+
+    [Fact]
+    public async Task TheRequestedTimeRangeLimitsTheSegments()
+    {
+        var all = (await StreamAllAnimals(DummyCatalog.LongMigrationId)).SelectMany(c => c.Features).ToList();
+        var first = all.Min(s => s.Properties.SourceTimestamp);
+        var last = all.Max(s => s.Properties.DestinationTimestamp);
+        var middle = first + (last - first) / 2;
+
+        var later = (await StreamAllAnimals(DummyCatalog.LongMigrationId,
+            new TrackOptions { EventProfile = "EURING_01", TimestampStart = middle })).SelectMany(c => c.Features).ToList();
+
+        Assert.NotEmpty(later);
+        Assert.True(later.Count < all.Count);
+        Assert.All(later, s => Assert.True(s.Properties.SourceTimestamp >= middle));
+
+        var empty = await StreamAllAnimals(DummyCatalog.LongMigrationId,
+            new TrackOptions { EventProfile = "EURING_01", TimestampStart = last + 1000 });
+        Assert.Empty(empty.SelectMany(c => c.Features));
+    }
+
+    private async Task<List<TrackChunk>> StreamAllAnimals(long studyId, TrackOptions? options = null)
     {
         await using var connection = new HubConnectionBuilder()
             .WithUrl("https://localhost/api/MoveBank-Hub", options =>
@@ -133,7 +171,7 @@ public class DummyDataTests(DummyDataFactory factory) : IClassFixture<DummyDataF
             LocalIdentifiers = DummyCatalog.Find(studyId)!.Animals.Select(animal => animal.Name).ToList(),
             SensorType = "GPS",
             GeometryType = "linestring",
-            Options = new TrackOptions { EventProfile = "EURING_01" },
+            Options = options ?? new TrackOptions { EventProfile = "EURING_01" },
         };
 
         var chunks = new List<TrackChunk>();

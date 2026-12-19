@@ -1,6 +1,6 @@
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import type { Layer } from '@deck.gl/core';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import type mapboxgl from 'mapbox-gl';
 import type { TrackRequest } from '../studies/track-request';
 import type { EventSummary } from '../events/event-summary';
@@ -10,9 +10,15 @@ import { createLayers } from './layer-factory';
 import { LayerType, layerCategory } from './layer-type';
 import { renderTooltip } from './tooltip';
 import { TrackStore } from './track-store';
-import type { WorkerRequest, WorkerResponse } from './track-types';
+import type { StreamErrorReason, WorkerRequest, WorkerResponse } from './track-types';
 
 export type StreamStatus = 'standby' | 'streaming' | 'error';
+
+/** What went wrong with the last stream. */
+export interface StreamFailure {
+  reason: StreamErrorReason;
+  detail?: string;
+}
 
 const EMPTY_SUMMARY: EventSummary = { numberOfEvents: 0, numberOfIndividuals: 0, currentIndividuals: new Set() };
 
@@ -25,6 +31,14 @@ export class DeckOverlayController {
   private readonly _summary = signal<EventSummary>(EMPTY_SUMMARY);
   readonly streamStatus = this._streamStatus.asReadonly();
   readonly summary = this._summary.asReadonly();
+  private readonly _failure = signal<StreamFailure | null>(null);
+  readonly failure = this._failure.asReadonly();
+  private readonly _totalSegments = signal(0);
+  /** How much of the answer has arrived (0 to 1), or null while the size isn't known yet. */
+  readonly progress = computed(() => {
+    const total = this._totalSegments();
+    return total > 0 ? Math.min(1, this._summary().numberOfEvents / total) : null;
+  });
 
   private readonly store = new TrackStore();
   private readonly worker = new Worker(new URL('./track-stream.worker', import.meta.url));
@@ -32,6 +46,7 @@ export class DeckOverlayController {
   private layers: Layer[] = [];
   private overrides: LayerOverrides = { path: {}, point: {}, aggregation: {} };
   private tooltipEnabled = true;
+  private hidden: ReadonlySet<string> = new Set();
 
   constructor(
     private readonly map: mapboxgl.Map,
@@ -41,6 +56,7 @@ export class DeckOverlayController {
       switch (data.type) {
         case 'TrackChunk':
           this.store.add(data);
+          this._totalSegments.set(data.totalSegments);
           this.publishSummary();
           this.render();
           break;
@@ -48,6 +64,7 @@ export class DeckOverlayController {
           this._streamStatus.set('standby');
           break;
         case 'StreamError':
+          this._failure.set({ reason: data.reason, detail: data.detail });
           this._streamStatus.set('error');
           break;
       }
@@ -57,6 +74,7 @@ export class DeckOverlayController {
   /** Clears whatever is shown and streams the events for a new request. */
   loadData(request: TrackRequest): void {
     this.reset();
+    this._failure.set(null);
     this._streamStatus.set('streaming');
     this.overlay = this.createOverlay();
     this.map.addControl(this.overlay);
@@ -69,9 +87,20 @@ export class DeckOverlayController {
     this.worker.postMessage(message);
   }
 
+  /** The box around the events on the map, or null when there are none. */
+  dataBounds(): [[number, number], [number, number]] | null {
+    return this.store.bounds(this.hidden);
+  }
+
   changeLayer(layerType: LayerType): void {
     if (this.layerType === layerType) return;
     this.layerType = layerType;
+    this.render();
+  }
+
+  /** Switches animals off (or back on): their tracks stay loaded but aren't drawn. */
+  setHiddenIndividuals(hidden: ReadonlySet<string>): void {
+    this.hidden = hidden;
     this.render();
   }
 
@@ -93,7 +122,7 @@ export class DeckOverlayController {
   }
 
   private render(): void {
-    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, this.store, this.overrides);
+    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden }, this.overrides);
     this.overlay?.setProps({ layers: this.layers });
   }
 
@@ -108,6 +137,7 @@ export class DeckOverlayController {
   private reset(): void {
     this.worker.postMessage({ type: 'Cleanup' } satisfies WorkerRequest);
     this.store.clear();
+    this._totalSegments.set(0);
     this.layers = [];
     clearIndividualColors();
     this._summary.set(EMPTY_SUMMARY);

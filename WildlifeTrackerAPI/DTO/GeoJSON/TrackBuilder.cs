@@ -32,8 +32,6 @@ public static class TrackBuilder
             yield break;
         }
 
-        var localIdentifier = group.IndividualLocalIdentifier;
-
         LocationJsonDTO? previous = null;
         double runningDistanceKm = 0;
         foreach (var record in group.Records.OrderBy(r => r.Timestamp))
@@ -53,7 +51,7 @@ public static class TrackBuilder
 
                 yield return CreateFeature(
                     previous, current,
-                    LineStringProperties.Create(previous, current, localIdentifier, distanceKm, runningDistanceKm));
+                    LineStringProperties.Create(previous, current, distanceKm, runningDistanceKm));
             }
             previous = current;
         }

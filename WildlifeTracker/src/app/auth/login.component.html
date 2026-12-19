@@ -1,52 +1,35 @@
+<app-page title="Log in">
+  <form class="mx-auto flex w-full max-w-sm flex-col gap-4 rounded-xl border bg-card p-5" [formGroup]="form" (ngSubmit)="onSubmit()">
+    @if (loginResult && !loginResult.success) {
+      <p class="rounded-lg bg-destructive/10 px-3 py-2 text-destructive" role="alert">{{ loginResult.message }}</p>
+    }
 
-<br>
-  <br>
-    <br>
-      <div class="login">
-        <h1>Login</h1>
-        <form [formGroup]="form" (ngSubmit)="onSubmit()">
-          <p>
-            @if (loginResult && !loginResult.success) {
-              <mat-error>
-                <strong>ERROR</strong>: {{loginResult.message}}
-              </mat-error>
-            }
-          </p>
+    <div>
+      <label class="wt-field-label" for="username">Username or email</label>
+      <input hlmInput id="username" formControlName="username" autocomplete="username" required />
+      @if (form.controls['username'].touched && form.controls['username'].invalid) {
+        <p class="mt-1 text-xs text-destructive">Enter your username or email.</p>
+      }
+    </div>
 
-          <!-- Name -->
-          <div class="username-container">
-            <mat-form-field>
-              <mat-label>Username/Email:</mat-label>
-              <input matInput formControlName="username" required placeholder="Insert email or username.">
-              <mat-error>Username or email is required.</mat-error>
-            </mat-form-field>
-
-          </div>
-
-          <div class="password-container">
-            <!-- Password -->
-            <mat-form-field>
-              <mat-label>Password:</mat-label>
-              <input matInput [type]="hide ? 'password' : 'text'" formControlName="password" required
-                placeholder="Insert Password">
-
-              <button mat-icon-button matSuffix type="button" (click)="hide=!hide"
-                [attr.aria-label]="hide ? 'Show password' : 'Hide password'" [attr.aria-pressed]="!hide">
-                <mat-icon>{{ hide ? 'visibility_off': 'visibility' }}</mat-icon>
-              </button>
-
-              <mat-error>Password is required.</mat-error>
-
-            </mat-form-field>
-          </div>
-
-          <div>
-            <button class="submit-button" mat-flat-button color="primary" type="submit">
-              Login
-            </button>
-            <button class="cancel-button" mat-flat-button color="secondary" type="button" [routerLink]="['/']">
-              Cancel
-            </button>
-          </div>
-        </form>
+    <div>
+      <label class="wt-field-label" for="password">Password</label>
+      <div class="relative">
+        <input hlmInput id="password" class="pr-10" formControlName="password" autocomplete="current-password" required
+          [type]="hide ? 'password' : 'text'" />
+        <button hlmBtn variant="ghost" size="icon-xs" type="button" class="absolute top-1/2 right-1.5 -translate-y-1/2"
+          (click)="hide = !hide" [attr.aria-label]="hide ? 'Show password' : 'Hide password'" [attr.aria-pressed]="!hide">
+          <ng-icon [name]="hide ? 'lucideEyeOff' : 'lucideEye'" />
+        </button>
       </div>
+      @if (form.controls['password'].touched && form.controls['password'].invalid) {
+        <p class="mt-1 text-xs text-destructive">Enter your password.</p>
+      }
+    </div>
+
+    <div class="flex gap-2">
+      <button hlmBtn type="submit" class="flex-1">Log in</button>
+      <a hlmBtn variant="outline" routerLink="/">Cancel</a>
+    </div>
+  </form>
+</app-page>

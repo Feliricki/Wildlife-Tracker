@@ -1,13 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatDividerModule } from '@angular/material/divider';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
-import { MatTableModule } from '@angular/material/table';
-import { MatTooltipModule } from '@angular/material/tooltip';
+import { ChangeDetectionStrategy, Component, computed, effect, input, linkedSignal, output, signal, untracked } from '@angular/core';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
+import { HlmSpinner } from '@spartan-ng/helm/spinner';
+import { readStored, writeStored } from '../../services/persistence';
 import { LoadState } from '../../shared/load-state';
 import { Animal } from '../../studies/animal';
 import { EventProfiles } from '../../studies/track-options';
@@ -18,6 +13,9 @@ export interface TrackSelection {
   profile: EventProfiles;
   sensor: string;
   identifiers: string[];
+  /** Unix time in milliseconds; either end may be open. */
+  start?: number;
+  end?: number;
 }
 
 /**
@@ -29,179 +27,157 @@ export interface TrackSelection {
 @Component({
   selector: 'app-individual-selection-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    MatButtonModule,
-    MatCheckboxModule,
-    MatDividerModule,
-    MatFormFieldModule,
-    MatIconModule,
-    MatProgressBarModule,
-    MatSelectModule,
-    MatTableModule,
-    MatTooltipModule,
-  ],
+  imports: [HlmButton, HlmCheckbox, HlmSpinner],
   template: `
-    <form class="event-form" (submit)="submit($event)">
-      <div class="event-form__controls" [class.event-form__controls--mobile]="isMobile()">
-        <mat-form-field class="event-form__profile-select dense-5" [appearance]="isMobile() ? 'fill' : 'outline'">
-          <mat-label>Reduction Profile</mat-label>
-          <mat-select [value]="profile()" (selectionChange)="profile.set($event.value)"
-            [disabled]="loadState() === 'idle'"
-            matTooltip="Limit the number of events to improve performance and reduce clutter.">
+    <form class="flex flex-col gap-3" (submit)="submit($event)">
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="wt-field-label" for="profile">Thin out events</label>
+          <select id="profile" class="wt-select" [disabled]="loadState() === 'idle'" (change)="selectProfile($event)"
+            title="Keep fewer events per animal to load faster and reduce clutter.">
             @for (option of profileOptions; track option.value) {
-              <mat-divider></mat-divider>
-              <mat-option [value]="option.value">{{ option.name }}</mat-option>
+              <option [value]="option.value" [selected]="option.value === profile()">{{ option.name }}</option>
             }
-          </mat-select>
-        </mat-form-field>
-
-        <mat-form-field class="event-form__sensor-select dense-5" [appearance]="isMobile() ? 'fill' : 'outline'">
-          <mat-label>Sensors</mat-label>
-          <mat-select [value]="sensor()" (selectionChange)="sensor.set($event.value)"
-            [disabled]="loadState() === 'idle'" matTooltip="Select a sensor type.">
-            @for (option of sensors(); track option) {
-              <mat-divider></mat-divider>
-              <mat-option [value]="option">{{ option }}</mat-option>
-            } @empty {
-              <mat-option [value]="null">-</mat-option>
-            }
-          </mat-select>
-          @if (loadState() === 'loaded' && sensors().length === 0) {
-            <mat-hint>This study has no location sensor.</mat-hint>
+          </select>
+        </div>
+        <div>
+          @if (sensors().length === 1) {
+            <!-- Almost every study has one location sensor, so there is nothing to choose: just say which it is. -->
+            <span class="wt-field-label">Sensor</span>
+            <p class="flex h-8 items-center rounded-lg border border-dashed px-2.5 text-[13px]">{{ sensors()[0] }}</p>
+          } @else {
+            <label class="wt-field-label" for="sensor">Sensor</label>
+            <select id="sensor" class="wt-select" [disabled]="loadState() === 'idle' || sensors().length === 0"
+              (change)="sensor.set($any($event.target).value)">
+              @for (option of sensors(); track option) {
+                <option [value]="option" [selected]="option === sensor()">{{ option }}</option>
+              } @empty {
+                <option value="">None</option>
+              }
+            </select>
           }
-        </mat-form-field>
+        </div>
+      </div>
+      @if (loadState() === 'loaded' && sensors().length === 0) {
+        <p class="-mt-1 text-xs text-muted-foreground">This study has no location sensor.</p>
+      }
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="wt-field-label" for="range-from">From</label>
+          <input id="range-from" type="date" class="wt-select" [min]="minDate()" [max]="to() || maxDate()" [value]="from()"
+            [disabled]="loadState() === 'idle'" (change)="from.set($any($event.target).value)" />
+        </div>
+        <div>
+          <label class="wt-field-label" for="range-to">To</label>
+          <input id="range-to" type="date" class="wt-select" [min]="from() || minDate()" [max]="maxDate()" [value]="to()"
+            [disabled]="loadState() === 'idle'" (change)="to.set($any($event.target).value)" />
+        </div>
       </div>
 
-      <table mat-table [dataSource]="animals()" [trackBy]="trackByIdentifier"
-        class="event-form__table dense-5" [class.event-form__table--mobile]="isMobile()">
+      <div>
+        <div class="mb-1 flex items-center justify-between">
+          <span class="text-xs text-muted-foreground">
+            Animals @if (animals().length > 0) { <span>({{ selected().size }} of {{ animals().length }})</span> }
+          </span>
+          <button type="button" class="text-xs text-highlight hover:underline disabled:opacity-50 disabled:no-underline"
+            [disabled]="loadState() !== 'loaded' || animals().length === 0" (click)="toggleAll()">
+            {{ allSelected() ? 'Clear all' : 'Select all' }}
+          </button>
+        </div>
 
-        <ng-container matColumnDef="select">
-          <th mat-header-cell *matHeaderCellDef>
-            <mat-checkbox [checked]="allSelected()" [indeterminate]="someSelected()"
-              [disabled]="loadState() !== 'loaded'" (change)="toggleAll()"></mat-checkbox>
-          </th>
-          <td mat-cell *matCellDef="let animal" class="event-form__table-cell">
-            <mat-checkbox [checked]="isSelected(animal)" [disabled]="loadState() !== 'loaded'"
-              (click)="$event.stopPropagation()" (change)="toggle(animal)"></mat-checkbox>
-          </td>
-          <td mat-footer-cell *matFooterCellDef>
-            <button mat-raised-button class="event-form__submit-button" color="primary" type="submit"
-              [disabled]="!canSubmit()">Submit</button>
-          </td>
-        </ng-container>
-
-        <ng-container matColumnDef="name">
-          <th mat-header-cell class="event-form__table-header-cell" *matHeaderCellDef>
-            <div class="event-form__table-header-content">
-              <span>Animals</span>
-              <mat-icon
-                matTooltip="Each animal is assigned a unique individual identifier provided by the owner of the study."
-                fontIcon="info"></mat-icon>
+        <div class="max-h-56 overflow-y-auto rounded-lg border" role="group" aria-label="Animals">
+          @if (loadState() === 'loading') {
+            <div class="flex items-center gap-2 p-3 text-xs text-muted-foreground"><hlm-spinner class="size-4" /> Loading animals</div>
+          } @else if (loadState() === 'error') {
+            <div class="flex flex-col items-start gap-2 p-3 text-xs text-destructive" role="alert">
+              <p>The animals of this study could not be loaded. Check your connection, or you may not have access to this study.</p>
+              <button hlmBtn type="button" variant="outline" size="sm" class="h-7" (click)="retry.emit()">Try again</button>
             </div>
-          </th>
-          <td mat-cell *matCellDef="let animal" class="event-form__table-cell">
-            <p>{{ animal.localIdentifier }}</p>
-          </td>
-          <td mat-footer-cell *matFooterCellDef></td>
-        </ng-container>
+          } @else if (animals().length === 0) {
+            <p class="p-3 text-xs text-muted-foreground">No animals to show.</p>
+          } @else {
+            @for (animal of animals(); track animal.localIdentifier; let i = $index) {
+              <label class="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 hover:bg-accent/60" [for]="'animal-' + i">
+                <hlm-checkbox [inputId]="'animal-' + i" [checked]="isSelected(animal)" (checkedChange)="toggle(animal)" />
+                <span class="min-w-0 flex-1 truncate">{{ animal.localIdentifier }}</span>
+                @if (onMap().has(animal.localIdentifier)) {
+                  <span class="shrink-0 rounded-full bg-highlight/15 px-1.5 py-px text-[10px] text-highlight">on map</span>
+                }
+              </label>
+            }
+          }
+        </div>
+      </div>
 
-        <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
-        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-        @if (!isMobile()) {
-          <tr mat-footer-row *matFooterRowDef="displayedColumns; sticky: true"></tr>
-        }
-      </table>
-
-      @if (isMobile()) {
-        <button mat-raised-button class="event-form__submit-button" color="primary" type="submit"
-          [disabled]="!canSubmit()">Submit</button>
+      @if (shownHere()) {
+        <!-- The line is always there (just invisible) so ticking a box doesn't make the panel jump. -->
+        <p class="-mb-1 text-xs text-muted-foreground" [class.invisible]="!dirty()" [attr.role]="dirty() ? 'status' : null">The map still shows the earlier selection.</p>
       }
+      <button hlmBtn type="submit" class="h-8 w-full" [disabled]="!canSubmit()">{{ shownHere() ? 'Update map' : 'Show on map' }}</button>
     </form>
-
-    @if (loadState() === 'loading') {
-      <mat-progress-bar mode="indeterminate"></mat-progress-bar>
-    }
-    @if (loadState() === 'error') {
-      <p class="event-form__error">The animals of this study could not be loaded.</p>
-    }
   `,
-  styles: [`
-    .event-form {
-      width: 100%;
-    }
-
-    .event-form__controls {
-      display: flex;
-      gap: 1rem;
-      margin-bottom: 1rem;
-    }
-
-    .event-form__controls--mobile {
-      flex-direction: column;
-    }
-
-    .event-form__profile-select,
-    .event-form__sensor-select {
-      flex: 1;
-    }
-
-    .event-form__table {
-      width: 100%;
-      table-layout: fixed;
-    }
-
-    .event-form__table td, .event-form__table th {
-      word-wrap: break-word;
-      overflow-wrap: break-word;
-    }
-
-    .event-form__table td.mat-cell, .event-form__table th.mat-header-cell {
-      padding: 0 8px;
-    }
-
-    .event-form__table--mobile {
-      max-height: 300px;
-    }
-
-    .event-form__submit-button {
-      margin-top: 1rem;
-    }
-
-    .event-form__error {
-      color: var(--mat-sys-error, #b3261e);
-    }
-  `],
 })
 export class IndividualSelectionFormComponent {
   readonly animals = input.required<readonly Animal[]>();
   readonly loadState = input.required<LoadState>();
   /** The location sensors of the study. The first one is chosen whenever this changes. */
   readonly sensors = input.required<readonly string[]>();
-  readonly isMobile = input(false);
+
+  /** The first and last dates with data in the study, if known. They bound the date pickers. */
+  readonly firstDate = input<Date | string | null | undefined>(null);
+  readonly lastDate = input<Date | string | null | undefined>(null);
+
+  /** Identifiers of the animals that are on the map right now. */
+  readonly onMap = input<ReadonlySet<string>>(new Set());
 
   readonly submitted = output<TrackSelection>();
+  /** The user wants the animals loaded again after a failure. */
+  readonly retry = output<void>();
 
   protected readonly profileOptions = EVENT_PROFILE_OPTIONS;
-  protected readonly displayedColumns = ['select', 'name'];
-  protected readonly profile = signal<EventProfiles>(EVENT_PROFILE_OPTIONS[0].value);
+  protected readonly profile = signal<EventProfiles>(storedProfile());
+
+  constructor() {
+    effect(() => {
+      const profile = this.profile();
+      untracked(() => writeStored(STORAGE_KEY, { profile }));
+    });
+  }
 
   // A linkedSignal follows its source: a new study brings a new list of sensors and animals, and these start over.
   protected readonly sensor = linkedSignal<readonly string[], string | null>({
     source: this.sensors,
     computation: sensors => sensors.at(0) ?? null,
   });
-  private readonly selected = linkedSignal<readonly Animal[], ReadonlySet<string>>({
+  protected readonly selected = linkedSignal<readonly Animal[], ReadonlySet<string>>({
     source: this.animals,
     computation: () => new Set(),
   });
 
+  // Dates as yyyy-mm-dd, which is what <input type="date"> uses. Empty means no limit.
+  protected readonly from = linkedSignal<readonly string[], string>({ source: this.sensors, computation: () => '' });
+  protected readonly to = linkedSignal<readonly string[], string>({ source: this.sensors, computation: () => '' });
+  protected readonly minDate = computed(() => toDay(this.firstDate()));
+  protected readonly maxDate = computed(() => toDay(this.lastDate()));
+
   protected readonly allSelected = computed(
     () => this.animals().length > 0 && this.selected().size === this.animals().length);
-  protected readonly someSelected = computed(() => this.selected().size > 0 && !this.allSelected());
+  /** Some of this study's animals are on the map now. */
+  protected readonly shownHere = computed(() => this.animals().some(animal => this.onMap().has(animal.localIdentifier)));
+  /** What is ticked is not what is drawn. */
+  protected readonly dirty = computed(() => {
+    if (!this.shownHere()) return false;
+    const ticked = this.selected();
+    const drawn = this.onMap();
+    return ticked.size !== drawn.size || [...ticked].some(id => !drawn.has(id));
+  });
   protected readonly canSubmit = computed(
     () => this.loadState() === 'loaded' && this.selected().size > 0 && this.sensor() !== null);
 
-  protected readonly trackByIdentifier = (_: number, animal: Animal): string => animal.localIdentifier;
+  protected selectProfile(event: Event): void {
+    this.profile.set((event.target as HTMLSelectElement).value as EventProfiles);
+  }
 
   protected isSelected(animal: Animal): boolean {
     return this.selected().has(animal.localIdentifier);
@@ -224,6 +200,27 @@ export class IndividualSelectionFormComponent {
     const sensor = this.sensor();
     if (!this.canSubmit() || sensor === null) return;
 
-    this.submitted.emit({ profile: this.profile(), sensor, identifiers: [...this.selected()] });
+    const start = this.from() ? Date.parse(`${this.from()}T00:00:00Z`) : undefined;
+    // The end date is inclusive, so the range runs to the last millisecond of that day.
+    const end = this.to() ? Date.parse(`${this.to()}T23:59:59.999Z`) : undefined;
+    this.submitted.emit({
+      profile: this.profile(), sensor, identifiers: [...this.selected()],
+      start: Number.isNaN(start) ? undefined : start,
+      end: Number.isNaN(end) ? undefined : end,
+    });
   }
+}
+
+function toDay(value: Date | string | null | undefined): string {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+}
+
+const STORAGE_KEY = 'wt.query';
+
+/** The reduction profile used last time, if it is still one we offer. */
+function storedProfile(): EventProfiles {
+  const { profile } = readStored<{ profile: EventProfiles }>(STORAGE_KEY);
+  return EVENT_PROFILE_OPTIONS.find(option => option.value === profile)?.value ?? EVENT_PROFILE_OPTIONS[0].value;
 }

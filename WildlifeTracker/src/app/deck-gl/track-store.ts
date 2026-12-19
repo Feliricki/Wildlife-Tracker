@@ -1,12 +1,25 @@
-import { toEventPoints, toTrackLines } from './track-decoder';
-import type { EventPoint, TrackChunkMessage, TrackLines } from './track-types';
+import { toEventPoints, toSegmentDetails, toTrackLines } from './track-decoder';
+import type { EventPoint, SegmentDetails, TrackChunkMessage, TrackLines } from './track-types';
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** What the tooltip of one segment shows. */
+export interface SegmentInfo {
+  individual: string;
+  from: [longitude: number, latitude: number];
+  to: [longitude: number, latitude: number];
+  startMs: number;
+  endMs: number;
+  distanceKm: number;
+  distanceTravelledKm: number;
+}
 
 /** Everything received from the stream so far, in the shapes the layers need. */
 export class TrackStore {
   /** One entry per streamed chunk; each becomes its own arc/line/scatterplot layer. */
   chunks: TrackLines[] = [];
-  /** Encoded tooltips, parallel to `chunks`. */
-  private tooltips: ArrayBufferLike[][] = [];
+  /** The numbers behind each segment's tooltip, parallel to `chunks`. */
+  private details: SegmentDetails[] = [];
   /** All event locations, for the aggregation layers. */
   points: EventPoint[] = [];
   /** Rows added by the last chunk, so aggregation layers can update only those. */
@@ -15,11 +28,9 @@ export class TrackStore {
   individuals = new Set<string>();
   eventCount = 0;
 
-  private readonly decoder = new TextDecoder();
-
   add(message: TrackChunkMessage): void {
     this.chunks = [...this.chunks, toTrackLines(message)];
-    this.tooltips.push(message.tooltips);
+    this.details.push(toSegmentDetails(message));
 
     const startRow = this.points.length;
     // A new array each time: deck.gl only notices changed data when the reference changes.
@@ -30,9 +41,39 @@ export class TrackStore {
     this.eventCount += message.length;
   }
 
-  tooltip(chunkIndex: number, segmentIndex: number): string | undefined {
-    const encoded = this.tooltips[chunkIndex]?.[segmentIndex];
-    return encoded === undefined ? undefined : this.decoder.decode(new Uint8Array(encoded));
+  /** What to show for a segment, or undefined if there is no such segment. */
+  segment(chunkIndex: number, segmentIndex: number): SegmentInfo | undefined {
+    const chunk = this.chunks[chunkIndex];
+    const details = this.details[chunkIndex];
+    if (!chunk || !details || segmentIndex < 0 || segmentIndex >= chunk.length) return undefined;
+
+    // Each segment has two vertices of two coordinates, and one value per vertex in the other arrays.
+    const positions = chunk.positions.value;
+    const vertex = segmentIndex * 2;
+    const at = segmentIndex * 4;
+    return {
+      individual: chunk.individualLocalIdentifier,
+      from: [positions[at], positions[at + 1]],
+      to: [positions[at + 2], positions[at + 3]],
+      startMs: details.sourceTimestamps[vertex],
+      endMs: details.destinationTimestamps[vertex],
+      distanceKm: details.distanceKm[vertex],
+      distanceTravelledKm: details.distanceTravelledKm[vertex],
+    };
+  }
+
+  /** The box around every event of the animals that are not hidden, as [[west, south], [east, north]], or null when there is nothing to frame. */
+  bounds(hidden: ReadonlySet<string> = NONE): [[number, number], [number, number]] | null {
+    let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
+    for (const { individual, location: [lon, lat] } of this.points) {
+      if (hidden.has(individual)) continue;
+      if (lon < west) west = lon;
+      if (lon > east) east = lon;
+      if (lat < south) south = lat;
+      if (lat > north) north = lat;
+    }
+    if (west === Infinity) return null;
+    return [[west, south], [east, north]];
   }
 
   get isEmpty(): boolean {
@@ -41,7 +82,7 @@ export class TrackStore {
 
   clear(): void {
     this.chunks = [];
-    this.tooltips = [];
+    this.details = [];
     this.points = [];
     this.lastAddedRows = undefined;
     this.individuals = new Set();

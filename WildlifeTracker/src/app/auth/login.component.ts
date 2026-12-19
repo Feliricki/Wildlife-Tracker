@@ -6,17 +6,18 @@ import { BaseFormDirective } from '../base-form.directive';
 import { AuthService } from './auth.service';
 import { LoginRequest } from './login-request';
 import { LoginResult } from './login-result';
-import { MatIconModule } from '@angular/material/icon';
-import { MatButtonModule } from '@angular/material/button';
-import { MatInputModule } from '@angular/material/input';
-import { MatFormFieldModule } from '@angular/material/form-field';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideEye, lucideEyeOff } from '@ng-icons/lucide';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmInput } from '@spartan-ng/helm/input';
+import { PageComponent } from '../shell/page.component';
 
 
 @Component({
     selector: 'app-login',
     templateUrl: './login.component.html',
-    styleUrls: ['./login.component.css'],
-    imports: [FormsModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, RouterLink]
+    viewProviders: [provideIcons({ lucideEye, lucideEyeOff })],
+    imports: [FormsModule, ReactiveFormsModule, NgIcon, HlmButton, HlmInput, PageComponent, RouterLink]
 })
 export class LoginComponent extends BaseFormDirective implements OnInit {
   private router = inject(Router);

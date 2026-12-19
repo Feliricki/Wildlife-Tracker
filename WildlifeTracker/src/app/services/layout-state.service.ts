@@ -1,49 +1,83 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, effect, signal, untracked } from '@angular/core';
+import { readStored, writeStored } from './persistence';
 
-/** Which side panels are open and how big the screen is. */
+/** The panels the rail opens. */
+export type PanelId = 'studies' | 'animals' | 'display' | 'map';
+
+/** The order the panels are laid out in, however they were opened. */
+export const PANEL_IDS: readonly PanelId[] = ['studies', 'animals', 'display', 'map'];
+
+/** Two panels fit side by side from this width up. */
+export const TWO_PANEL_MIN_WIDTH = 1100;
+/** Below this width the rail becomes a bottom bar and panels become sheets. */
+export const MOBILE_MAX_WIDTH = 767;
+
+const STORAGE_KEY = 'wt.layout';
+
+/**
+ * Which panels are open and how big the screen is.
+ *
+ * Wide screens can show two panels at once, the newest next to the older one.
+ * Narrower screens show one, and phones show it as a bottom sheet.
+ */
 @Injectable({ providedIn: 'root' })
 export class LayoutStateService {
-  private readonly _leftPanelOpen = signal(false);
-  private readonly _rightPanelOpen = signal(false);
-  private readonly _isSmallScreen = signal(false);
-  private readonly _isExtraSmallScreen = signal(false);
+  /** Open panels, least recently opened first. */
+  private readonly _openPanels = signal<readonly PanelId[]>(storedPanels());
+  private readonly _width = signal(typeof window === 'undefined' ? 1280 : window.innerWidth);
 
-  readonly leftPanelOpen = this._leftPanelOpen.asReadonly();
-  readonly rightPanelOpen = this._rightPanelOpen.asReadonly();
-  readonly isSmallScreen = this._isSmallScreen.asReadonly();
-  readonly isExtraSmallScreen = this._isExtraSmallScreen.asReadonly();
+  readonly openPanels = this._openPanels.asReadonly();
+  readonly isMobile = computed(() => this._width() <= MOBILE_MAX_WIDTH);
+  readonly canShowTwoPanels = computed(() => this._width() >= TWO_PANEL_MIN_WIDTH);
+  readonly maxPanels = computed(() => (this.canShowTwoPanels() ? 2 : 1));
 
-  openLeftPanel(): void {
-    this._leftPanelOpen.set(true);
-  }
+  /**
+   * The panels that fit: when there is no room for all, the oldest are hidden. They are always laid out in
+   * the order of PANEL_IDS, so a panel keeps its place whatever else is opened or closed.
+   */
+  readonly visiblePanels = computed(() => {
+    const shown = this._openPanels().slice(-this.maxPanels());
+    return PANEL_IDS.filter(id => shown.includes(id));
+  });
 
-  closeLeftPanel(): void {
-    this._leftPanelOpen.set(false);
-  }
+  constructor() {
+    // Only as many panels stay open as fit, so closing one never uncovers another that was waiting underneath.
+    effect(() => {
+      const max = this.maxPanels();
+      untracked(() => this._openPanels.update(open => (open.length > max ? open.slice(-max) : open)));
+    });
 
-  toggleLeftPanel(): void {
-    this._leftPanelOpen.update(open => !open);
-  }
+    effect(() => {
+      const open = this._openPanels();
+      untracked(() => writeStored(STORAGE_KEY, { open }));
+    });
 
-  openRightPanel(): void {
-    this._rightPanelOpen.set(true);
-  }
-
-  closeRightPanel(): void {
-    this._rightPanelOpen.set(false);
-  }
-
-  toggleRightPanel(): void {
-    this._rightPanelOpen.update(open => !open);
-  }
-
-  setScreenSize(isSmall: boolean, isExtraSmall: boolean): void {
-    this._isSmallScreen.set(isSmall);
-    this._isExtraSmallScreen.set(isExtraSmall);
-
-    // Both panels don't fit on a small screen.
-    if (isSmall && this._leftPanelOpen() && this._rightPanelOpen()) {
-      this._rightPanelOpen.set(false);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', () => this._width.set(window.innerWidth));
     }
   }
+
+  isOpen(panel: PanelId): boolean {
+    return this.visiblePanels().includes(panel);
+  }
+
+  toggle(panel: PanelId): void {
+    if (this.isOpen(panel)) this.close(panel);
+    else this.open(panel);
+  }
+
+  open(panel: PanelId): void {
+    this._openPanels.update(open => [...open.filter(id => id !== panel), panel].slice(-this.maxPanels()));
+  }
+
+  close(panel: PanelId): void {
+    this._openPanels.update(open => open.filter(id => id !== panel));
+  }
+}
+
+/** The panels that were open last time, or the studies panel on a first visit. */
+function storedPanels(): readonly PanelId[] {
+  const { open } = readStored<{ open: unknown }>(STORAGE_KEY);
+  if (!Array.isArray(open)) return ['studies'];
+  return open.filter((id): id is PanelId => PANEL_IDS.includes(id)).slice(-2);
 }
