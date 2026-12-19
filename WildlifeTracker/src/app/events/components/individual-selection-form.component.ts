@@ -41,15 +41,21 @@ export interface TrackSelection {
           </select>
         </div>
         <div>
-          <label class="wt-field-label" for="sensor">Sensor</label>
-          <select id="sensor" class="wt-select" [disabled]="loadState() === 'idle' || sensors().length === 0"
-            (change)="sensor.set($any($event.target).value)">
-            @for (option of sensors(); track option) {
-              <option [value]="option" [selected]="option === sensor()">{{ option }}</option>
-            } @empty {
-              <option value="">None</option>
-            }
-          </select>
+          @if (sensors().length === 1) {
+            <!-- Almost every study has one location sensor, so there is nothing to choose: just say which it is. -->
+            <span class="wt-field-label">Sensor</span>
+            <p class="flex h-8 items-center rounded-lg border border-dashed px-2.5 text-[13px]">{{ sensors()[0] }}</p>
+          } @else {
+            <label class="wt-field-label" for="sensor">Sensor</label>
+            <select id="sensor" class="wt-select" [disabled]="loadState() === 'idle' || sensors().length === 0"
+              (change)="sensor.set($any($event.target).value)">
+              @for (option of sensors(); track option) {
+                <option [value]="option" [selected]="option === sensor()">{{ option }}</option>
+              } @empty {
+                <option value="">None</option>
+              }
+            </select>
+          }
         </div>
       </div>
       @if (loadState() === 'loaded' && sensors().length === 0) {
@@ -84,7 +90,10 @@ export interface TrackSelection {
           @if (loadState() === 'loading') {
             <div class="flex items-center gap-2 p-3 text-xs text-muted-foreground"><hlm-spinner class="size-4" /> Loading animals</div>
           } @else if (loadState() === 'error') {
-            <p class="p-3 text-xs text-destructive">The animals of this study could not be loaded.</p>
+            <div class="flex flex-col items-start gap-2 p-3 text-xs text-destructive" role="alert">
+              <p>The animals of this study could not be loaded. Check your connection, or you may not have access to this study.</p>
+              <button hlmBtn type="button" variant="outline" size="sm" class="h-7" (click)="retry.emit()">Try again</button>
+            </div>
           } @else if (animals().length === 0) {
             <p class="p-3 text-xs text-muted-foreground">No animals to show.</p>
           } @else {
@@ -122,6 +131,8 @@ export class IndividualSelectionFormComponent {
   readonly onMap = input<ReadonlySet<string>>(new Set());
 
   readonly submitted = output<TrackSelection>();
+  /** The user wants the animals loaded again after a failure. */
+  readonly retry = output<void>();
 
   protected readonly profileOptions = EVENT_PROFILE_OPTIONS;
   protected readonly profile = signal<EventProfiles>(storedProfile());

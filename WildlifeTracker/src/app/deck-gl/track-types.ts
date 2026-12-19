@@ -72,4 +72,10 @@ export type WorkerRequest =
   | { type: 'Stream'; request: TrackRequest; accessToken?: string }
   | { type: 'Cleanup' };
 
-export type WorkerResponse = TrackChunkMessage | { type: 'StreamEnded' } | { type: 'StreamError' };
+/** Why a stream failed, as far as the worker can tell. */
+export type StreamErrorReason = 'connection' | 'unauthorized' | 'rejected' | 'server';
+
+export type WorkerResponse =
+  | TrackChunkMessage
+  | { type: 'StreamEnded' }
+  | { type: 'StreamError'; reason: StreamErrorReason; detail?: string };

@@ -1,9 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, inject } from '@angular/core';
 import { MapPanelComponent } from '../base-maps/map-panel.component';
 import { MapboxComponent } from '../base-maps/mapbox/mapbox.component';
 import { DisplayPanelComponent } from '../events/display-panel.component';
-import { LayoutStateService, PANEL_IDS } from '../services/layout-state.service';
+import { MapControlService } from '../services/map-control.service';
+import { LayoutStateService, PANEL_IDS, PanelId } from '../services/layout-state.service';
+import { StudyUrlService } from '../services/study-url.service';
 import { MapStateService } from '../services/map-state.service';
 import { AnimalsPanelComponent } from '../study-search/animals-panel.component';
 import { HintComponent } from '../shell/hint.component';
@@ -83,5 +85,26 @@ import { StudiesPanelComponent } from '../study-search/studies-panel.component';
 export class TrackerViewComponent {
   protected readonly layout = inject(LayoutStateService);
   protected readonly panelIds = PANEL_IDS;
+  private readonly studyUrl = inject(StudyUrlService);
+  private readonly mapControl = inject(MapControlService);
+
+  /** One-key shortcuts: S, A, T and M toggle the panels and F frames the events. They stay out of the way while typing. */
+  @HostListener('document:keydown', ['$event'])
+  protected onKey(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+
+    const panels: Record<string, PanelId> = { s: 'studies', a: 'animals', t: 'display', m: 'map' };
+    const key = event.key.toLowerCase();
+    if (key === 'f') this.mapControl.fit();
+    else if (panels[key]) this.layout.toggle(panels[key]);
+    else return;
+    event.preventDefault();
+  }
+
+  constructor() {
+    this.studyUrl.start();
+  }
   protected readonly mapState = inject(MapStateService);
 }

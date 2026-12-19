@@ -14,6 +14,7 @@ import { TrackRequest } from '../../studies/track-request';
 import { StudyDTO } from '../../studies/study';
 import { StudyService } from '../../studies/study.service';
 import { InfoWindowComponent } from '../info-window/info-window.component';
+import { describeFailure, describeNoEvents } from '../../deck-gl/stream-messages';
 import { setMarkerOutline, setSourceLayers } from './study-layers';
 import { ThemeService } from '../../services/theme.service';
 
@@ -47,6 +48,7 @@ export class MapboxComponent implements OnInit {
   private map?: mapboxgl.Map;
   private deck?: DeckOverlayController;
   /** Frame the events when the first batch arrives and again when the last does, unless the user moves the map first. */
+  private lastRequest: TrackRequest | null = null;
   private autoFit: 'first' | 'end' | null = null;
   private currentStyle?: string;
   private studyCollection?: GeoJSON.FeatureCollection<GeoJSON.Point, StudyDTO>;
@@ -159,6 +161,7 @@ export class MapboxComponent implements OnInit {
     this.studyCollection = collection;
     this.studiesById = spreadOverlappingStudies(collection);
     this.mapState.setStudies(this.studiesById);
+    this.mapState.setCatalog(this.studiesById);
 
     setSourceLayers(map, collection, STUDIES_SOURCE, this.mapState.pointsVisible(), this.markerOutline());
     this.registerStudyInteractions(map);
@@ -251,14 +254,20 @@ export class MapboxComponent implements OnInit {
         if (status === 'standby' && this.autoFit === 'end') untracked(() => this.mapControls.fit());
         this.autoFit = null;
       }
-      if (status === 'error') this.openSnackBar('Error retrieving events.');
+      if (status === 'error') {
+        const message = describeFailure(untracked(() => deck.failure()) ?? { reason: 'server' });
+        this.mapState.setStreamIssue({ kind: 'error', message });
+        untracked(() => toast.error(message));
+      }
       if (status === 'standby') this.announceResult(deck.summary().numberOfIndividuals);
     }, { injector: this.injector });
   }
 
   private announceResult(numberOfIndividuals: number): void {
     if (numberOfIndividuals === 0) {
-      this.openSnackBar('No Events Found.');
+      const message = describeNoEvents(this.lastRequest);
+      this.mapState.setStreamIssue({ kind: 'empty', message });
+      untracked(() => toast.info(message));
       return;
     }
     // On a phone the sheet would hide the result, so it gets out of the way.
@@ -275,6 +284,8 @@ export class MapboxComponent implements OnInit {
       return;
     }
     this.autoFit = 'first';
+    this.lastRequest = request;
+    this.mapState.setStreamIssue(null);
     this.deck.loadData(request);
   }
 
@@ -310,11 +321,6 @@ export class MapboxComponent implements OnInit {
       map.addSource(DEM_SOURCE, { type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1' });
     }
     map.setTerrain(enabled ? { source: DEM_SOURCE, exaggeration: 1 } : null);
-  }
-
-  private openSnackBar(message: string): void {
-    // Called from effects: the toaster reads and writes its own signals, which must not become the effect's dependencies.
-    untracked(() => toast(message));
   }
 
   private markerOutline(): string {

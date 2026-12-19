@@ -13,13 +13,13 @@ const THEME_OPTIONS: readonly SegmentedOption<ThemePreference>[] = [
   { value: 'system', label: 'System' },
 ];
 
-/** The basemap and what is drawn on it, and the colour theme. */
+/** The basemap and what is drawn on it, and the colour theme. Called Map & theme in the interface. */
 @Component({
   selector: 'app-map-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PanelComponent, SegmentedComponent, HlmSwitch],
   template: `
-    <app-panel title="Map" (closed)="layout.close('map')">
+    <app-panel title="Map &amp; theme" (closed)="layout.close('map')">
       <div class="flex flex-col gap-4 pt-1">
         <section>
           <h3 class="wt-field-label">Basemap</h3>

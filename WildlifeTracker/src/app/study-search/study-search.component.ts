@@ -70,6 +70,11 @@ interface Stored {
 
     @if (studies(); as list) {
       <ul class="mt-2 flex flex-col">
+        @if (list.length > 0) {
+          <li class="flex justify-between px-1.5 pb-1 text-[11px] text-muted-foreground" aria-hidden="true">
+            <span>Study</span><span>Animals</span>
+          </li>
+        }
         @for (study of list; track study.id) {
           <li class="border-b last:border-b-0">
             <button type="button" class="flex w-full items-center gap-2 rounded-md px-1.5 py-2 text-left hover:bg-accent/60"
@@ -85,7 +90,16 @@ interface Stored {
             }
           </li>
         } @empty {
-          <li class="py-6 text-center text-xs text-muted-foreground">No studies found.</li>
+          @if (loadFailed()) {
+            <li class="flex flex-col items-center gap-2 py-6 text-center text-xs text-destructive" role="alert">
+              Studies could not be loaded. Check your connection and try again.
+              <button hlmBtn variant="outline" size="sm" type="button" class="h-7" (click)="search()">Try again</button>
+            </li>
+          } @else {
+            <li class="py-6 text-center text-xs text-muted-foreground">
+              {{ query.value ? 'No studies match "' + query.value + '". Try fewer words.' : 'No studies found.' }}
+            </li>
+          }
         }
       </ul>
 
@@ -123,6 +137,8 @@ export class StudySearchComponent {
   /** The current page of studies; undefined until the first response arrives. */
   readonly studies = signal<StudyDTO[] | undefined>(undefined);
   readonly totalCount = signal(0);
+  /** The last request for studies failed, so an empty list means "unknown", not "none". */
+  readonly loadFailed = signal(false);
   readonly pageIndex = signal(0);
   private readonly stored = readStored<Stored>(STORAGE_KEY);
   readonly pageSize = signal(PAGE_SIZE_OPTIONS.find(size => size === this.stored.pageSize) ?? PAGE_SIZE_OPTIONS[0]);
@@ -176,7 +192,8 @@ export class StudySearchComponent {
         switchMap(({ pageIndex, pageSize }) =>
           this.studyService.getStudies(pageIndex, pageSize, 'name', this.sortOrder(), 'name', this.query.value).pipe(
             catchError(() => {
-              toast.error('Could not load the studies.');
+              toast.error('Could not load the studies. Check your connection and try again.');
+              this.loadFailed.set(true);
               this.studies.update(current => current ?? []);
               return EMPTY;
             }),
@@ -185,6 +202,7 @@ export class StudySearchComponent {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(result => {
+        this.loadFailed.set(false);
         this.studies.set(result.data);
         this.totalCount.set(result.totalCount);
         this.pageIndex.set(result.pageIndex);

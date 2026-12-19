@@ -6,6 +6,12 @@ import { readStored, writeStored } from './persistence';
 
 const STORAGE_KEY = 'wt.view';
 
+/** A request that gave no tracks: it failed, or nothing matched. */
+export interface StreamIssue {
+  kind: 'error' | 'empty';
+  message: string;
+}
+
 /** What the map, the search panel and the event panel share. */
 @Injectable({ providedIn: 'root' })
 export class MapStateService {
@@ -14,12 +20,16 @@ export class MapStateService {
   private readonly _focusedStudyId = signal<bigint | null>(null);
   private readonly _eventSummary = signal<EventSummary | null>(null);
   private readonly _streamStatus = signal<StreamStatus>('standby');
+  private readonly _streamIssue = signal<StreamIssue | null>(null);
   private readonly _streamProgress = signal<number | null>(null);
   private readonly _mapLoaded = signal(false);
   private readonly _pointsVisible = signal(readStored<{ markers: boolean }>(STORAGE_KEY).markers ?? true);
+  private readonly _catalog = signal<ReadonlyMap<bigint, StudyDTO>>(new Map());
   private readonly _revealedStudy = signal<StudyDTO | null>(null);
 
   readonly studies = this._studies.asReadonly();
+  /** Every study that has a marker on the map (not just the page the list shows). */
+  readonly catalog = this._catalog.asReadonly();
   /** The study whose events are being requested. */
   readonly currentStudy = this._currentStudy.asReadonly();
   /** The study the map should pan to. */
@@ -27,6 +37,8 @@ export class MapStateService {
   readonly eventSummary = this._eventSummary.asReadonly();
   readonly streamStatus = this._streamStatus.asReadonly();
   /** How much of the events has arrived (0 to 1); null while the size isn't known yet. */
+  /** Why the last request gave nothing, or null. The Animals card shows it. */
+  readonly streamIssue = this._streamIssue.asReadonly();
   readonly streamProgress = this._streamProgress.asReadonly();
   readonly mapLoaded = this._mapLoaded.asReadonly();
   readonly pointsVisible = this._pointsVisible.asReadonly();
@@ -54,6 +66,10 @@ export class MapStateService {
     this._studies.set(studies);
   }
 
+  setCatalog(studies: ReadonlyMap<bigint, StudyDTO>): void {
+    this._catalog.set(studies);
+  }
+
   setCurrentStudy(study: StudyDTO | null): void {
     this._currentStudy.set(study);
   }
@@ -68,6 +84,10 @@ export class MapStateService {
 
   setStreamStatus(status: StreamStatus): void {
     this._streamStatus.set(status);
+  }
+
+  setStreamIssue(issue: StreamIssue | null): void {
+    this._streamIssue.set(issue);
   }
 
   setStreamProgress(progress: number | null): void {

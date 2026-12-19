@@ -10,9 +10,15 @@ import { createLayers } from './layer-factory';
 import { LayerType, layerCategory } from './layer-type';
 import { renderTooltip } from './tooltip';
 import { TrackStore } from './track-store';
-import type { WorkerRequest, WorkerResponse } from './track-types';
+import type { StreamErrorReason, WorkerRequest, WorkerResponse } from './track-types';
 
 export type StreamStatus = 'standby' | 'streaming' | 'error';
+
+/** What went wrong with the last stream. */
+export interface StreamFailure {
+  reason: StreamErrorReason;
+  detail?: string;
+}
 
 const EMPTY_SUMMARY: EventSummary = { numberOfEvents: 0, numberOfIndividuals: 0, currentIndividuals: new Set() };
 
@@ -25,6 +31,8 @@ export class DeckOverlayController {
   private readonly _summary = signal<EventSummary>(EMPTY_SUMMARY);
   readonly streamStatus = this._streamStatus.asReadonly();
   readonly summary = this._summary.asReadonly();
+  private readonly _failure = signal<StreamFailure | null>(null);
+  readonly failure = this._failure.asReadonly();
   private readonly _totalSegments = signal(0);
   /** How much of the answer has arrived (0 to 1), or null while the size isn't known yet. */
   readonly progress = computed(() => {
@@ -55,6 +63,7 @@ export class DeckOverlayController {
           this._streamStatus.set('standby');
           break;
         case 'StreamError':
+          this._failure.set({ reason: data.reason, detail: data.detail });
           this._streamStatus.set('error');
           break;
       }
@@ -64,6 +73,7 @@ export class DeckOverlayController {
   /** Clears whatever is shown and streams the events for a new request. */
   loadData(request: TrackRequest): void {
     this.reset();
+    this._failure.set(null);
     this._streamStatus.set('streaming');
     this.overlay = this.createOverlay();
     this.map.addControl(this.overlay);

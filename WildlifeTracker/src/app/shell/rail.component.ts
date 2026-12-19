@@ -15,13 +15,15 @@ interface RailItem {
   panel: PanelId;
   label: string;
   icon: string;
+  /** The key that toggles the panel. */
+  key: string;
 }
 
 const ITEMS: readonly RailItem[] = [
-  { panel: 'studies', label: 'Studies', icon: 'lucideList' },
-  { panel: 'animals', label: 'Animals', icon: 'lucideBird' },
-  { panel: 'display', label: 'Track style', icon: 'lucideSlidersHorizontal' },
-  { panel: 'map', label: 'Map', icon: 'lucideLayers' },
+  { panel: 'studies', label: 'Studies', icon: 'lucideList', key: 'S' },
+  { panel: 'animals', label: 'Animals', icon: 'lucideBird', key: 'A' },
+  { panel: 'display', label: 'Track style', icon: 'lucideSlidersHorizontal', key: 'T' },
+  { panel: 'map', label: 'Map & theme', icon: 'lucideLayers', key: 'M' },
 ];
 
 /** The icon rail that opens panels. On a phone it lies along the bottom edge instead. */
@@ -40,7 +42,7 @@ const ITEMS: readonly RailItem[] = [
     >
       @for (item of items; track item.panel) {
         <button hlmBtn variant="ghost" size="icon-sm" type="button"
-          [hlmTooltip]="item.label" position="right"
+          [hlmTooltip]="item.label + ' (' + item.key + ')'" position="right" [attr.aria-keyshortcuts]="item.key"
           [attr.aria-label]="item.label" [attr.aria-pressed]="layout.isOpen(item.panel)"
           [class.bg-accent]="layout.isOpen(item.panel)" [class.text-highlight]="layout.isOpen(item.panel)"
           (click)="layout.toggle(item.panel)">

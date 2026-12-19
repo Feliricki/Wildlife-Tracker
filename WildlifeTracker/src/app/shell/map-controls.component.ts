@@ -29,7 +29,7 @@ import { MapStyleService } from '../services/map-style.service';
       </div>
 
       <div class="flex flex-col rounded-xl border bg-card p-0.5 shadow-xl shadow-black/25">
-        <button hlmBtn variant="ghost" size="icon-sm" type="button" hlmTooltip="Fit to events" position="left" aria-label="Fit to events" (click)="map.fit()">
+        <button hlmBtn variant="ghost" size="icon-sm" type="button" hlmTooltip="Fit to events (F)" position="left" aria-label="Fit to events" aria-keyshortcuts="F" (click)="map.fit()">
           <ng-icon name="lucideScan" />
         </button>
         <button hlmBtn variant="ghost" size="icon-sm" type="button" hlmTooltip="Study markers" position="left" aria-label="Study markers"

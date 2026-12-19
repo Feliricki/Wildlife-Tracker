@@ -6,7 +6,7 @@ import * as msgPack from '@msgpack/msgpack';
 import { isDevMode } from '@angular/core';
 import type { TypedArray } from '@loaders.gl/schema';
 import { encodeTrackChunk } from './track-encoder';
-import type { TrackChunk, TrackSegment, WorkerRequest, WorkerResponse } from './track-types';
+import type { StreamErrorReason, TrackChunk, TrackSegment, WorkerRequest, WorkerResponse } from './track-types';
 
 let hubConnection: signalR.HubConnection | null = null;
 let streamSubscription: signalR.ISubscription<unknown> | null = null;
@@ -74,14 +74,26 @@ async function startStream(request: Extract<WorkerRequest, { type: 'Stream' }>['
       error: (err: unknown) => {
         console.error('Stream error:', err);
         void disconnect();
-        reply({ type: 'StreamError' });
+        reply({ type: 'StreamError', ...classify(err, 'server') });
       },
     });
   } catch (error) {
     console.error('Connection setup error:', error);
     await disconnect();
-    reply({ type: 'StreamError' });
+    reply({ type: 'StreamError', ...classify(error, 'connection') });
   }
+}
+
+/**
+ * Sorts a failure into something the interface can explain. The hub passes on the text of a HubException
+ * (a request it rejected on purpose); anything else it reports only as an unexpected error.
+ */
+function classify(error: unknown, fallback: 'connection' | 'server'): { reason: StreamErrorReason; detail?: string } {
+  const text = error instanceof Error ? error.message : String(error);
+  if (/not authorized|unauthorized|forbidden|\b40[13]\b/i.test(text)) return { reason: 'unauthorized' };
+  const rejected = /HubException: (.+)$/s.exec(text);
+  if (rejected) return { reason: 'rejected', detail: rejected[1].trim() };
+  return { reason: fallback };
 }
 
 function hubUrl(): string {

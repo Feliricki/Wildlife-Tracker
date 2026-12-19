@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { HintService } from './hint.service';
 import { LayoutStateService } from './layout-state.service';
 import type mapboxgl from 'mapbox-gl';
 
@@ -8,6 +9,7 @@ type Bounds = [[number, number], [number, number]];
 @Injectable({ providedIn: 'root' })
 export class MapControlService {
   private readonly layout = inject(LayoutStateService);
+  private readonly hints = inject(HintService);
   private map: mapboxgl.Map | null = null;
   private dataBounds: () => Bounds | null = () => null;
 
@@ -57,7 +59,9 @@ export class MapControlService {
     const panels = this.layout.visiblePanels().length;
     const margin = 60;
     if (this.layout.isMobile()) {
-      return { top: margin, right: margin, left: margin, bottom: margin + (panels > 0 ? window.innerHeight * 0.55 : 0) };
+      // A hint across the top of the screen would hide the edge of the tracks.
+      const top = margin + (this.hints.current() ? 90 : 0);
+      return { top, right: margin, left: margin, bottom: margin + (panels > 0 ? window.innerHeight * 0.55 : 0) };
     }
     // The rail is about 70px wide and each panel 350px with its gap.
     return { top: margin, right: margin + 50, bottom: margin, left: margin + 70 + panels * 350 };

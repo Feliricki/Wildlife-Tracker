@@ -1,8 +1,8 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBird, lucideX } from '@ng-icons/lucide';
+import { lucideBird, lucideInfo, lucideTriangleAlert, lucideX } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { catchError, map, of, startWith, switchMap } from 'rxjs';
 import { IndividualSelectionFormComponent, TrackSelection } from '../events/components';
@@ -36,7 +36,7 @@ const NONE: ReadonlySet<string> = new Set();
   selector: 'app-animals-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, NgIcon, HlmButton, PanelComponent, IndividualSelectionFormComponent],
-  viewProviders: [provideIcons({ lucideBird, lucideX })],
+  viewProviders: [provideIcons({ lucideBird, lucideInfo, lucideTriangleAlert, lucideX })],
   host: { class: 'block h-full min-h-0' },
   template: `
     <app-panel title="Animals" (closed)="layout.close('animals')">
@@ -59,9 +59,18 @@ const NONE: ReadonlySet<string> = new Set();
           </p>
         }
 
+        @if (issue(); as problem) {
+          <p class="mb-3 flex items-start gap-2 rounded-lg border px-2.5 py-2 text-xs"
+            [class.border-destructive]="problem.kind === 'error'" [class.text-destructive]="problem.kind === 'error'"
+            [attr.role]="problem.kind === 'error' ? 'alert' : 'status'">
+            <ng-icon [name]="problem.kind === 'error' ? 'lucideTriangleAlert' : 'lucideInfo'" class="mt-px shrink-0" />
+            <span>{{ problem.message }}</span>
+          </p>
+        }
+
         <app-individual-selection-form [animals]="animals()" [loadState]="loadState()" [sensors]="sensors()"
           [firstDate]="study.timestampFirstDeployedLocation" [lastDate]="study.timestampLastDeployedLocation"
-          [onMap]="onMapIdentifiers()" (submitted)="submit($event)" />
+          [onMap]="onMapIdentifiers()" (submitted)="submit($event)" (retry)="retry.update(n => n + 1)" />
       } @else {
         <div class="flex flex-col items-center gap-3 py-8 text-center">
           <ng-icon name="lucideBird" class="text-3xl text-muted-foreground" />
@@ -83,6 +92,9 @@ export class AnimalsPanelComponent {
   protected readonly study = this.mapState.currentStudy;
   /** What is drawn now, when it belongs to the selected study's animals. */
   protected readonly onMap = this.mapState.eventSummary;
+  protected readonly issue = this.mapState.streamIssue;
+  /** Bumped by "Try again" to load the animals of the study once more. */
+  protected readonly retry = signal(0);
   protected readonly onMapIdentifiers = computed(() => this.mapState.eventSummary()?.currentIndividuals ?? NONE);
   private readonly studyId = computed(() => this.study()?.id);
 
@@ -92,8 +104,8 @@ export class AnimalsPanelComponent {
   // request when a new id arrives. Clicking through studies quickly therefore never lets a slow answer for
   // an earlier study overwrite the list of the current one, and the cancelled requests are abandoned.
   private readonly animalList = toSignal(
-    toObservable(this.studyId).pipe(
-      switchMap(id => (id === undefined ? of(NO_STUDY) : this.loadAnimals(id))),
+    toObservable(computed(() => ({ id: this.studyId(), attempt: this.retry() }))).pipe(
+      switchMap(({ id }) => (id === undefined ? of(NO_STUDY) : this.loadAnimals(id))),
     ),
     { initialValue: NO_STUDY },
   );
