@@ -16,7 +16,7 @@ export function toEventPoints(message: TrackChunkMessage): EventPoint[] {
   const points: EventPoint[] = [];
   for (let i = 0; i < message.length; i++) {
     // Each segment is two vertices of two coordinates, hence four numbers per segment.
-    points.push({ location: [positions[i * 4], positions[i * 4 + 1]], timestamp: timestamps[i * 2] });
+    points.push({ individual: message.individualLocalIdentifier, location: [positions[i * 4], positions[i * 4 + 1]], timestamp: timestamps[i * 2] });
   }
   return points;
 }

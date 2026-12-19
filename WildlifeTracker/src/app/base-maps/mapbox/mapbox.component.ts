@@ -238,6 +238,10 @@ export class MapboxComponent implements OnInit {
     }, { injector: this.injector });
 
     effect(() => {
+      deck.setHiddenIndividuals(this.mapState.hiddenIndividuals());
+    }, { injector: this.injector });
+
+    effect(() => {
       this.mapState.setStreamProgress(deck.progress());
     }, { injector: this.injector });
 
@@ -286,6 +290,7 @@ export class MapboxComponent implements OnInit {
     this.autoFit = 'first';
     this.lastRequest = request;
     this.mapState.setStreamIssue(null);
+    this.mapState.showAllIndividuals();
     this.deck.loadData(request);
   }
 

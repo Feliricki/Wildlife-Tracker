@@ -1,6 +1,8 @@
 import { toEventPoints, toSegmentDetails, toTrackLines } from './track-decoder';
 import type { EventPoint, SegmentDetails, TrackChunkMessage, TrackLines } from './track-types';
 
+const NONE: ReadonlySet<string> = new Set();
+
 /** What the tooltip of one segment shows. */
 export interface SegmentInfo {
   individual: string;
@@ -60,16 +62,17 @@ export class TrackStore {
     };
   }
 
-  /** The box around every event, as [[west, south], [east, north]], or null with no events. */
-  bounds(): [[number, number], [number, number]] | null {
-    if (this.points.length === 0) return null;
+  /** The box around every event of the animals that are not hidden, as [[west, south], [east, north]], or null when there is nothing to frame. */
+  bounds(hidden: ReadonlySet<string> = NONE): [[number, number], [number, number]] | null {
     let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
-    for (const { location: [lon, lat] } of this.points) {
+    for (const { individual, location: [lon, lat] } of this.points) {
+      if (hidden.has(individual)) continue;
       if (lon < west) west = lon;
       if (lon > east) east = lon;
       if (lat < south) south = lat;
       if (lat > north) north = lat;
     }
+    if (west === Infinity) return null;
     return [[west, south], [east, north]];
   }
 

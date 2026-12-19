@@ -2,6 +2,7 @@ import { Injectable, effect, signal, untracked } from '@angular/core';
 import { EventSummary } from '../events/event-summary';
 import { StreamStatus } from '../deck-gl/deck-overlay.controller';
 import { StudyDTO } from '../studies/study';
+import { isolated, toggled } from '../deck-gl/individual-visibility';
 import { readStored, writeStored } from './persistence';
 
 const STORAGE_KEY = 'wt.view';
@@ -25,6 +26,7 @@ export class MapStateService {
   private readonly _mapLoaded = signal(false);
   private readonly _pointsVisible = signal(readStored<{ markers: boolean }>(STORAGE_KEY).markers ?? true);
   private readonly _catalog = signal<ReadonlyMap<bigint, StudyDTO>>(new Map());
+  private readonly _hiddenIndividuals = signal<ReadonlySet<string>>(new Set());
   private readonly _revealedStudy = signal<StudyDTO | null>(null);
 
   readonly studies = this._studies.asReadonly();
@@ -42,6 +44,8 @@ export class MapStateService {
   readonly streamProgress = this._streamProgress.asReadonly();
   readonly mapLoaded = this._mapLoaded.asReadonly();
   readonly pointsVisible = this._pointsVisible.asReadonly();
+  /** Animals the user switched off in the legend. They stay loaded, they just aren't drawn. */
+  readonly hiddenIndividuals = this._hiddenIndividuals.asReadonly();
   /** A study the user picked on the map, which the study list should show. The list takes it with consumeReveal. */
   readonly revealedStudy = this._revealedStudy.asReadonly();
 
@@ -50,6 +54,19 @@ export class MapStateService {
       const markers = this._pointsVisible();
       untracked(() => writeStored(STORAGE_KEY, { markers }));
     });
+  }
+
+  toggleIndividual(individual: string): void {
+    this._hiddenIndividuals.update(hidden => toggled(hidden, individual));
+  }
+
+  isolateIndividual(individual: string): void {
+    const all = this._eventSummary()?.currentIndividuals ?? [];
+    this._hiddenIndividuals.update(hidden => isolated(all, hidden, individual));
+  }
+
+  showAllIndividuals(): void {
+    if (this._hiddenIndividuals().size > 0) this._hiddenIndividuals.set(new Set());
   }
 
   revealStudy(study: StudyDTO): void {

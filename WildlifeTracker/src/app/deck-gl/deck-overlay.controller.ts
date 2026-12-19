@@ -46,6 +46,7 @@ export class DeckOverlayController {
   private layers: Layer[] = [];
   private overrides: LayerOverrides = { path: {}, point: {}, aggregation: {} };
   private tooltipEnabled = true;
+  private hidden: ReadonlySet<string> = new Set();
 
   constructor(
     private readonly map: mapboxgl.Map,
@@ -88,12 +89,18 @@ export class DeckOverlayController {
 
   /** The box around the events on the map, or null when there are none. */
   dataBounds(): [[number, number], [number, number]] | null {
-    return this.store.bounds();
+    return this.store.bounds(this.hidden);
   }
 
   changeLayer(layerType: LayerType): void {
     if (this.layerType === layerType) return;
     this.layerType = layerType;
+    this.render();
+  }
+
+  /** Switches animals off (or back on): their tracks stay loaded but aren't drawn. */
+  setHiddenIndividuals(hidden: ReadonlySet<string>): void {
+    this.hidden = hidden;
     this.render();
   }
 
@@ -115,7 +122,7 @@ export class DeckOverlayController {
   }
 
   private render(): void {
-    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, this.store, this.overrides);
+    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden }, this.overrides);
     this.overlay?.setProps({ layers: this.layers });
   }
 

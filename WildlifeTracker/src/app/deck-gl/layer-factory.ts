@@ -13,6 +13,8 @@ interface LayerInput {
   chunks: TrackLines[];
   points: EventPoint[];
   lastAddedRows?: RowRange;
+  /** Animals the user switched off in the legend. */
+  hidden?: ReadonlySet<string>;
 }
 
 /** Layer ids are `<type>-<chunk index>`; the tooltip reads them back. */
@@ -28,10 +30,16 @@ export function parseLayerId(id: string): { type: string; index: number } {
 export function createLayers(type: LayerType, input: LayerInput, overrides: LayerOverrides): Layer[] {
   const userOptions = overrides[layerCategory(type)];
 
+  const hidden = input.hidden ?? new Set<string>();
+
   if (isAggregationLayer(type)) {
-    return [createAggregationLayer(type, input.points, input.lastAddedRows, userOptions)];
+    // Hiding someone changes which points count, so the incremental update no longer applies.
+    const points = hidden.size === 0 ? input.points : input.points.filter(point => !hidden.has(point.individual));
+    return [createAggregationLayer(type, points, hidden.size === 0 ? input.lastAddedRows : undefined, userOptions)];
   }
-  return input.chunks.map((chunk, index) => createTrackLayer(type, chunk, index, userOptions));
+  // Hidden animals keep their layers (so picking indexes stay valid); the layers just aren't drawn.
+  return input.chunks.map((chunk, index) =>
+    createTrackLayer(type, chunk, index, { visible: !hidden.has(chunk.individualLocalIdentifier), ...userOptions }));
 }
 
 function createTrackLayer(type: LayerType, lines: TrackLines, index: number, userOptions: object): Layer {

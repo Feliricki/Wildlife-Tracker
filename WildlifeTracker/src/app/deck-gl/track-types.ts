@@ -22,6 +22,7 @@ export interface TrackChunk {
 
 /** A single event location, used by the aggregation layers. */
 export interface EventPoint {
+  individual: string;
   location: [number, number];
   timestamp: number;
 }
