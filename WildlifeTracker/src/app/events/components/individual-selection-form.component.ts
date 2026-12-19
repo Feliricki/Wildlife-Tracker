@@ -92,6 +92,9 @@ export interface TrackSelection {
               <label class="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 hover:bg-accent/60" [for]="'animal-' + i">
                 <hlm-checkbox [inputId]="'animal-' + i" [checked]="isSelected(animal)" (checkedChange)="toggle(animal)" />
                 <span class="min-w-0 flex-1 truncate">{{ animal.localIdentifier }}</span>
+                @if (onMap().has(animal.localIdentifier)) {
+                  <span class="shrink-0 rounded-full bg-highlight/15 px-1.5 py-px text-[10px] text-highlight">on map</span>
+                }
               </label>
             }
           }
@@ -111,6 +114,9 @@ export class IndividualSelectionFormComponent {
   /** The first and last dates with data in the study, if known. They bound the date pickers. */
   readonly firstDate = input<Date | string | null | undefined>(null);
   readonly lastDate = input<Date | string | null | undefined>(null);
+
+  /** Identifiers of the animals that are on the map right now. */
+  readonly onMap = input<ReadonlySet<string>>(new Set());
 
   readonly submitted = output<TrackSelection>();
 

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
-  lucideBird, lucideCircleUser, lucideExternalLink, lucideInfo, lucideLayers, lucideMoon, lucideSlidersHorizontal, lucideSun,
+  lucideBird, lucideCircleUser, lucideExternalLink, lucideInfo, lucideLayers, lucideList, lucideMoon, lucideSlidersHorizontal, lucideSun,
 } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
@@ -17,7 +17,8 @@ interface RailItem {
 }
 
 const ITEMS: readonly RailItem[] = [
-  { panel: 'studies', label: 'Studies and animals', icon: 'lucideBird' },
+  { panel: 'studies', label: 'Studies', icon: 'lucideList' },
+  { panel: 'animals', label: 'Animals', icon: 'lucideBird' },
   { panel: 'display', label: 'Display', icon: 'lucideSlidersHorizontal' },
   { panel: 'map', label: 'Map', icon: 'lucideLayers' },
 ];
@@ -28,7 +29,7 @@ const ITEMS: readonly RailItem[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgIcon, HlmButton, HlmTooltip],
   viewProviders: [
-    provideIcons({ lucideBird, lucideCircleUser, lucideExternalLink, lucideInfo, lucideLayers, lucideMoon, lucideSlidersHorizontal, lucideSun }),
+    provideIcons({ lucideBird, lucideCircleUser, lucideExternalLink, lucideInfo, lucideLayers, lucideList, lucideMoon, lucideSlidersHorizontal, lucideSun }),
   ],
   template: `
     <nav

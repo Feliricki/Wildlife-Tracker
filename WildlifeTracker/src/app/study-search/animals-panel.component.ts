@@ -1,10 +1,13 @@
+import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideX } from '@ng-icons/lucide';
+import { lucideBird, lucideX } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { catchError, map, of, startWith, switchMap } from 'rxjs';
 import { IndividualSelectionFormComponent, TrackSelection } from '../events/components';
+import { LayoutStateService } from '../services/layout-state.service';
+import { PanelComponent } from '../shell/panel.component';
 import { LoadState } from '../shared/load-state';
 import { NonEmptyArray } from '../shared/non-empty-array';
 import { MapStateService } from '../services/map-state.service';
@@ -23,39 +26,64 @@ interface AnimalList {
 // One shared empty list, so that switching between states without animals doesn't look like a new list.
 const NO_ANIMALS: readonly Animal[] = [];
 const NO_STUDY: AnimalList = { state: 'idle', animals: NO_ANIMALS };
+const NONE: ReadonlySet<string> = new Set();
 
-/** The study whose events are being requested: its animals, the sensor and profile, and the button that loads them. */
+/**
+ * The animals card: the selected study, which of its animals are on the map, and the form that changes that.
+ * It stays alive while closed (the tracker view only hides it), so what was ticked is still ticked on return.
+ */
 @Component({
-  selector: 'app-selected-study',
+  selector: 'app-animals-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgIcon, HlmButton, IndividualSelectionFormComponent],
-  viewProviders: [provideIcons({ lucideX })],
+  imports: [DecimalPipe, NgIcon, HlmButton, PanelComponent, IndividualSelectionFormComponent],
+  viewProviders: [provideIcons({ lucideBird, lucideX })],
+  host: { class: 'block h-full min-h-0' },
   template: `
-    @if (study(); as study) {
-      <section class="mb-3 rounded-lg border bg-background p-3" aria-label="Selected study">
+    <app-panel title="Animals" (closed)="layout.close('animals')">
+      @if (study(); as study) {
         <div class="mb-3 flex items-start justify-between gap-2">
           <div class="min-w-0">
             <p class="text-xs text-muted-foreground">Selected study</p>
             <h3 class="font-medium leading-snug">{{ study.name }}</h3>
+            <p class="mt-0.5 text-[11px] text-muted-foreground">Data from Movebank.org, study ID {{ study.id }}. Full acknowledgements are under Details in the study list.</p>
           </div>
           <button hlmBtn variant="ghost" size="icon-xs" type="button" aria-label="Clear the selected study" (click)="clear()">
             <ng-icon name="lucideX" />
           </button>
         </div>
-        <p class="mb-3 -mt-1 text-[11px] text-muted-foreground">Data from Movebank.org, study ID {{ study.id }}. Full acknowledgements are under Details.</p>
+
+        @if (onMap(); as summary) {
+          <p class="mb-3 rounded-lg bg-muted px-2.5 py-1.5 text-xs" role="status">
+            On the map: <strong>{{ summary.numberOfIndividuals }}</strong>
+            {{ summary.numberOfIndividuals === 1 ? 'animal' : 'animals' }}, {{ summary.numberOfEvents | number }} events
+          </p>
+        }
+
         <app-individual-selection-form [animals]="animals()" [loadState]="loadState()" [sensors]="sensors()"
           [firstDate]="study.timestampFirstDeployedLocation" [lastDate]="study.timestampLastDeployedLocation"
-          (submitted)="submit($event)" />
-      </section>
-    }
+          [onMap]="onMapIdentifiers()" (submitted)="submit($event)" />
+      } @else {
+        <div class="flex flex-col items-center gap-3 py-8 text-center">
+          <ng-icon name="lucideBird" class="text-3xl text-muted-foreground" />
+          <p class="max-w-[16rem] text-xs text-muted-foreground">
+            Pick a study, from the list or by clicking a marker on the map, then choose its animals here.
+          </p>
+          <button hlmBtn variant="outline" size="sm" type="button" (click)="layout.open('studies')">Browse studies</button>
+        </div>
+      }
+    </app-panel>
   `,
 })
-export class SelectedStudyComponent {
+export class AnimalsPanelComponent {
+  protected readonly layout = inject(LayoutStateService);
   private readonly studyService = inject(StudyService);
   private readonly overlayState = inject(OverlayStateService);
   private readonly mapState = inject(MapStateService);
 
   protected readonly study = this.mapState.currentStudy;
+  /** What is drawn now, when it belongs to the selected study's animals. */
+  protected readonly onMap = this.mapState.eventSummary;
+  protected readonly onMapIdentifiers = computed(() => this.mapState.eventSummary()?.currentIndividuals ?? NONE);
   private readonly studyId = computed(() => this.study()?.id);
 
   // Whenever the selected study changes, load its animals.

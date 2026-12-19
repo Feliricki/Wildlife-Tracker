@@ -23,7 +23,7 @@ import { StudyDTO } from '../studies/study';
     <div class="flex flex-col gap-3 px-1.5 pb-3 text-[13px]">
       <div class="flex items-center gap-2">
         <button hlmBtn size="sm" type="button" class="h-7 flex-1" [variant]="selected() ? 'secondary' : 'default'" (click)="choose.emit()">
-          {{ selected() ? 'Selected: pick animals above' : 'Show animals' }}
+          {{ selected() ? 'Selected: see Animals' : 'Show animals' }}
         </button>
         <button hlmBtn variant="outline" size="icon-sm" type="button" hlmTooltip="Pan to study location"
           aria-label="Pan to study location" (click)="locate.emit()">

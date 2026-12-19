@@ -1,17 +1,15 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { LayoutStateService } from '../services/layout-state.service';
 import { PanelComponent } from '../shell/panel.component';
-import { SelectedStudyComponent } from './selected-study.component';
 import { StudySearchComponent } from './study-search.component';
 
-/** Studies and animals in one panel: find a study, pick its animals, show them. */
+/** Find a study. Picking its animals happens in the Animals panel. */
 @Component({
   selector: 'app-studies-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelComponent, SelectedStudyComponent, StudySearchComponent],
+  imports: [PanelComponent, StudySearchComponent],
   template: `
     <app-panel title="Studies" (closed)="layout.close('studies')">
-      <app-selected-study />
       <app-study-search />
     </app-panel>
   `,

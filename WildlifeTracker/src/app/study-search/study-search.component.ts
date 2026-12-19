@@ -244,6 +244,7 @@ export class StudySearchComponent {
   selectStudy(study: StudyDTO): void {
     this.mapState.setCurrentStudy(study);
     this.mapState.setFocusedStudy(study.id);
+    this.layout.open('animals');
   }
 
   /** Moves the map to a study. On a phone the sheet closes so the map shows. */

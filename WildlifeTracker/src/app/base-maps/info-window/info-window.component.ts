@@ -77,9 +77,9 @@ export class InfoWindowComponent {
     return this.study;
   }
 
-  /** Makes this the selected study and opens the Studies panel at its animals. */
+  /** Makes this the selected study and opens the Animals panel. */
   showAnimals(study: StudyDTO): void {
     this.mapState.setCurrentStudy(study);
-    this.layout.open('studies');
+    this.layout.open('animals');
   }
 }

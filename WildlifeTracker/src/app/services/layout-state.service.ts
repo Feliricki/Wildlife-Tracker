@@ -2,9 +2,10 @@ import { Injectable, computed, effect, signal, untracked } from '@angular/core';
 import { readStored, writeStored } from './persistence';
 
 /** The panels the rail opens. */
-export type PanelId = 'studies' | 'display' | 'map';
+export type PanelId = 'studies' | 'animals' | 'display' | 'map';
 
-export const PANEL_IDS: readonly PanelId[] = ['studies', 'display', 'map'];
+/** The order the panels are laid out in, however they were opened. */
+export const PANEL_IDS: readonly PanelId[] = ['studies', 'animals', 'display', 'map'];
 
 /** Two panels fit side by side from this width up. */
 export const TWO_PANEL_MIN_WIDTH = 1100;
@@ -21,7 +22,7 @@ const STORAGE_KEY = 'wt.layout';
  */
 @Injectable({ providedIn: 'root' })
 export class LayoutStateService {
-  /** Open panels, oldest first. */
+  /** Open panels, least recently opened first. */
   private readonly _openPanels = signal<readonly PanelId[]>(storedPanels());
   private readonly _width = signal(typeof window === 'undefined' ? 1280 : window.innerWidth);
 
@@ -30,8 +31,14 @@ export class LayoutStateService {
   readonly canShowTwoPanels = computed(() => this._width() >= TWO_PANEL_MIN_WIDTH);
   readonly maxPanels = computed(() => (this.canShowTwoPanels() ? 2 : 1));
 
-  /** The panels that fit, newest first kept; a screen that shrinks hides the oldest. */
-  readonly visiblePanels = computed(() => this._openPanels().slice(-this.maxPanels()));
+  /**
+   * The panels that fit: when there is no room for all, the oldest are hidden. They are always laid out in
+   * the order of PANEL_IDS, so a panel keeps its place whatever else is opened or closed.
+   */
+  readonly visiblePanels = computed(() => {
+    const shown = this._openPanels().slice(-this.maxPanels());
+    return PANEL_IDS.filter(id => shown.includes(id));
+  });
 
   constructor() {
     effect(() => {
@@ -54,7 +61,7 @@ export class LayoutStateService {
   }
 
   open(panel: PanelId): void {
-    this._openPanels.update(open => [...open.filter(id => id !== panel), panel].slice(-2));
+    this._openPanels.update(open => [...open.filter(id => id !== panel), panel].slice(-PANEL_IDS.length));
   }
 
   close(panel: PanelId): void {
