@@ -114,17 +114,16 @@ function parseChunk(message: unknown[]): TrackChunk {
 
 function parseSegment(feature: unknown[]): TrackSegment {
   const geometry = feature[1] as unknown[];
-  const properties = feature[2] as (number | string)[];
+  const properties = feature[2] as number[];
 
   return {
     type: 'Feature',
     geometry: { type: 'LineString', coordinates: geometry[1] as number[][] },
     properties: {
-      sourceTimestamp: properties[0] as number,
-      destinationTimestamp: properties[1] as number,
-      content: properties[2] as string,
-      distanceKm: properties[3] as number,
-      distanceTravelledKm: properties[4] as number,
+      sourceTimestamp: properties[0],
+      destinationTimestamp: properties[1],
+      distanceKm: properties[2],
+      distanceTravelledKm: properties[3],
     },
   };
 }

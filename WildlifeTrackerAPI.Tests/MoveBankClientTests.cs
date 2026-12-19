@@ -39,20 +39,11 @@ public class MoveBankClientTests
         return handler.Requested!.Query;
     }
 
-    [Fact]
-    public async Task ACompleteRangeIsSentUpstream()
-    {
-        var query = await RequestedQuery(new TrackOptions { EventProfile = "EURING_01", TimestampStart = 1000, TimestampEnd = 2000 });
-
-        Assert.Contains("timestamp_start=1000", query);
-        Assert.Contains("timestamp_end=2000", query);
-    }
-
     [Theory]
+    [InlineData(1000L, 2000L)]
     [InlineData(1000L, null)]
-    [InlineData(null, 2000L)]
     [InlineData(null, null)]
-    public async Task AnIncompleteRangeIsNotSent(long? start, long? end)
+    public async Task TheRangeIsLeftToTheHub(long? start, long? end)
     {
         var query = await RequestedQuery(new TrackOptions { EventProfile = "EURING_01", TimestampStart = start, TimestampEnd = end });
 

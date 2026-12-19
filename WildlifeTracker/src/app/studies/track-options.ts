@@ -10,8 +10,10 @@ export interface TrackOptions {
   // minKmBetweenEvents?: number;
   // maxDurationDays?: number;
   // coordinateTrailingDigits?: number;
-  TimestampStart?: bigint;
-  TimestampEnd?: bigint;
+  /** Unix time in milliseconds. */
+  TimestampStart?: number;
+  /** Unix time in milliseconds. */
+  TimestampEnd?: number;
   Attributes?: string;
   EventProfile?: EventProfiles;
 }

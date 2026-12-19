@@ -12,6 +12,9 @@ export interface TrackSelection {
   profile: EventProfiles;
   sensor: string;
   identifiers: string[];
+  /** Unix time in milliseconds; either end may be open. */
+  start?: number;
+  end?: number;
 }
 
 /**
@@ -52,6 +55,19 @@ export interface TrackSelection {
         <p class="-mt-1 text-xs text-muted-foreground">This study has no location sensor.</p>
       }
 
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="wt-field-label" for="range-from">From</label>
+          <input id="range-from" type="date" class="wt-select" [min]="minDate()" [max]="to() || maxDate()" [value]="from()"
+            [disabled]="loadState() === 'idle'" (change)="from.set($any($event.target).value)" />
+        </div>
+        <div>
+          <label class="wt-field-label" for="range-to">To</label>
+          <input id="range-to" type="date" class="wt-select" [min]="from() || minDate()" [max]="maxDate()" [value]="to()"
+            [disabled]="loadState() === 'idle'" (change)="to.set($any($event.target).value)" />
+        </div>
+      </div>
+
       <div>
         <div class="mb-1 flex items-center justify-between">
           <span class="text-xs text-muted-foreground">
@@ -91,6 +107,10 @@ export class IndividualSelectionFormComponent {
   /** The location sensors of the study. The first one is chosen whenever this changes. */
   readonly sensors = input.required<readonly string[]>();
 
+  /** The first and last dates with data in the study, if known. They bound the date pickers. */
+  readonly firstDate = input<Date | string | null | undefined>(null);
+  readonly lastDate = input<Date | string | null | undefined>(null);
+
   readonly submitted = output<TrackSelection>();
 
   protected readonly profileOptions = EVENT_PROFILE_OPTIONS;
@@ -105,6 +125,12 @@ export class IndividualSelectionFormComponent {
     source: this.animals,
     computation: () => new Set(),
   });
+
+  // Dates as yyyy-mm-dd, which is what <input type="date"> uses. Empty means no limit.
+  protected readonly from = linkedSignal<readonly string[], string>({ source: this.sensors, computation: () => '' });
+  protected readonly to = linkedSignal<readonly string[], string>({ source: this.sensors, computation: () => '' });
+  protected readonly minDate = computed(() => toDay(this.firstDate()));
+  protected readonly maxDate = computed(() => toDay(this.lastDate()));
 
   protected readonly allSelected = computed(
     () => this.animals().length > 0 && this.selected().size === this.animals().length);
@@ -136,6 +162,19 @@ export class IndividualSelectionFormComponent {
     const sensor = this.sensor();
     if (!this.canSubmit() || sensor === null) return;
 
-    this.submitted.emit({ profile: this.profile(), sensor, identifiers: [...this.selected()] });
+    const start = this.from() ? Date.parse(`${this.from()}T00:00:00Z`) : undefined;
+    // The end date is inclusive, so the range runs to the last millisecond of that day.
+    const end = this.to() ? Date.parse(`${this.to()}T23:59:59.999Z`) : undefined;
+    this.submitted.emit({
+      profile: this.profile(), sensor, identifiers: [...this.selected()],
+      start: Number.isNaN(start) ? undefined : start,
+      end: Number.isNaN(end) ? undefined : end,
+    });
   }
+}
+
+function toDay(value: Date | string | null | undefined): string {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
 }

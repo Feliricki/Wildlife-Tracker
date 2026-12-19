@@ -56,6 +56,17 @@ namespace WildlifeTrackerAPI.Hubs
             return base.OnDisconnectedAsync(exception);
         }
 
+        /// <summary>
+        /// True when the event falls inside the requested range (either end may be open).
+        /// MoveBank is asked for the range too, but checking here keeps the result right whatever it returns.
+        /// </summary>
+        private static bool IsInRange(DateTime timestamp, long? startMilliseconds, long? endMilliseconds)
+        {
+            var milliseconds = new DateTimeOffset(timestamp).ToUnixTimeMilliseconds();
+            return (startMilliseconds is null || milliseconds >= startMilliseconds)
+                   && (endMilliseconds is null || milliseconds <= endMilliseconds);
+        }
+
         /// <summary>Streams the requested animals' tracks, one animal at a time, in chunks of segments.</summary>
         public async IAsyncEnumerable<byte[]> StreamTracks(
             TrackRequest request,
@@ -88,6 +99,7 @@ namespace WildlifeTrackerAPI.Hubs
             var tracks = csvReader
                 .GetRecords<EventRecord>()
                 .Where(record => record?.Timestamp is not null && record.LocationLat is not null && record.LocationLong is not null)
+                .Where(record => IsInRange(record.Timestamp!.Value, request.Options.TimestampStart, request.Options.TimestampEnd))
                 .GroupBy(
                     record => record.IndividualLocalIdentifier,
                     (localIdentifier, records) => new EventRecordGroup

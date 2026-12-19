@@ -1,6 +1,6 @@
 import { geojsonToBinary } from '@loaders.gl/gis';
 import type { BinaryAttribute } from '@loaders.gl/schema';
-import type { TrackChunk, TrackChunkMessage, TrackSegmentProperties, TransferableAttribute } from './track-types';
+import type { TrackChunk, TrackChunkMessage, TransferableAttribute } from './track-types';
 
 type Encoded = [message: TrackChunkMessage, transfer: ArrayBufferLike[]];
 
@@ -14,10 +14,14 @@ export function encodeTrackChunk(chunk: TrackChunk): Encoded | null {
   const { lines } = geojsonToBinary(chunk.segments);
   if (lines === undefined) return null;
 
-  const tooltips = (lines.properties as Pick<TrackSegmentProperties, 'content'>[])
-    .map(properties => TEXT_ENCODER.encode(properties.content).buffer);
   const positions = toTransferable(lines.positions);
   const sourceTimestamps = toTransferable(lines.numericProps['sourceTimestamp']);
+  const details = {
+    sourceTimestamps,
+    destinationTimestamps: toTransferable(lines.numericProps['destinationTimestamp']),
+    distanceKm: toTransferable(lines.numericProps['distanceKm']),
+    distanceTravelledKm: toTransferable(lines.numericProps['distanceTravelledKm']),
+  };
 
   const message: TrackChunkMessage = {
     type: 'TrackChunk',
@@ -25,12 +29,16 @@ export function encodeTrackChunk(chunk: TrackChunk): Encoded | null {
     length: chunk.segments.length,
     positions,
     sourceTimestamps,
-    tooltips,
+    details,
   };
-  return [message, [positions.value, sourceTimestamps.value, ...tooltips]];
+  return [message, [
+    positions.value,
+    details.sourceTimestamps.value,
+    details.destinationTimestamps.value,
+    details.distanceKm.value,
+    details.distanceTravelledKm.value,
+  ]];
 }
-
-const TEXT_ENCODER = new TextEncoder();
 
 function toTransferable(attribute: BinaryAttribute): TransferableAttribute {
   return { size: attribute.size, value: attribute.value.buffer };

@@ -43,6 +43,7 @@ const NO_STUDY: AnimalList = { state: 'idle', animals: NO_ANIMALS };
           </button>
         </div>
         <app-individual-selection-form [animals]="animals()" [loadState]="loadState()" [sensors]="sensors()"
+          [firstDate]="study.timestampFirstDeployedLocation" [lastDate]="study.timestampLastDeployedLocation"
           (submitted)="submit($event)" />
       </section>
     }
@@ -96,7 +97,7 @@ export class SelectedStudyComponent {
       LocalIdentifiers: selection.identifiers as NonEmptyArray<string>,
       SensorType: selection.sensor,
       GeometryType: 'linestring',
-      Options: { EventProfile: selection.profile },
+      Options: { EventProfile: selection.profile, TimestampStart: selection.start, TimestampEnd: selection.end },
     };
 
     // Ignore repeated clicks for a moment.

@@ -6,8 +6,6 @@ import type { TrackRequest } from '../studies/track-request';
 export interface TrackSegmentProperties {
   sourceTimestamp: bigint | number;
   destinationTimestamp: bigint | number;
-  /** Tooltip HTML, built by the backend. */
-  content: string;
   distanceKm: number;
   distanceTravelledKm: number;
 }
@@ -40,8 +38,24 @@ export interface TrackChunkMessage {
   length: number;
   positions: TransferableAttribute;
   sourceTimestamps: TransferableAttribute;
-  /** One UTF-8 encoded tooltip per segment. */
-  tooltips: ArrayBufferLike[];
+  /** What the tooltip of each segment shows. Every array has two values per segment, one for each vertex. */
+  details: SegmentDetailsMessage;
+}
+
+/** Per-segment numbers for the tooltips, as flat buffers. */
+export interface SegmentDetailsMessage {
+  sourceTimestamps: TransferableAttribute;
+  destinationTimestamps: TransferableAttribute;
+  distanceKm: TransferableAttribute;
+  distanceTravelledKm: TransferableAttribute;
+}
+
+/** The same numbers once they are back on the main thread. */
+export interface SegmentDetails {
+  sourceTimestamps: Float64Array;
+  destinationTimestamps: Float64Array;
+  distanceKm: Float64Array;
+  distanceTravelledKm: Float64Array;
 }
 
 /** Rendering input for the arc and line layers. */
