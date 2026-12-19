@@ -236,6 +236,12 @@
 .mapboxgl-ctrl-bottom-right {
   bottom: 0;
 }
+/* On a phone the rail runs along the bottom edge, so the logo and attribution sit above it. */
+@media (max-width: 767px) {
+  .mapboxgl-ctrl-bottom-right {
+    bottom: 3.75rem;
+  }
+}
 .mapboxgl-ctrl-scale,
 .mapboxgl-ctrl-attrib {
   background: color-mix(in oklab, var(--card) 80%, transparent) !important;

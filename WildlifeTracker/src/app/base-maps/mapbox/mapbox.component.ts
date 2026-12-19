@@ -125,7 +125,7 @@ export class MapboxComponent implements OnInit {
 
     this.currentStyle = this.mapStyle.styleUrl();
     // Mercator on purpose: Mapbox GL v3 otherwise follows the style (or its cache), which can be the globe.
-    const map = new mapboxgl.Map({ container: 'map', style: this.currentStyle, center: [0, 0], projection: 'mercator' });
+    const map = new mapboxgl.Map({ container: 'map', style: this.currentStyle, center: [0, 0], projection: 'mercator', logoPosition: 'bottom-right' });
     map.addControl(new mapboxgl.ScaleControl(), 'bottom-right');
     map.on('load', () => this.onMapLoaded(map));
     // A move the user made (it carries the original mouse or touch event) ends the automatic framing.

@@ -110,8 +110,9 @@ export interface TrackSelection {
         </div>
       </div>
 
-      @if (dirty()) {
-        <p class="-mb-1 text-xs text-muted-foreground" role="status">The map still shows the earlier selection.</p>
+      @if (shownHere()) {
+        <!-- The line is always there (just invisible) so ticking a box doesn't make the panel jump. -->
+        <p class="-mb-1 text-xs text-muted-foreground" [class.invisible]="!dirty()" [attr.role]="dirty() ? 'status' : null">The map still shows the earlier selection.</p>
       }
       <button hlmBtn type="submit" class="h-8 w-full" [disabled]="!canSubmit()">{{ shownHere() ? 'Update map' : 'Show on map' }}</button>
     </form>
