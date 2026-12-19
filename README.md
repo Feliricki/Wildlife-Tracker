@@ -17,7 +17,7 @@ This project was built to demonstrate proficiency in full-stack development, wit
 
 * **Optimized Front-End Performance:** To prevent UI blocking when processing large volumes of data, the application offloads data filtering and processing from the main thread to a dedicated **Web Worker**.
 
-* **Dual-Map Integration:** The application provides users with a choice of base maps, integrating both **Mapbox GL** and the **Google Maps JavaScript API**. The Google Maps API is loaded dynamically using the official `@googlemaps/js-api-loader` to optimize initial page load.
+* **Mapbox GL Base Map:** The map is Mapbox GL v3 with selectable dark and light styles, terrain and labels; deck.gl draws the tracks on top of it.
 
 * **Real-Time Data Streaming:** A persistent, real-time connection between the client and server is established using **SignalR**. To minimize latency and payload size, communication is serialized using the efficient **MessagePack** binary format.
 
@@ -40,8 +40,8 @@ This project was built to demonstrate proficiency in full-stack development, wit
 ### Front-End
 
 * **Framework:** Angular
-* **Mapping & Visualization:** Mapbox GL, Google Maps JS API, deck.gl
-* **UI Components:** Angular Material
+* **Mapping & Visualization:** Mapbox GL, deck.gl
+* **UI Components:** Tailwind CSS, Spartan UI (on Angular CDK), Lucide icons
 * **Asynchronous Operations:** RxJS
 * **Build Tools:** Angular CLI, TypeScript
 
@@ -71,6 +71,13 @@ npm shortcuts: `npm run dev`, `dev:dummy`, `dev:tab`, `dev:dummy:tab`, `dev:wind
 `--tab` works in Windows Terminal (including from WSL2), iTerm2 and Ghostty. Terminal.app can't open tabs from a script reliably, so it gets separate windows instead, and Windows without Windows Terminal gets separate console windows. Without `--dummy`, the API needs real MoveBank, AWS and database configuration.
 
 On macOS/Linux, `./start-dev.sh` takes the same options and works the same way.
+
+## Checks
+
+```bash
+cd WildlifeTracker && npx ng lint && npx ng build && npx ng test --watch=false
+dotnet test
+```
 
 ## Project Roadmap
 
