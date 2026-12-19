@@ -6,6 +6,7 @@ import { NgElement, WithProperties } from '@angular/elements';
 import mapboxgl, { GeoJSONSource, MapboxGeoJSONFeature } from 'mapbox-gl';
 import { DeckOverlayController } from '../../deck-gl/deck-overlay.controller';
 import { MapControlService } from '../../services/map-control.service';
+import { LayoutStateService } from '../../services/layout-state.service';
 import { MapStateService } from '../../services/map-state.service';
 import { MapStyleService } from '../../services/map-style.service';
 import { OverlayStateService } from '../../services/overlay-state.service';
@@ -31,6 +32,7 @@ const STUDIES_SOURCE = 'studies';
 })
 export class MapboxComponent implements OnInit {
   private readonly mapState = inject(MapStateService);
+  private readonly layout = inject(LayoutStateService);
   private readonly overlayState = inject(OverlayStateService);
   private readonly studyService = inject(StudyService);
   private readonly mapStyle = inject(MapStyleService);
@@ -158,6 +160,13 @@ export class MapboxComponent implements OnInit {
 
     map.on('click', 'unclustered-point', e => {
       const [feature] = e.features as StudyFeature[];
+      // On a phone the sheet would cover the map and the popup, so only wide screens show the study in the list.
+      if (!this.layout.isMobile()) {
+        this.mapState.revealStudy(feature.properties);
+        this.layout.open('studies');
+        // The panels cover the left of the map, so move the marker (and its popup) into the part that is left.
+        map.easeTo({ center: feature.geometry.coordinates as [number, number], offset: [this.layout.visiblePanels().length * 175, 0] });
+      }
       new mapboxgl.Popup({ className: 'study-popup', closeButton: false, maxWidth: '320px', offset: 12 })
         .setLngLat(feature.geometry.coordinates as [number, number])
         .setDOMContent(this.createPopupContent(feature.properties))
@@ -188,6 +197,12 @@ export class MapboxComponent implements OnInit {
   private initializeDeckOverlay(map: mapboxgl.Map): void {
     const deck = new DeckOverlayController(map, this.overlayState.currentLayer());
     this.deck = deck;
+
+    // Bring back the control values saved from the last visit.
+    const saved = this.overlayState.controlValues();
+    for (const category of Object.keys(saved) as (keyof typeof saved)[]) {
+      for (const [field, value] of Object.entries(saved[category])) deck.applyControlChange({ category, field, value });
+    }
 
     effect(() => {
       const summary = deck.summary();

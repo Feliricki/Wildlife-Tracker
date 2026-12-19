@@ -1,4 +1,5 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, effect, signal, untracked } from '@angular/core';
+import { readStored, writeStored } from './persistence';
 
 /** The panels the rail opens. */
 export type PanelId = 'studies' | 'display' | 'map';
@@ -10,6 +11,8 @@ export const TWO_PANEL_MIN_WIDTH = 1100;
 /** Below this width the rail becomes a bottom bar and panels become sheets. */
 export const MOBILE_MAX_WIDTH = 767;
 
+const STORAGE_KEY = 'wt.layout';
+
 /**
  * Which panels are open and how big the screen is.
  *
@@ -19,7 +22,7 @@ export const MOBILE_MAX_WIDTH = 767;
 @Injectable({ providedIn: 'root' })
 export class LayoutStateService {
   /** Open panels, oldest first. */
-  private readonly _openPanels = signal<readonly PanelId[]>(['studies']);
+  private readonly _openPanels = signal<readonly PanelId[]>(storedPanels());
   private readonly _width = signal(typeof window === 'undefined' ? 1280 : window.innerWidth);
 
   readonly openPanels = this._openPanels.asReadonly();
@@ -31,6 +34,11 @@ export class LayoutStateService {
   readonly visiblePanels = computed(() => this._openPanels().slice(-this.maxPanels()));
 
   constructor() {
+    effect(() => {
+      const open = this._openPanels();
+      untracked(() => writeStored(STORAGE_KEY, { open }));
+    });
+
     if (typeof window !== 'undefined') {
       window.addEventListener('resize', () => this._width.set(window.innerWidth));
     }
@@ -52,4 +60,11 @@ export class LayoutStateService {
   close(panel: PanelId): void {
     this._openPanels.update(open => open.filter(id => id !== panel));
   }
+}
+
+/** The panels that were open last time, or the studies panel on a first visit. */
+function storedPanels(): readonly PanelId[] {
+  const { open } = readStored<{ open: unknown }>(STORAGE_KEY);
+  if (!Array.isArray(open)) return ['studies'];
+  return open.filter((id): id is PanelId => PANEL_IDS.includes(id)).slice(-2);
 }

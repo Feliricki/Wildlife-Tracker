@@ -1,7 +1,10 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, effect, signal, untracked } from '@angular/core';
 import { EventSummary } from '../events/event-summary';
 import { StreamStatus } from '../deck-gl/deck-overlay.controller';
 import { StudyDTO } from '../studies/study';
+import { readStored, writeStored } from './persistence';
+
+const STORAGE_KEY = 'wt.view';
 
 /** What the map, the search panel and the event panel share. */
 @Injectable({ providedIn: 'root' })
@@ -12,7 +15,8 @@ export class MapStateService {
   private readonly _eventSummary = signal<EventSummary | null>(null);
   private readonly _streamStatus = signal<StreamStatus>('standby');
   private readonly _mapLoaded = signal(false);
-  private readonly _pointsVisible = signal(true);
+  private readonly _pointsVisible = signal(readStored<{ markers: boolean }>(STORAGE_KEY).markers ?? true);
+  private readonly _revealedStudy = signal<StudyDTO | null>(null);
 
   readonly studies = this._studies.asReadonly();
   /** The study whose events are being requested. */
@@ -23,6 +27,25 @@ export class MapStateService {
   readonly streamStatus = this._streamStatus.asReadonly();
   readonly mapLoaded = this._mapLoaded.asReadonly();
   readonly pointsVisible = this._pointsVisible.asReadonly();
+  /** A study the user picked on the map, which the study list should show. The list takes it with consumeReveal. */
+  readonly revealedStudy = this._revealedStudy.asReadonly();
+
+  constructor() {
+    effect(() => {
+      const markers = this._pointsVisible();
+      untracked(() => writeStored(STORAGE_KEY, { markers }));
+    });
+  }
+
+  revealStudy(study: StudyDTO): void {
+    this._revealedStudy.set(study);
+  }
+
+  consumeReveal(): StudyDTO | null {
+    const study = this._revealedStudy();
+    if (study) this._revealedStudy.set(null);
+    return study;
+  }
 
   setStudies(studies: ReadonlyMap<bigint, StudyDTO>): void {
     this._studies.set(studies);

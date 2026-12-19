@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -11,6 +11,7 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { catchError, debounceTime, EMPTY, Subject, switchMap } from 'rxjs';
+import { readStored, writeStored } from '../services/persistence';
 import { LayoutStateService } from '../services/layout-state.service';
 import { MapStateService } from '../services/map-state.service';
 import { StudyDTO } from '../studies/study';
@@ -21,6 +22,13 @@ const PAGE_SIZE_OPTIONS = [20, 30, 50];
 const MAX_SUGGESTIONS = 5;
 
 type SortOrder = 'asc' | 'desc';
+
+const STORAGE_KEY = 'wt.studies';
+
+interface Stored {
+  pageSize?: number;
+  sortOrder?: SortOrder;
+}
 
 /** The list of studies: search by name, page through the results, expand one for details. */
 @Component({
@@ -116,8 +124,9 @@ export class StudySearchComponent {
   readonly studies = signal<StudyDTO[] | undefined>(undefined);
   readonly totalCount = signal(0);
   readonly pageIndex = signal(0);
-  readonly pageSize = signal(PAGE_SIZE_OPTIONS[0]);
-  readonly sortOrder = signal<SortOrder>('asc');
+  private readonly stored = readStored<Stored>(STORAGE_KEY);
+  readonly pageSize = signal(PAGE_SIZE_OPTIONS.find(size => size === this.stored.pageSize) ?? PAGE_SIZE_OPTIONS[0]);
+  readonly sortOrder = signal<SortOrder>(this.stored.sortOrder === 'desc' ? 'desc' : 'asc');
 
   readonly rangeLabel = computed(() => {
     const total = this.totalCount();
@@ -140,7 +149,27 @@ export class StudySearchComponent {
 
   private readonly pageRequests = new Subject<{ pageIndex: number; pageSize: number }>();
 
+  /** A study picked on the map, to be opened in the list once the page that shows it has arrived. */
+  private pendingReveal: StudyDTO | null = null;
+
   constructor() {
+    effect(() => {
+      const value: Stored = { pageSize: this.pageSize(), sortOrder: this.sortOrder() };
+      untracked(() => writeStored(STORAGE_KEY, value));
+    });
+
+    // Clicking a study on the map shows that study here: the list is narrowed to its name and the study opens.
+    effect(() => {
+      if (!this.mapState.revealedStudy()) return;
+      untracked(() => {
+        const study = this.mapState.consumeReveal();
+        if (!study) return;
+        this.pendingReveal = study;
+        this.query.setValue(study.name);
+        this.search();
+      });
+    });
+
     this.pageRequests
       .pipe(
         // A newer request replaces an older one still in flight, so a slow response can't overwrite a fast one.
@@ -161,6 +190,14 @@ export class StudySearchComponent {
         this.pageIndex.set(result.pageIndex);
         this.pageSize.set(result.pageSize);
         this.mapState.setStudies(new Map(result.data.map(study => [study.id, study])));
+
+        const wanted = this.pendingReveal;
+        if (wanted) {
+          this.pendingReveal = null;
+          // Ids from the map may be numbers where the list has bigints, so compare them as text.
+          const shown = result.data.find(study => String(study.id) === String(wanted.id));
+          this.expandedId.set(shown?.id ?? null);
+        }
       });
 
     this.search();

@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { readStored, writeStored } from './persistence';
 import { ThemeService } from './theme.service';
 
 export type Basemap = 'dark' | 'standard' | 'satellite' | 'outdoors';
@@ -49,7 +50,7 @@ interface Stored {
 @Injectable({ providedIn: 'root' })
 export class MapStyleService {
   private readonly theme = inject(ThemeService);
-  private readonly stored = readStored();
+  private readonly stored = readStored<Stored>(STORAGE_KEY);
 
   /** The user's own pick, or null while the theme decides. */
   private readonly chosen = signal<Basemap | null>(this.stored.basemap ?? null);
@@ -74,13 +75,7 @@ export class MapStyleService {
   constructor() {
     effect(() => {
       const value: Stored = { basemap: this.chosen() ?? undefined, labels: this.labels(), terrain: this.terrain() };
-      untracked(() => {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-        } catch {
-          // Not saved; fine.
-        }
-      });
+      untracked(() => writeStored(STORAGE_KEY, value));
     });
   }
 
@@ -94,13 +89,5 @@ export class MapStyleService {
 
   setTerrain(terrain: boolean): void {
     this.terrain.set(terrain);
-  }
-}
-
-function readStored(): Stored {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Stored;
-  } catch {
-    return {};
   }
 }

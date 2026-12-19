@@ -28,7 +28,14 @@ import { StudyDTO } from '../../studies/study';
           <p class="-mt-1"><span class="text-muted-foreground">Taxa:</span> {{ taxa() }}</p>
         }
         @if (study.studyObjective) {
-          <p class="line-clamp-2 text-muted-foreground">{{ study.studyObjective }}</p>
+          <div>
+            <p class="text-muted-foreground" [class.line-clamp-2]="!expanded()" [class.max-h-44]="expanded()"
+              [class.overflow-y-auto]="expanded()">{{ study.studyObjective }}</p>
+            @if (study.studyObjective.length > 110) {
+              <button type="button" class="mt-0.5 text-xs text-highlight hover:underline" [attr.aria-expanded]="expanded()"
+                (click)="expanded.set(!expanded())">{{ expanded() ? 'Show less' : 'Read more' }}</button>
+            }
+          </div>
         }
 
         <dl class="grid grid-cols-3 gap-2 text-center">
@@ -53,6 +60,7 @@ export class InfoWindowComponent {
 
   private readonly taxonInfo = inject(TaxonInfoService);
   protected readonly taxa = signal('');
+  protected readonly expanded = signal(false);
   private study?: StudyDTO;
 
   @Input() set currentStudy(study: StudyDTO | undefined) {

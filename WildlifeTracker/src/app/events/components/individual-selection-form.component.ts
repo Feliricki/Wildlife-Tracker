@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, linkedSignal, output, signal, untracked } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
+import { readStored, writeStored } from '../../services/persistence';
 import { LoadState } from '../../shared/load-state';
 import { Animal } from '../../studies/animal';
 import { EventProfiles } from '../../studies/track-options';
@@ -114,7 +115,14 @@ export class IndividualSelectionFormComponent {
   readonly submitted = output<TrackSelection>();
 
   protected readonly profileOptions = EVENT_PROFILE_OPTIONS;
-  protected readonly profile = signal<EventProfiles>(EVENT_PROFILE_OPTIONS[0].value);
+  protected readonly profile = signal<EventProfiles>(storedProfile());
+
+  constructor() {
+    effect(() => {
+      const profile = this.profile();
+      untracked(() => writeStored(STORAGE_KEY, { profile }));
+    });
+  }
 
   // A linkedSignal follows its source: a new study brings a new list of sensors and animals, and these start over.
   protected readonly sensor = linkedSignal<readonly string[], string | null>({
@@ -177,4 +185,12 @@ function toDay(value: Date | string | null | undefined): string {
   if (!value) return '';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+}
+
+const STORAGE_KEY = 'wt.query';
+
+/** The reduction profile used last time, if it is still one we offer. */
+function storedProfile(): EventProfiles {
+  const { profile } = readStored<{ profile: EventProfiles }>(STORAGE_KEY);
+  return EVENT_PROFILE_OPTIONS.find(option => option.value === profile)?.value ?? EVENT_PROFILE_OPTIONS[0].value;
 }
