@@ -109,7 +109,8 @@ export class MapboxComponent implements OnInit {
     mapboxgl.accessToken = MAPBOX_TOKEN;
 
     this.currentStyle = this.mapStyle.styleUrl();
-    const map = new mapboxgl.Map({ container: 'map', style: this.currentStyle, center: [0, 0] });
+    // Mercator on purpose: Mapbox GL v3 otherwise follows the style (or its cache), which can be the globe.
+    const map = new mapboxgl.Map({ container: 'map', style: this.currentStyle, center: [0, 0], projection: 'mercator' });
     map.addControl(new mapboxgl.ScaleControl(), 'bottom-right');
     map.on('load', () => this.onMapLoaded(map));
     // A new style starts without our sources and layers, so put them back.
