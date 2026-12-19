@@ -102,13 +102,14 @@ function connectionOptions(accessToken?: string): signalR.IHttpConnectionOptions
 }
 
 // The hub serializes with MessagePack using array keys, so every object arrives as a positional array:
-// chunk = [features, individualLocalIdentifier, count, index]
+// chunk = [features, individualLocalIdentifier, count, index, totalSegments]
 // feature = [type, geometry, properties]; geometry = [type, coordinates]
 function parseChunk(message: unknown[]): TrackChunk {
   const features = message[0] as unknown[][];
   return {
     segments: features.map(parseSegment),
     individualLocalIdentifier: message[1] as string,
+    totalSegments: (message[4] as number | undefined) ?? 0,
   };
 }
 

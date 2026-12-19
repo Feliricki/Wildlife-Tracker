@@ -13,7 +13,8 @@ export function setSourceLayers(
   map: mapboxgl.Map,
   collection: GeoJSON.FeatureCollection,
   source: string = "studies",
-  setSourceData: boolean = true): void {
+  setSourceData: boolean = true,
+  outline: string = '#ffffff'): void {
 
   const prevSource = map.getSource(source) as GeoJSONSource;
   if (prevSource) {
@@ -60,7 +61,7 @@ export function setSourceLayers(
         2,
         0
       ],
-      'circle-stroke-color': '#ffffff',
+      'circle-stroke-color': outline,
       // Styles with lighting (the dark ones) would otherwise dim these to near black.
       'circle-emissive-strength': 1
     }
@@ -99,8 +100,15 @@ export function setSourceLayers(
       'circle-color': '#e0613a', // Warm orange: readable on both the dark and the light basemaps
       'circle-radius': 8,
       'circle-stroke-width': 2,
-      'circle-stroke-color': '#fff', // white outline
+      'circle-stroke-color': outline,
       'circle-emissive-strength': 1
     },
   });
+}
+
+/** The outline of the markers: white on the dark map, dark on the light one, so they stand out on both. */
+export function setMarkerOutline(map: mapboxgl.Map, color: string): void {
+  for (const layer of ['clusters', 'unclustered-point']) {
+    if (map.getLayer(layer)) map.setPaintProperty(layer, 'circle-stroke-color', color);
+  }
 }

@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { LayoutStateService } from './layout-state.service';
 import type mapboxgl from 'mapbox-gl';
 
 type Bounds = [[number, number], [number, number]];
@@ -6,6 +7,7 @@ type Bounds = [[number, number], [number, number]];
 /** What the on-screen map controls (zoom, compass, fit) need from the map, without owning it. */
 @Injectable({ providedIn: 'root' })
 export class MapControlService {
+  private readonly layout = inject(LayoutStateService);
   private map: mapboxgl.Map | null = null;
   private dataBounds: () => Bounds | null = () => null;
 
@@ -46,7 +48,18 @@ export class MapControlService {
   /** Frames the events on the map, or the whole world when there are none. */
   fit(): void {
     const bounds = this.dataBounds();
-    if (bounds) this.map?.fitBounds(bounds, { padding: 80, maxZoom: 12 });
+    if (bounds) this.map?.fitBounds(bounds, { padding: this.padding(), maxZoom: 12 });
     else this.map?.easeTo({ center: [0, 20], zoom: 1.5, bearing: 0, pitch: 0 });
+  }
+
+  /** Keeps the events clear of the panels that cover the map: beside them on a wide screen, above the sheet on a phone. */
+  private padding(): mapboxgl.PaddingOptions {
+    const panels = this.layout.visiblePanels().length;
+    const margin = 60;
+    if (this.layout.isMobile()) {
+      return { top: margin, right: margin, left: margin, bottom: margin + (panels > 0 ? window.innerHeight * 0.55 : 0) };
+    }
+    // The rail is about 70px wide and each panel 350px with its gap.
+    return { top: margin, right: margin + 50, bottom: margin, left: margin + 70 + panels * 350 };
   }
 }

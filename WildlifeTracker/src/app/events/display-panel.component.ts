@@ -3,13 +3,13 @@ import { LayoutStateService } from '../services/layout-state.service';
 import { PanelComponent } from '../shell/panel.component';
 import { VisualizationControlsComponent } from './components';
 
-/** How the events on the map are drawn. */
+/** How the tracks on the map are drawn: layer, colors and line widths. */
 @Component({
   selector: 'app-display-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PanelComponent, VisualizationControlsComponent],
   template: `
-    <app-panel title="Display" (closed)="layout.close('display')">
+    <app-panel title="Track style" (closed)="layout.close('display')">
       <app-visualization-controls />
     </app-panel>
   `,

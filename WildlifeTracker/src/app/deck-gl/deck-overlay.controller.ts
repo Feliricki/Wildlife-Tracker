@@ -1,6 +1,6 @@
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import type { Layer } from '@deck.gl/core';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import type mapboxgl from 'mapbox-gl';
 import type { TrackRequest } from '../studies/track-request';
 import type { EventSummary } from '../events/event-summary';
@@ -25,6 +25,12 @@ export class DeckOverlayController {
   private readonly _summary = signal<EventSummary>(EMPTY_SUMMARY);
   readonly streamStatus = this._streamStatus.asReadonly();
   readonly summary = this._summary.asReadonly();
+  private readonly _totalSegments = signal(0);
+  /** How much of the answer has arrived (0 to 1), or null while the size isn't known yet. */
+  readonly progress = computed(() => {
+    const total = this._totalSegments();
+    return total > 0 ? Math.min(1, this._summary().numberOfEvents / total) : null;
+  });
 
   private readonly store = new TrackStore();
   private readonly worker = new Worker(new URL('./track-stream.worker', import.meta.url));
@@ -41,6 +47,7 @@ export class DeckOverlayController {
       switch (data.type) {
         case 'TrackChunk':
           this.store.add(data);
+          this._totalSegments.set(data.totalSegments);
           this.publishSummary();
           this.render();
           break;
@@ -113,6 +120,7 @@ export class DeckOverlayController {
   private reset(): void {
     this.worker.postMessage({ type: 'Cleanup' } satisfies WorkerRequest);
     this.store.clear();
+    this._totalSegments.set(0);
     this.layers = [];
     clearIndividualColors();
     this._summary.set(EMPTY_SUMMARY);

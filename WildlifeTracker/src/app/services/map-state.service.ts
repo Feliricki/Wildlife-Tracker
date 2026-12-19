@@ -14,6 +14,7 @@ export class MapStateService {
   private readonly _focusedStudyId = signal<bigint | null>(null);
   private readonly _eventSummary = signal<EventSummary | null>(null);
   private readonly _streamStatus = signal<StreamStatus>('standby');
+  private readonly _streamProgress = signal<number | null>(null);
   private readonly _mapLoaded = signal(false);
   private readonly _pointsVisible = signal(readStored<{ markers: boolean }>(STORAGE_KEY).markers ?? true);
   private readonly _revealedStudy = signal<StudyDTO | null>(null);
@@ -25,6 +26,8 @@ export class MapStateService {
   readonly focusedStudyId = this._focusedStudyId.asReadonly();
   readonly eventSummary = this._eventSummary.asReadonly();
   readonly streamStatus = this._streamStatus.asReadonly();
+  /** How much of the events has arrived (0 to 1); null while the size isn't known yet. */
+  readonly streamProgress = this._streamProgress.asReadonly();
   readonly mapLoaded = this._mapLoaded.asReadonly();
   readonly pointsVisible = this._pointsVisible.asReadonly();
   /** A study the user picked on the map, which the study list should show. The list takes it with consumeReveal. */
@@ -65,6 +68,10 @@ export class MapStateService {
 
   setStreamStatus(status: StreamStatus): void {
     this._streamStatus.set(status);
+  }
+
+  setStreamProgress(progress: number | null): void {
+    this._streamProgress.set(progress);
   }
 
   setMapLoaded(loaded: boolean): void {

@@ -16,6 +16,8 @@ export type TrackSegment = GeoJSON.Feature<GeoJSON.LineString, TrackSegmentPrope
 export interface TrackChunk {
   segments: TrackSegment[];
   individualLocalIdentifier: string;
+  /** How many segments the whole request comes to, for the progress display. */
+  totalSegments: number;
 }
 
 /** A single event location, used by the aggregation layers. */
@@ -36,6 +38,7 @@ export interface TrackChunkMessage {
   individualLocalIdentifier: string;
   /** Number of segments in the chunk. */
   length: number;
+  totalSegments: number;
   positions: TransferableAttribute;
   sourceTimestamps: TransferableAttribute;
   /** What the tooltip of each segment shows. Every array has two values per segment, one for each vertex. */

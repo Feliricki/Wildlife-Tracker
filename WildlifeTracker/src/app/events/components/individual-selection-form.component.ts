@@ -101,7 +101,10 @@ export interface TrackSelection {
         </div>
       </div>
 
-      <button hlmBtn type="submit" class="h-8 w-full" [disabled]="!canSubmit()">Show on map</button>
+      @if (dirty()) {
+        <p class="-mb-1 text-xs text-muted-foreground" role="status">The map still shows the earlier selection.</p>
+      }
+      <button hlmBtn type="submit" class="h-8 w-full" [disabled]="!canSubmit()">{{ shownHere() ? 'Update map' : 'Show on map' }}</button>
     </form>
   `,
 })
@@ -148,6 +151,15 @@ export class IndividualSelectionFormComponent {
 
   protected readonly allSelected = computed(
     () => this.animals().length > 0 && this.selected().size === this.animals().length);
+  /** Some of this study's animals are on the map now. */
+  protected readonly shownHere = computed(() => this.animals().some(animal => this.onMap().has(animal.localIdentifier)));
+  /** What is ticked is not what is drawn. */
+  protected readonly dirty = computed(() => {
+    if (!this.shownHere()) return false;
+    const ticked = this.selected();
+    const drawn = this.onMap();
+    return ticked.size !== drawn.size || [...ticked].some(id => !drawn.has(id));
+  });
   protected readonly canSubmit = computed(
     () => this.loadState() === 'loaded' && this.selected().size > 0 && this.sensor() !== null);
 

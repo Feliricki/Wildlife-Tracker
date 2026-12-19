@@ -14,7 +14,8 @@ import { TrackRequest } from '../../studies/track-request';
 import { StudyDTO } from '../../studies/study';
 import { StudyService } from '../../studies/study.service';
 import { InfoWindowComponent } from '../info-window/info-window.component';
-import { setSourceLayers } from './study-layers';
+import { setMarkerOutline, setSourceLayers } from './study-layers';
+import { ThemeService } from '../../services/theme.service';
 
 type LoadState = 'initial' | 'loading' | 'loaded' | 'error';
 type StudyFeature = MapboxGeoJSONFeature & GeoJSON.Feature<GeoJSON.Point, StudyDTO>;
@@ -33,6 +34,7 @@ const STUDIES_SOURCE = 'studies';
 export class MapboxComponent implements OnInit {
   private readonly mapState = inject(MapStateService);
   private readonly layout = inject(LayoutStateService);
+  private readonly theme = inject(ThemeService);
   private readonly overlayState = inject(OverlayStateService);
   private readonly studyService = inject(StudyService);
   private readonly mapStyle = inject(MapStyleService);
@@ -44,6 +46,8 @@ export class MapboxComponent implements OnInit {
 
   private map?: mapboxgl.Map;
   private deck?: DeckOverlayController;
+  /** Frame the events when the first batch arrives and again when the last does, unless the user moves the map first. */
+  private autoFit: 'first' | 'end' | null = null;
   private currentStyle?: string;
   private studyCollection?: GeoJSON.FeatureCollection<GeoJSON.Point, StudyDTO>;
   private studiesById = new Map<bigint, StudyDTO>();
@@ -53,6 +57,13 @@ export class MapboxComponent implements OnInit {
     effect(() => {
       const studyId = this.mapState.focusedStudyId();
       if (studyId) untracked(() => this.panToStudy(studyId));
+    });
+
+    effect(() => {
+      const outline = this.markerOutline();
+      untracked(() => {
+        if (this.map) setMarkerOutline(this.map, outline);
+      });
     });
 
     effect(() => {
@@ -115,6 +126,12 @@ export class MapboxComponent implements OnInit {
     const map = new mapboxgl.Map({ container: 'map', style: this.currentStyle, center: [0, 0], projection: 'mercator' });
     map.addControl(new mapboxgl.ScaleControl(), 'bottom-right');
     map.on('load', () => this.onMapLoaded(map));
+    // A move the user made (it carries the original mouse or touch event) ends the automatic framing.
+    for (const type of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'] as const) {
+      map.on(type, event => {
+        if ((event as { originalEvent?: unknown }).originalEvent) this.autoFit = null;
+      });
+    }
     // A new style starts without our sources and layers, so put them back.
     map.on('style.load', () => this.restoreAfterStyleChange(map));
     this.map = map;
@@ -143,7 +160,7 @@ export class MapboxComponent implements OnInit {
     this.studiesById = spreadOverlappingStudies(collection);
     this.mapState.setStudies(this.studiesById);
 
-    setSourceLayers(map, collection, STUDIES_SOURCE, this.mapState.pointsVisible());
+    setSourceLayers(map, collection, STUDIES_SOURCE, this.mapState.pointsVisible(), this.markerOutline());
     this.registerStudyInteractions(map);
   }
 
@@ -207,6 +224,18 @@ export class MapboxComponent implements OnInit {
     effect(() => {
       const summary = deck.summary();
       this.mapState.setEventSummary(summary.numberOfEvents > 0 ? summary : null);
+      if (this.autoFit === 'first' && summary.numberOfEvents > 0) {
+        this.autoFit = 'end';
+        untracked(() => {
+          // On a phone the sheet would hide the result, so it closes before the map is framed around the space that is left.
+          if (this.layout.isMobile()) this.layout.close('animals');
+          this.mapControls.fit();
+        });
+      }
+    }, { injector: this.injector });
+
+    effect(() => {
+      this.mapState.setStreamProgress(deck.progress());
     }, { injector: this.injector });
 
     let firstRun = true;
@@ -217,6 +246,11 @@ export class MapboxComponent implements OnInit {
         return;
       }
       this.mapState.setStreamStatus(status);
+      if (status !== 'streaming') {
+        this.mapState.setStreamProgress(null);
+        if (status === 'standby' && this.autoFit === 'end') untracked(() => this.mapControls.fit());
+        this.autoFit = null;
+      }
       if (status === 'error') this.openSnackBar('Error retrieving events.');
       if (status === 'standby') this.announceResult(deck.summary().numberOfIndividuals);
     }, { injector: this.injector });
@@ -229,17 +263,18 @@ export class MapboxComponent implements OnInit {
     }
     // On a phone the sheet would hide the result, so it gets out of the way.
     if (this.layout.isMobile()) this.layout.close('animals');
-    // The display settings are offered, not opened: they would cover the map the user just asked to see.
+    // The track style panel is offered, not opened: they would cover the map the user just asked to see.
     const message = `Events found for ${numberOfIndividuals} animal(s).`;
     untracked(() => toast(message, this.layout.isOpen('display')
       ? undefined
-      : { action: { label: 'Display settings', onClick: () => this.layout.open('display') } }));
+      : { action: { label: 'Track style', onClick: () => this.layout.open('display') } }));
   }
 
   private loadEvents(request: TrackRequest): void {
     if (!this.deck) {
       return;
     }
+    this.autoFit = 'first';
     this.deck.loadData(request);
   }
 
@@ -266,7 +301,7 @@ export class MapboxComponent implements OnInit {
   /** Runs for every style that loads: terrain for basemaps without it built in, and the study markers. */
   private restoreAfterStyleChange(map: mapboxgl.Map): void {
     if (!this.mapStyle.bakedIn()) this.applyTerrain(map, this.mapStyle.terrain());
-    if (this.studyCollection) setSourceLayers(map, this.studyCollection, STUDIES_SOURCE, this.mapState.pointsVisible());
+    if (this.studyCollection) setSourceLayers(map, this.studyCollection, STUDIES_SOURCE, this.mapState.pointsVisible(), this.markerOutline());
   }
 
   private applyTerrain(map: mapboxgl.Map, enabled: boolean): void {
@@ -280,6 +315,10 @@ export class MapboxComponent implements OnInit {
   private openSnackBar(message: string): void {
     // Called from effects: the toaster reads and writes its own signals, which must not become the effect's dependencies.
     untracked(() => toast(message));
+  }
+
+  private markerOutline(): string {
+    return this.theme.resolved() === 'dark' ? '#ffffff' : '#1a2226';
   }
 
   private createPopupContent(study: StudyDTO): Node {

@@ -6,6 +6,8 @@ import { DisplayPanelComponent } from '../events/display-panel.component';
 import { LayoutStateService, PANEL_IDS } from '../services/layout-state.service';
 import { MapStateService } from '../services/map-state.service';
 import { AnimalsPanelComponent } from '../study-search/animals-panel.component';
+import { HintComponent } from '../shell/hint.component';
+import { LoadProgressComponent } from '../shell/load-progress.component';
 import { MapControlsComponent } from '../shell/map-controls.component';
 import { RailComponent } from '../shell/rail.component';
 import { StudiesPanelComponent } from '../study-search/studies-panel.component';
@@ -17,7 +19,7 @@ import { StudiesPanelComponent } from '../study-search/studies-panel.component';
 @Component({
   selector: 'app-tracker-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, MapboxComponent, RailComponent, MapControlsComponent, StudiesPanelComponent, AnimalsPanelComponent, DisplayPanelComponent, MapPanelComponent],
+  imports: [NgTemplateOutlet, HintComponent, LoadProgressComponent, MapboxComponent, RailComponent, MapControlsComponent, StudiesPanelComponent, AnimalsPanelComponent, DisplayPanelComponent, MapPanelComponent],
   template: `
     <main class="fixed inset-0 overflow-hidden bg-background">
       <app-mapbox />
@@ -37,6 +39,12 @@ import { StudiesPanelComponent } from '../study-search/studies-panel.component';
           </div>
           <div class="pointer-events-auto"><app-rail /></div>
         </div>
+        <div class="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-center gap-2">
+          <div class="pointer-events-auto"><app-load-progress /></div>
+          @if (layout.visiblePanels().length === 0) {
+            <div class="pointer-events-auto"><app-hint /></div>
+          }
+        </div>
         <div class="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-10"
           [class.hidden]="layout.visiblePanels().length > 0">
           <div class="pointer-events-auto"><app-map-controls /></div>
@@ -51,7 +59,13 @@ import { StudiesPanelComponent } from '../study-search/studies-panel.component';
             </div>
           }
           <div class="flex-1"></div>
-          <div class="pointer-events-auto self-end pb-9"><app-map-controls /></div>
+          <div class="pointer-events-none flex flex-col items-end justify-between gap-2">
+            <div class="pointer-events-auto"><app-load-progress /></div>
+            <div class="flex items-end gap-3 pb-9">
+              <div class="pointer-events-auto"><app-hint /></div>
+              <div class="pointer-events-auto"><app-map-controls /></div>
+            </div>
+          </div>
         </div>
       }
 

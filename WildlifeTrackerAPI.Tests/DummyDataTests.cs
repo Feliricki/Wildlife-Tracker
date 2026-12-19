@@ -125,6 +125,16 @@ public class DummyDataTests(DummyDataFactory factory) : IClassFixture<DummyDataF
     }
 
     [Fact]
+    public async Task EveryChunkSaysHowManySegmentsTheWholeRequestHas()
+    {
+        var chunks = await StreamAllAnimals(DummyCatalog.LongMigrationId);
+
+        var received = chunks.Sum(chunk => chunk.Features.Count);
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk => Assert.Equal(received, chunk.TotalSegments));
+    }
+
+    [Fact]
     public async Task TheRequestedTimeRangeLimitsTheSegments()
     {
         var all = (await StreamAllAnimals(DummyCatalog.LongMigrationId)).SelectMany(c => c.Features).ToList();

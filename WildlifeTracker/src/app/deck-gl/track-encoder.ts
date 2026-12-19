@@ -27,6 +27,7 @@ export function encodeTrackChunk(chunk: TrackChunk): Encoded | null {
     type: 'TrackChunk',
     individualLocalIdentifier: chunk.individualLocalIdentifier,
     length: chunk.segments.length,
+    totalSegments: chunk.totalSegments,
     positions,
     sourceTimestamps,
     details,
