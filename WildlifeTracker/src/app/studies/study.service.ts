@@ -34,7 +34,7 @@ export class StudyService {
     filterColumn?: string,
     filterQuery?: string
   ): Observable<PagedResult<StudyDTO>> {
-
+    console.log(`Searching with filterQuery ${filterQuery} and filterColumn ${filterColumn}`);
     const url = environment.baseUrl + "api/MoveBank/GetStudies";
     let parameters = new HttpParams()
       .set("pageIndex", pageIndex.toString())

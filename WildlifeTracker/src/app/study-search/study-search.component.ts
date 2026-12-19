@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideArrowDownAZ, lucideArrowUpAZ, lucideChevronLeft, lucideChevronRight, lucideChevronDown, lucideSearch, lucideX,
@@ -34,7 +34,7 @@ interface Stored {
 @Component({
   selector: 'app-study-search',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, NgIcon, HlmButton, HlmInput, HlmSpinner, HlmTooltip, StudyDetailsComponent],
+  imports: [ReactiveFormsModule, NgIcon, HlmButton, HlmInput, HlmSpinner, HlmTooltip, StudyDetailsComponent, FormsModule],
   viewProviders: [
     provideIcons({ lucideArrowDownAZ, lucideArrowUpAZ, lucideChevronLeft, lucideChevronRight, lucideChevronDown, lucideSearch, lucideX }),
   ],
@@ -42,7 +42,7 @@ interface Stored {
     <form class="flex items-center gap-1.5" role="search" (ngSubmit)="search()">
       <div class="relative flex-1">
         <ng-icon name="lucideSearch" class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
-        <input hlmInput class="h-8 pr-8 pl-8 text-[13px]" type="search" autocomplete="off" placeholder="Search studies"
+        <input hlmInput class="h-8 pr-8 pl-8 text-[13px]" type="search" autocomplete="on" placeholder="Search studies"
           aria-label="Search studies" [formControl]="query" (focus)="focused.set(true)" (blur)="closeSuggestions()" />
         @if (query.value) {
           <button hlmBtn variant="ghost" size="icon-xs" type="button" class="absolute top-1/2 right-1 -translate-y-1/2"
