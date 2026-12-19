@@ -10,7 +10,7 @@ import { StudyDTO } from '../../studies/study';
 // This component is registered as a custom element in app.component, since Mapbox popups take plain DOM.
 @Component({
   selector: 'app-info-window',
-  changeDetection: ChangeDetectionStrategy.Default,
+  changeDetection: ChangeDetectionStrategy.Eager,
   imports: [DatePipe, HlmButton],
   template: `
     @if (currentStudy; as study) {

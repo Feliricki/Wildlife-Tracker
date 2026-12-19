@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import {  Router, RouterLink } from '@angular/router';
 import { FormGroup, FormControl, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms';
 
@@ -17,6 +17,7 @@ import { PageComponent } from '../shell/page.component';
     selector: 'app-login',
     templateUrl: './login.component.html',
     viewProviders: [provideIcons({ lucideEye, lucideEyeOff })],
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [FormsModule, ReactiveFormsModule, NgIcon, HlmButton, HlmInput, PageComponent, RouterLink]
 })
 export class LoginComponent extends BaseFormDirective implements OnInit {

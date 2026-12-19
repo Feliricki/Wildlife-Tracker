@@ -1,4 +1,4 @@
-import { Component, Injector, OnInit, inject } from '@angular/core';
+import { Component, Injector, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { HlmToaster } from '@spartan-ng/helm/sonner';
 import { createCustomElement } from '@angular/elements';
@@ -12,6 +12,7 @@ import { filter } from 'rxjs';
 @Component({
   selector: 'app-root',
   template: `<router-outlet /><hlm-toaster position="bottom-center" />`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   imports: [
     RouterOutlet, HlmToaster,
   ]
