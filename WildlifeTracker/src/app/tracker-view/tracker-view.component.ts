@@ -1,135 +1,64 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { animate, style, transition, trigger, state } from '@angular/animations';
-import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
-import { Router } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
-import { MatRippleModule } from '@angular/material/core';
-import { MatRadioChange, MatRadioModule } from '@angular/material/radio';
-import { MatSidenavModule } from '@angular/material/sidenav';
-import { MatToolbarModule } from '@angular/material/toolbar';
-import { MatTooltipModule } from '@angular/material/tooltip';
-import { AuthService } from '../auth/auth.service';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { MapPanelComponent } from '../base-maps/map-panel.component';
 import { MapboxComponent } from '../base-maps/mapbox/mapbox.component';
-import { LAYER_INFO, LAYER_TYPES, LayerType } from '../deck-gl/layer-type';
-import { EventsPanelComponent } from '../events/events-panel.component';
-import { StudySearchComponent } from '../study-search/study-search.component';
-import { MapStateService } from '../services/map-state.service';
-import { OverlayStateService } from '../services/overlay-state.service';
+import { DisplayPanelComponent } from '../events/display-panel.component';
 import { LayoutStateService } from '../services/layout-state.service';
+import { MapStateService } from '../services/map-state.service';
+import { MapControlsComponent } from '../shell/map-controls.component';
+import { RailComponent } from '../shell/rail.component';
+import { StudiesPanelComponent } from '../study-search/studies-panel.component';
 
+/**
+ * The one screen of the app: the map fills it, and the rail, the panels and the map controls float on top.
+ * Nothing here scrolls; each panel scrolls inside itself.
+ */
 @Component({
-    selector: 'app-tracker-view',
-    templateUrl: './tracker-view.component.html',
-    styleUrls: ['./tracker-view.component.scss'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [
-        EventsPanelComponent,
-        MapboxComponent,
-        StudySearchComponent,
-        MatSidenavModule,
-        MatButtonModule,
-        MatIconModule,
-        MatToolbarModule,
-        MatMenuModule,
-        MatRippleModule,
-        MatTooltipModule,
-        MatRadioModule,
-    ],
-    animations: [
-        trigger('leftToggleClick', [
-            transition('void => *', [
-                style({ transform: 'translateX(-100%)' }),
-                animate('.3s ease-in'),
-            ]),
-        ]),
-        trigger('rightToggleClick', [
-            transition('void => *', [
-                style({ transform: 'translateX(100%)' }),
-                animate('.3s ease-in'),
-            ]),
-        ]),
-        trigger('leftPanelOpened', [
-            state('true', style({ left: 'calc(400px - 1.5em)' })),
-            state('false', style({ left: '.3em' })),
-            transition('true => false', [
-                animate('300ms cubic-bezier(0, 0, 0, 1)', style({ transform: 'translate(calc(-400px + 1.5em + .3em))' })),
-            ]),
-            transition('false => true', [
-                animate('325ms cubic-bezier(0, 0, 0, 1)', style({ transform: 'translate(calc(400px - 1.5em - .3em))' })),
-            ]),
-        ]),
-        trigger('rightPanelOpened', [
-            state("true", style({ right: "calc(800px - 30px)" })), // Adjusted to move button further right
-            state("false", style({ right: "0.3em" })), // Match left button's screen edge distance
-            transition('true => false', [
-                animate('300ms cubic-bezier(0, 0, 0, 1)')
-            ]),
-            transition('false => true', [
-                animate('325ms cubic-bezier(0, 0, 0, 1)')
-            ]),
-        ])
-    ]
+  selector: 'app-tracker-view',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MapboxComponent, RailComponent, MapControlsComponent, StudiesPanelComponent, DisplayPanelComponent, MapPanelComponent],
+  template: `
+    <main class="fixed inset-0 overflow-hidden bg-background">
+      <app-mapbox />
+
+      @if (layout.isMobile()) {
+        <div class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-2">
+          @if (layout.visiblePanels().length > 0) {
+            <div class="pointer-events-auto h-[55dvh]">
+              @for (panel of layout.visiblePanels(); track panel) {
+                @switch (panel) {
+                  @case ('studies') { <app-studies-panel /> }
+                  @case ('display') { <app-display-panel /> }
+                  @case ('map') { <app-map-panel /> }
+                }
+              }
+            </div>
+          }
+          <div class="pointer-events-auto"><app-rail /></div>
+        </div>
+        <div class="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-10"
+          [class.hidden]="layout.visiblePanels().length > 0">
+          <div class="pointer-events-auto"><app-map-controls /></div>
+        </div>
+      } @else {
+        <div class="pointer-events-none absolute inset-0 z-10 flex gap-2 p-2.5">
+          <div class="pointer-events-auto h-full"><app-rail /></div>
+          @for (panel of layout.visiblePanels(); track panel) {
+            <div class="pointer-events-auto max-h-full w-[340px] shrink-0" [class]="panel === 'studies' ? 'h-full' : 'self-start'">
+              @switch (panel) {
+                @case ('studies') { <app-studies-panel /> }
+                @case ('display') { <app-display-panel /> }
+                @case ('map') { <app-map-panel /> }
+              }
+            </div>
+          }
+          <div class="flex-1"></div>
+          <div class="pointer-events-auto self-end pb-9"><app-map-controls /></div>
+        </div>
+      }
+    </main>
+  `,
 })
 export class TrackerViewComponent {
-  private readonly ui = inject(LayoutStateService);
-  private readonly mapState = inject(MapStateService);
-  private readonly overlayState = inject(OverlayStateService);
-  private readonly breakpointObserver = inject(BreakpointObserver);
-  private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
-
-  readonly leftPanelOpen = this.ui.leftPanelOpen;
-  readonly rightPanelOpen = this.ui.rightPanelOpen;
-  readonly isSmallScreen = this.ui.isSmallScreen;
-  readonly isExtraSmallScreen = this.ui.isExtraSmallScreen;
-  readonly mapLoaded = this.mapState.mapLoaded;
-  readonly pointsVisible = this.mapState.pointsVisible;
-  readonly currentLayer = this.overlayState.currentLayer;
-  readonly isAdmin = inject(AuthService).isAdmin;
-
-  readonly markerToggleLabel = computed(() => (this.pointsVisible() ? 'Remove markers' : 'Add markers'));
-
-  readonly layerMenuOptions = LAYER_TYPES.map(type => ({ type, label: LAYER_INFO[type].label }));
-
-  constructor() {
-    this.breakpointObserver
-      .observe([Breakpoints.XSmall, Breakpoints.Small])
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(({ matches, breakpoints }) => {
-        this.ui.setScreenSize(matches, breakpoints[Breakpoints.XSmall]);
-        if (matches) this.ui.closeLeftPanel();
-      });
-  }
-
-  goTo(path: string): void {
-    this.router.navigate([path]);
-  }
-
-  selectLayer(change: MatRadioChange): void {
-    this.overlayState.setCurrentLayer(change.value as LayerType);
-  }
-
-  openLeftPanel(): void {
-    this.ui.openLeftPanel();
-  }
-
-  toggleLeftPanel(): void {
-    this.ui.toggleLeftPanel();
-  }
-
-  openRightPanel(): void {
-    this.ui.openRightPanel();
-  }
-
-  toggleRightPanel(): void {
-    this.ui.toggleRightPanel();
-  }
-
-  toggleMarkerVisibility(): void {
-    this.mapState.togglePointsVisibility();
-  }
-
+  protected readonly layout = inject(LayoutStateService);
+  protected readonly mapState = inject(MapStateService);
 }

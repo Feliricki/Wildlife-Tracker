@@ -1,20 +1,18 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, Injector, OnInit, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { MatButtonModule } from '@angular/material/button';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { toast } from '@spartan-ng/brain/sonner';
+import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { NgElement, WithProperties } from '@angular/elements';
 import mapboxgl, { GeoJSONSource, MapboxGeoJSONFeature } from 'mapbox-gl';
 import { DeckOverlayController } from '../../deck-gl/deck-overlay.controller';
+import { MapControlService } from '../../services/map-control.service';
 import { MapStateService } from '../../services/map-state.service';
+import { MapStyleService } from '../../services/map-style.service';
 import { OverlayStateService } from '../../services/overlay-state.service';
 import { TrackRequest } from '../../studies/track-request';
 import { StudyDTO } from '../../studies/study';
 import { StudyService } from '../../studies/study.service';
 import { InfoWindowComponent } from '../info-window/info-window.component';
-import { SnackbarComponent } from '../../shared/snackbar.component';
-import { HintControl } from './hint-control';
-import { MapboxStyleControl } from './mapbox-style-control';
 import { setSourceLayers } from './study-layers';
 
 type LoadState = 'initial' | 'loading' | 'loaded' | 'error';
@@ -22,21 +20,21 @@ type StudyFeature = MapboxGeoJSONFeature & GeoJSON.Feature<GeoJSON.Point, StudyD
 
 // A public (pk.) token: Mapbox meant these to ship in client code.
 const MAPBOX_TOKEN = 'pk.eyJ1IjoiZmVsaXJpY2tpIiwiYSI6ImNsdGRkMWppMDA1ODUyanBmNWczZnp1c20ifQ.efFPdWGtuf6qkLsCo9KlqQ';
-const MAP_STYLE = 'mapbox://styles/feliricki/cltqf12yx00p301p5dq5hcmiv';
+const DEM_SOURCE = 'mapbox-dem';
 const STUDIES_SOURCE = 'studies';
 
 @Component({
   selector: 'app-mapbox',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatProgressSpinnerModule, MatButtonModule],
+  imports: [HlmSpinner],
   templateUrl: './mapbox.component.html',
-  styleUrl: './mapbox.component.css',
 })
 export class MapboxComponent implements OnInit {
   private readonly mapState = inject(MapStateService);
   private readonly overlayState = inject(OverlayStateService);
   private readonly studyService = inject(StudyService);
-  private readonly snackbar = inject(MatSnackBar);
+  private readonly mapStyle = inject(MapStyleService);
+  private readonly mapControls = inject(MapControlService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -44,7 +42,7 @@ export class MapboxComponent implements OnInit {
 
   private map?: mapboxgl.Map;
   private deck?: DeckOverlayController;
-  private styleControl?: MapboxStyleControl;
+  private currentStyle?: string;
   private studyCollection?: GeoJSON.FeatureCollection<GeoJSON.Point, StudyDTO>;
   private studiesById = new Map<bigint, StudyDTO>();
   private hoveredClusterId: number | string | null = null;
@@ -57,9 +55,20 @@ export class MapboxComponent implements OnInit {
 
     effect(() => {
       const visible = this.mapState.pointsVisible();
+      untracked(() => this.setStudiesVisible(visible));
+    });
+
+    // A different basemap, or labels or terrain that are part of the style itself.
+    effect(() => {
+      const url = this.mapStyle.styleUrl();
+      untracked(() => this.changeStyle(url));
+    });
+
+    // Terrain of the basemaps that don't have it built in.
+    effect(() => {
+      const terrain = this.mapStyle.terrain();
       untracked(() => {
-        this.styleControl?.setStudiesVisibility(visible);
-        this.setStudiesVisible(visible);
+        if (this.map && !this.mapStyle.bakedIn()) this.applyTerrain(this.map, terrain);
       });
     });
 
@@ -77,6 +86,7 @@ export class MapboxComponent implements OnInit {
       .subscribe(request => this.loadEvents(request));
 
     this.destroyRef.onDestroy(() => {
+      this.mapControls.detach();
       this.deck?.destroy();
       this.map?.remove();
     });
@@ -98,14 +108,14 @@ export class MapboxComponent implements OnInit {
     this.loadState.set('loading');
     mapboxgl.accessToken = MAPBOX_TOKEN;
 
-    const map = new mapboxgl.Map({ container: 'map', style: MAP_STYLE, center: [0, 0] });
-    map
-      .addControl(new mapboxgl.NavigationControl())
-      .addControl(new mapboxgl.ScaleControl())
-      .addControl(new mapboxgl.GeolocateControl())
-      .addControl(new mapboxgl.FullscreenControl());
+    this.currentStyle = this.mapStyle.styleUrl();
+    const map = new mapboxgl.Map({ container: 'map', style: this.currentStyle, center: [0, 0] });
+    map.addControl(new mapboxgl.ScaleControl(), 'bottom-right');
     map.on('load', () => this.onMapLoaded(map));
+    // A new style starts without our sources and layers, so put them back.
+    map.on('style.load', () => this.restoreAfterStyleChange(map));
     this.map = map;
+    this.mapControls.attach(map, () => this.deck?.dataBounds() ?? null);
   }
 
   private onMapLoaded(map: mapboxgl.Map): void {
@@ -130,9 +140,7 @@ export class MapboxComponent implements OnInit {
     this.studiesById = spreadOverlappingStudies(collection);
     this.mapState.setStudies(this.studiesById);
 
-    this.styleControl = new MapboxStyleControl(collection);
-    map.addControl(this.styleControl, 'bottom-left').addControl(new HintControl(), 'bottom-left');
-    setSourceLayers(map, collection, STUDIES_SOURCE);
+    setSourceLayers(map, collection, STUDIES_SOURCE, this.mapState.pointsVisible());
     this.registerStudyInteractions(map);
   }
 
@@ -149,7 +157,7 @@ export class MapboxComponent implements OnInit {
 
     map.on('click', 'unclustered-point', e => {
       const [feature] = e.features as StudyFeature[];
-      new mapboxgl.Popup()
+      new mapboxgl.Popup({ className: 'study-popup', closeButton: false, maxWidth: '320px', offset: 12 })
         .setLngLat(feature.geometry.coordinates as [number, number])
         .setDOMContent(this.createPopupContent(feature.properties))
         .addTo(map);
@@ -225,14 +233,34 @@ export class MapboxComponent implements OnInit {
     this.map.easeTo({ center: [study.mainLocationLon ?? 0, study.mainLocationLat ?? 0], zoom: 14 });
   }
 
-  private openSnackBar(message: string, seconds = 2): void {
-    this.snackbar.openFromComponent(SnackbarComponent, { duration: seconds * 1000, data: message });
+  private changeStyle(url: string): void {
+    if (!this.map || url === this.currentStyle) return;
+    this.currentStyle = url;
+    this.map.setStyle(url);
+  }
+
+  /** Runs for every style that loads: terrain for basemaps without it built in, and the study markers. */
+  private restoreAfterStyleChange(map: mapboxgl.Map): void {
+    if (!this.mapStyle.bakedIn()) this.applyTerrain(map, this.mapStyle.terrain());
+    if (this.studyCollection) setSourceLayers(map, this.studyCollection, STUDIES_SOURCE, this.mapState.pointsVisible());
+  }
+
+  private applyTerrain(map: mapboxgl.Map, enabled: boolean): void {
+    if (!map.isStyleLoaded() && !map.getStyle()) return;
+    if (!map.getSource(DEM_SOURCE)) {
+      map.addSource(DEM_SOURCE, { type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1' });
+    }
+    map.setTerrain(enabled ? { source: DEM_SOURCE, exaggeration: 1 } : null);
+  }
+
+  private openSnackBar(message: string): void {
+    // Called from effects: the toaster reads and writes its own signals, which must not become the effect's dependencies.
+    untracked(() => toast(message));
   }
 
   private createPopupContent(study: StudyDTO): Node {
     const element = document.createElement('info-window-el') as NgElement & WithProperties<InfoWindowComponent>;
     element.currentStudy = study;
-    element.mapStateService = this.mapState;
     return element;
   }
 }

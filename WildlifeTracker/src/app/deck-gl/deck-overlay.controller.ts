@@ -69,6 +69,11 @@ export class DeckOverlayController {
     this.worker.postMessage(message);
   }
 
+  /** The box around the events on the map, or null when there are none. */
+  dataBounds(): [[number, number], [number, number]] | null {
+    return this.store.bounds();
+  }
+
   changeLayer(layerType: LayerType): void {
     if (this.layerType === layerType) return;
     this.layerType = layerType;

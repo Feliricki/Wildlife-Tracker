@@ -35,6 +35,19 @@ export class TrackStore {
     return encoded === undefined ? undefined : this.decoder.decode(new Uint8Array(encoded));
   }
 
+  /** The box around every event, as [[west, south], [east, north]], or null with no events. */
+  bounds(): [[number, number], [number, number]] | null {
+    if (this.points.length === 0) return null;
+    let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
+    for (const { location: [lon, lat] } of this.points) {
+      if (lon < west) west = lon;
+      if (lon > east) east = lon;
+      if (lat < south) south = lat;
+      if (lat > north) north = lat;
+    }
+    return [[west, south], [east, north]];
+  }
+
   get isEmpty(): boolean {
     return this.chunks.length === 0;
   }

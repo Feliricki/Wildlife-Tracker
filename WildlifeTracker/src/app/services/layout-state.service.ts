@@ -1,49 +1,55 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 
-/** Which side panels are open and how big the screen is. */
+/** The panels the rail opens. */
+export type PanelId = 'studies' | 'display' | 'map';
+
+export const PANEL_IDS: readonly PanelId[] = ['studies', 'display', 'map'];
+
+/** Two panels fit side by side from this width up. */
+export const TWO_PANEL_MIN_WIDTH = 1100;
+/** Below this width the rail becomes a bottom bar and panels become sheets. */
+export const MOBILE_MAX_WIDTH = 767;
+
+/**
+ * Which panels are open and how big the screen is.
+ *
+ * Wide screens can show two panels at once, the newest next to the older one.
+ * Narrower screens show one, and phones show it as a bottom sheet.
+ */
 @Injectable({ providedIn: 'root' })
 export class LayoutStateService {
-  private readonly _leftPanelOpen = signal(false);
-  private readonly _rightPanelOpen = signal(false);
-  private readonly _isSmallScreen = signal(false);
-  private readonly _isExtraSmallScreen = signal(false);
+  /** Open panels, oldest first. */
+  private readonly _openPanels = signal<readonly PanelId[]>(['studies']);
+  private readonly _width = signal(typeof window === 'undefined' ? 1280 : window.innerWidth);
 
-  readonly leftPanelOpen = this._leftPanelOpen.asReadonly();
-  readonly rightPanelOpen = this._rightPanelOpen.asReadonly();
-  readonly isSmallScreen = this._isSmallScreen.asReadonly();
-  readonly isExtraSmallScreen = this._isExtraSmallScreen.asReadonly();
+  readonly openPanels = this._openPanels.asReadonly();
+  readonly isMobile = computed(() => this._width() <= MOBILE_MAX_WIDTH);
+  readonly canShowTwoPanels = computed(() => this._width() >= TWO_PANEL_MIN_WIDTH);
+  readonly maxPanels = computed(() => (this.canShowTwoPanels() ? 2 : 1));
 
-  openLeftPanel(): void {
-    this._leftPanelOpen.set(true);
-  }
+  /** The panels that fit, newest first kept; a screen that shrinks hides the oldest. */
+  readonly visiblePanels = computed(() => this._openPanels().slice(-this.maxPanels()));
 
-  closeLeftPanel(): void {
-    this._leftPanelOpen.set(false);
-  }
-
-  toggleLeftPanel(): void {
-    this._leftPanelOpen.update(open => !open);
-  }
-
-  openRightPanel(): void {
-    this._rightPanelOpen.set(true);
-  }
-
-  closeRightPanel(): void {
-    this._rightPanelOpen.set(false);
-  }
-
-  toggleRightPanel(): void {
-    this._rightPanelOpen.update(open => !open);
-  }
-
-  setScreenSize(isSmall: boolean, isExtraSmall: boolean): void {
-    this._isSmallScreen.set(isSmall);
-    this._isExtraSmallScreen.set(isExtraSmall);
-
-    // Both panels don't fit on a small screen.
-    if (isSmall && this._leftPanelOpen() && this._rightPanelOpen()) {
-      this._rightPanelOpen.set(false);
+  constructor() {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', () => this._width.set(window.innerWidth));
     }
+  }
+
+  isOpen(panel: PanelId): boolean {
+    return this.visiblePanels().includes(panel);
+  }
+
+  toggle(panel: PanelId): void {
+    if (this.isOpen(panel)) this.close(panel);
+    else this.open(panel);
+  }
+
+  open(panel: PanelId): void {
+    this._openPanels.update(open => [...open.filter(id => id !== panel), panel].slice(-2));
+  }
+
+  close(panel: PanelId): void {
+    this._openPanels.update(open => open.filter(id => id !== panel));
   }
 }

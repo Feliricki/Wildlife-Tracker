@@ -1,21 +1,16 @@
-<div id="map">
-</div>
+<div id="map" class="absolute inset-0"></div>
 
-@switch(loadState()){
-
-@case('initial'){
-<div class="button-container">
-  <button mat-raised-button (click)="initializeMap()">Load Map</button>
-</div>
-}
-
-@case('loading'){
-<div class="spinner-container">
-  <mat-spinner id="spinner"></mat-spinner>
-</div>
-}
-
-@case('error'){
-<span>Error loading base map.</span>
-}
+@switch (loadState()) {
+  @case ('loading') {
+    <div class="pointer-events-none absolute inset-0 grid place-items-center">
+      <hlm-spinner class="size-6 text-muted-foreground" />
+    </div>
+  }
+  @case ('error') {
+    <div class="absolute inset-0 grid place-items-center p-4">
+      <p class="rounded-lg border bg-card px-4 py-3 text-sm text-card-foreground">
+        The map could not be loaded. Reload the page to try again.
+      </p>
+    </div>
+  }
 }

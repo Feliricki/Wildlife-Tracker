@@ -86,7 +86,8 @@ async function startStream(request: Extract<WorkerRequest, { type: 'Stream' }>['
 
 function hubUrl(): string {
   return isDevMode()
-    ? 'https://localhost:4200/api/MoveBank-Hub'
+    // The dev server proxies /api, so use whatever address the page itself was opened from.
+    ? `${self.location.origin}/api/MoveBank-Hub`
     : 'https://api.wildlife-tracker.com/api/MoveBank-Hub';
 }
 

@@ -60,7 +60,9 @@ export function setSourceLayers(
         2,
         0
       ],
-      'circle-stroke-color': '#ffffff'
+      'circle-stroke-color': '#ffffff',
+      // Styles with lighting (the dark ones) would otherwise dim these to near black.
+      'circle-emissive-strength': 1
     }
   });
 
@@ -83,7 +85,8 @@ export function setSourceLayers(
         '#ffffff', // White text for magenta and purple clusters
         100,
         '#ffffff'
-      ]
+      ],
+      'text-emissive-strength': 1
     }
   });
 
@@ -93,10 +96,11 @@ export function setSourceLayers(
     source: source,
     filter: ["!", ["has", "point_count"]],
     paint: {
-      'circle-color': '#7A0403', // Plasma: Deep, dark red for individual markers
+      'circle-color': '#e0613a', // Warm orange: readable on both the dark and the light basemaps
       'circle-radius': 8,
       'circle-stroke-width': 2,
-      'circle-stroke-color': '#fff' // white outline
+      'circle-stroke-color': '#fff', // white outline
+      'circle-emissive-strength': 1
     },
   });
 }

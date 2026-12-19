@@ -32,10 +32,35 @@ export interface ColorControl extends ControlBase {
   kind: 'color';
 }
 
-export type Control = SliderControl | SelectControl | ColorControl;
+/** An on/off switch. */
+export interface SwitchControl extends ControlBase {
+  kind: 'switch';
+  /** Shown until the user flips it. Off when missing. */
+  defaultValue?: boolean;
+}
+
+/** A free text field. */
+export interface TextControl extends ControlBase {
+  kind: 'text';
+  placeholder?: string;
+}
+
+/** A number box, for values that don't suit a slider. */
+export interface NumberControl extends ControlBase {
+  kind: 'number';
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+}
+
+export type Control = SliderControl | SelectControl | ColorControl | SwitchControl | TextControl | NumberControl;
 
 export const isSlider = (control: Control): control is SliderControl => control.kind === 'slider';
 export const isSelect = (control: Control): control is SelectControl => control.kind === 'select';
+export const isSwitch = (control: Control): control is SwitchControl => control.kind === 'switch';
+export const isText = (control: Control): control is TextControl => control.kind === 'text';
+export const isNumber = (control: Control): control is NumberControl => control.kind === 'number';
 export const isColor = (control: Control): control is ColorControl => control.kind === 'color';
 
 /** Colors offered for the aggregation layers. */
@@ -53,7 +78,7 @@ const UNITS = [
 export const CONTROLS: Readonly<Record<LayerCategory, readonly Control[]>> = {
   path: [
     { kind: 'select', field: 'widthUnits', label: 'Units', options: UNITS },
-    { kind: 'select', field: 'toggleTooltip', label: 'Tooltip', options: [{ label: 'On', value: true }, { label: 'Off', value: false }] },
+    { kind: 'switch', field: 'toggleTooltip', label: 'Tooltip', defaultValue: true },
     { kind: 'slider', field: 'widthScale', label: 'Width', min: 0, max: 20 },
     { kind: 'slider', field: 'widthMinPixels', label: 'Min Width', min: 0, max: 20, unit: 'px' },
     { kind: 'slider', field: 'opacity', label: 'Opacity', min: 0, max: 1, step: 0.01, percent: true },

@@ -1,9 +1,9 @@
 import { Component, Injector, OnInit, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { NavBarComponent } from './nav-bar/nav-bar.component';
+import { HlmToaster } from '@spartan-ng/helm/sonner';
 import { createCustomElement } from '@angular/elements';
 import { InfoWindowComponent } from './base-maps/info-window/info-window.component';
-import { MapboxStyleControlsComponent } from './base-maps/mapbox/style-controls/mapbox-style-controls.component';
+import { ThemeService } from './services/theme.service';
 import { LumaDeviceService } from './services/luma-device.service';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
 import { filter } from 'rxjs';
@@ -11,15 +11,16 @@ import { filter } from 'rxjs';
 
 @Component({
   selector: 'app-root',
-  templateUrl: './app.component.html',
-  styleUrls: ['./app.component.css'],
+  template: `<router-outlet /><hlm-toaster position="bottom-center" />`,
   imports: [
-    NavBarComponent, RouterOutlet,
+    RouterOutlet, HlmToaster,
   ]
 })
 export class AppComponent implements OnInit {
   private injector = inject(Injector);
   private lumaDeviceService = inject(LumaDeviceService);
+  // Created early so the saved theme is applied as soon as the app starts.
+  private readonly theme = inject(ThemeService);
 
 
   private swUpdate = inject(SwUpdate);
@@ -52,9 +53,6 @@ export class AppComponent implements OnInit {
     this.lumaDeviceService.initializeDevice();
     const infoWindowEl = createCustomElement(InfoWindowComponent, { injector: this.injector });
     customElements.define('info-window-el', infoWindowEl);
-
-    const styleControlsEl = createCustomElement(MapboxStyleControlsComponent, { injector: this.injector });
-    customElements.define('mapbox-style-controls-el', styleControlsEl);
   }
   title = 'Animal tracker';
 }
