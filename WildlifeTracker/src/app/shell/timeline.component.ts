@@ -6,7 +6,7 @@ import type { TimeWindow } from '../deck-gl/time-filter';
 import { LayoutStateService } from '../services/layout-state.service';
 import { MapStateService } from '../services/map-state.service';
 import { PlaybackService } from '../services/playback.service';
-import { SPEEDS, Speed, TRAILS, TrailId } from './playback-model';
+import { AUTO, TRAILS, TrailId } from './playback-model';
 import { OverlayStateService } from '../services/overlay-state.service';
 import { dragEnd, dragStart, effectiveWindow, fractionOf, nudge, pan, selectBetween, timeAt } from './timeline-model';
 
@@ -59,9 +59,10 @@ const THREE_DAYS = 3 * 86_400_000;
               <input type="range" class="h-1 min-w-24 flex-1 accent-[var(--highlight)]" aria-label="Playback position"
                 [min]="playback.range()?.[0] ?? 0" [max]="playback.range()?.[1] ?? 0" step="1" [value]="playback.time() ?? 0"
                 (input)="onSeek($event)" />
-              <select class="h-7 rounded-md border bg-background px-1 text-xs" aria-label="Playback speed" (change)="onSpeed($event)">
-                @for (speed of speeds; track speed) {
-                  <option [value]="speed" [selected]="speed === playback.speed()">{{ speed }}x</option>
+              <select class="h-7 max-w-36 rounded-md border bg-background px-1 text-xs" aria-label="Playback speed" (change)="onSpeed($event)">
+                <option [value]="auto" [selected]="playback.rateChoice() === auto">Auto ({{ playback.autoRate().label }})</option>
+                @for (rate of playback.rates(); track rate.id) {
+                  <option [value]="rate.id" [selected]="playback.rateChoice() === rate.id">{{ rate.label }}</option>
                 }
               </select>
               <select class="h-7 rounded-md border bg-background px-1 text-xs" aria-label="Trail length" (change)="onTrail($event)">
@@ -70,7 +71,7 @@ const THREE_DAYS = 3 * 86_400_000;
                 }
               </select>
               @if (playback.time(); as time) {
-                <span class="w-full text-[11px] tabular-nums text-muted-foreground">{{ moment(time) }}</span>
+                <span class="ml-auto text-[11px] tabular-nums text-muted-foreground">{{ moment(time) }}</span>
               }
             } @else {
               <span class="text-muted-foreground">Playback starts once every event has arrived…</span>
@@ -133,7 +134,7 @@ const THREE_DAYS = 3 * 86_400_000;
 export class TimelineComponent {
   protected readonly state = inject(MapStateService);
   protected readonly playback = inject(PlaybackService);
-  protected readonly speeds = SPEEDS;
+  protected readonly auto = AUTO;
   protected readonly trails = TRAILS;
   private readonly overlay = inject(OverlayStateService);
   private readonly layout = inject(LayoutStateService);
@@ -196,7 +197,7 @@ export class TimelineComponent {
   }
 
   protected onSpeed(event: Event): void {
-    this.playback.speed.set(Number((event.target as HTMLSelectElement).value) as Speed);
+    this.playback.rateChoice.set((event.target as HTMLSelectElement).value);
   }
 
   protected onTrail(event: Event): void {

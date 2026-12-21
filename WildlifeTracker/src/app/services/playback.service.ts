@@ -1,7 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { PlaybackFrame } from '../deck-gl/deck-overlay.controller';
 import { LayerType } from '../deck-gl/layer-type';
-import { TrailId, Speed, advance, clampTime, resumeFrom, trailLength } from '../shell/playback-model';
+import { AUTO, Rate, TrailId, advance, autoRate, clampTime, ratesFor, resumeFrom, trailLength } from '../shell/playback-model';
 import { MapStateService } from './map-state.service';
 import { OverlayStateService } from './overlay-state.service';
 
@@ -14,7 +14,8 @@ export class PlaybackService {
   private readonly map = inject(MapStateService);
   private readonly overlay = inject(OverlayStateService);
 
-  readonly speed = signal<Speed>(1);
+  /** A rate's id, or Auto. */
+  readonly rateChoice = signal<string>(AUTO);
   readonly trail = signal<TrailId>('medium');
   private readonly _playing = signal(false);
   readonly playing = this._playing.asReadonly();
@@ -33,10 +34,19 @@ export class PlaybackService {
     const extent = this.map.timeExtent();
     return extent ? [extent.start, extent.end] : null;
   });
-  readonly trailMs = computed(() => {
-    const extent = this.map.timeExtent();
-    return extent ? trailLength(this.trail(), extent) : 0;
+  /** The rates worth offering: those that last a few seconds at least over the range. */
+  readonly rates = computed(() => {
+    const range = this.range();
+    return ratesFor(range ? range[1] - range[0] : 0);
   });
+  /** What Auto comes to: the pace at which a typical animal's track takes about 40 seconds. */
+  readonly autoRate = computed(() => autoRate(this.map.eventSummary()?.spans.values() ?? [], this.rates()));
+  /** The rate in use: the one chosen, if the range still allows it, else Auto's. */
+  readonly rate = computed<Rate>(() => {
+    const choice = this.rateChoice();
+    return choice === AUTO ? this.autoRate() : this.rates().find(rate => rate.id === choice) ?? this.autoRate();
+  });
+  readonly trailMs = computed(() => trailLength(this.trail(), this.rate()));
 
   /** What the map is told: null until there is something to play. */
   readonly frame = computed<PlaybackFrame | null>(() => {
@@ -102,7 +112,7 @@ export class PlaybackService {
 
     const seconds = this.last === undefined ? 0 : Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    const next = advance(time, seconds, this.speed(), range);
+    const next = advance(time, seconds, this.rate().msPerSecond, range);
     this._time.set(next.time);
     if (next.ended) this.pause();
     else this.raf = requestAnimationFrame(this.tick);
