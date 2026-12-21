@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCircleUser, lucideEllipsis, lucideExternalLink, lucideInfo, lucideLogIn, lucideMoon, lucideShieldCheck, lucideSun } from '@ng-icons/lucide';
+import { lucideCircleUser, lucideEllipsis, lucidePanelLeftClose, lucideExternalLink, lucideInfo, lucideLogIn, lucideMoon, lucideShieldCheck, lucideSun } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { AuthService } from '../auth/auth.service';
@@ -22,7 +22,7 @@ const GITHUB_URL = 'https://github.com/Feliricki/Wildlife-Tracker';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgIcon, HlmButton, HlmTooltip],
   viewProviders: [
-    provideIcons({ ...PANEL_ICONS, lucideCircleUser, lucideEllipsis, lucideExternalLink, lucideInfo, lucideLogIn, lucideMoon, lucideShieldCheck, lucideSun }),
+    provideIcons({ ...PANEL_ICONS, lucideCircleUser, lucideEllipsis, lucidePanelLeftClose, lucideExternalLink, lucideInfo, lucideLogIn, lucideMoon, lucideShieldCheck, lucideSun }),
   ],
   template: `
     <nav
@@ -51,6 +51,13 @@ const GITHUB_URL = 'https://github.com/Feliricki/Wildlife-Tracker';
 
       @if (!layout.isMobile()) {
         <span class="flex-1"></span>
+      }
+
+      @if (!layout.isMobile() && layout.visiblePanels().length > 0) {
+        <button hlmBtn variant="ghost" size="icon-sm" type="button" hlmTooltip="Close all panels (Esc)" position="right"
+          aria-label="Close all panels" aria-keyshortcuts="Escape" (click)="layout.closeAll()">
+          <ng-icon name="lucidePanelLeftClose" />
+        </button>
       }
 
       <div class="relative">
@@ -117,9 +124,16 @@ export class RailComponent {
     if (this.menuOpen() && !this.host.nativeElement.contains(event.target as Node)) this.menuOpen.set(false);
   }
 
-  @HostListener('document:keydown.escape')
-  protected onEscape(): void {
-    this.menuOpen.set(false);
+  /** Escape closes the menu if it is open, and otherwise all the panels. It leaves alone any Escape meant for a field or a popup. */
+  @HostListener('document:keydown.escape', ['$event'])
+  protected onEscape(event: Event): void {
+    if (this.menuOpen()) {
+      this.menuOpen.set(false);
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (event.defaultPrevented || target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+    this.layout.closeAll();
   }
 
   /** A dot on a rail icon: a study is waiting in Animals, or the new tracks can be restyled. */

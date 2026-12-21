@@ -26,7 +26,11 @@ export class LayoutStateService {
   private readonly _openPanels = signal<readonly PanelId[]>(storedPanels());
   private readonly _width = signal(typeof window === 'undefined' ? 1280 : window.innerWidth);
 
+  /** True while the interface is tucked away to leave only the map. Not remembered between visits. */
+  private readonly _cleanView = signal(false);
+
   readonly openPanels = this._openPanels.asReadonly();
+  readonly cleanView = this._cleanView.asReadonly();
   readonly isMobile = computed(() => this._width() <= MOBILE_MAX_WIDTH);
   readonly canShowTwoPanels = computed(() => this._width() >= TWO_PANEL_MIN_WIDTH);
   readonly maxPanels = computed(() => (this.canShowTwoPanels() ? 2 : 1));
@@ -68,6 +72,15 @@ export class LayoutStateService {
 
   open(panel: PanelId): void {
     this._openPanels.update(open => [...open.filter(id => id !== panel), panel].slice(-this.maxPanels()));
+  }
+
+  closeAll(): void {
+    this._openPanels.set([]);
+  }
+
+  /** Hides or brings back the rail, the panels and the legend, leaving the map and its own controls. */
+  toggleCleanView(): void {
+    this._cleanView.update(clean => !clean);
   }
 
   close(panel: PanelId): void {

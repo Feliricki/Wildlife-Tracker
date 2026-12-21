@@ -1,7 +1,6 @@
 import { ArcLayer, LineLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers';
 import { ContourLayer, HeatmapLayer, ScreenGridLayer } from '@deck.gl/aggregation-layers';
 import type { Layer } from '@deck.gl/core';
-import type { Color } from '@deck.gl/core';
 import { ColorBy, ColorOf, isPerSegment } from './color-by';
 import { colorsFor } from './individual-colors';
 import { LAYER_DEFAULTS } from './layer-defaults';
@@ -15,8 +14,6 @@ type RowRange = { startRow: number; endRow: number };
 export interface LayerColors {
   mode: ColorBy;
   of: ColorOf;
-  /** Colors the user picked for single animals. */
-  overrides: ReadonlyMap<string, Color>;
   /** One color per segment of a chunk, for the modes that have that. */
   segments: (chunkIndex: number) => Uint8Array | undefined;
 }
@@ -102,8 +99,8 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
       });
     }
     case LayerType.Scatterplot: {
-      // Without a mode of its own, the dots keep the single color from the Track style panel, unless the animal has its own.
-      const own = colors === undefined || colors.mode === 'individual' ? colors?.overrides.get(lines.individualLocalIdentifier) : pair[0];
+      // The dots are colored like the tracks. A single color saved by an earlier version of the Track style panel is ignored.
+      const { getFillColor: _saved, ...options } = userOptions as Record<string, unknown>;
       return new ScatterplotLayer({
         id,
         data: withColors(pointsOf(lines), perSegment, ['getFillColor']),
@@ -111,8 +108,8 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
         autoHighlight: true,
         pickable: true,
         ...LAYER_DEFAULTS[type],
-        ...userOptions,
-        ...(own ? { getFillColor: own } : {}),
+        ...options,
+        getFillColor: pair[0],
       });
     }
     default:

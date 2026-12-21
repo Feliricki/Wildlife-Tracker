@@ -9,7 +9,6 @@ import type { ControlChange, LayerOverrides } from './layer-control-change';
 import { ColorBy, ColorOf } from './color-by';
 import { colorsFor } from './individual-colors';
 import { createLayers, LayerColors } from './layer-factory';
-import type { Color } from '@deck.gl/core';
 import { LayerType, layerCategory } from './layer-type';
 import { renderTooltip } from './tooltip';
 import { TrackStore } from './track-store';
@@ -52,7 +51,6 @@ export class DeckOverlayController {
   private hidden: ReadonlySet<string> = new Set();
   private colorMode: ColorBy = 'individual';
   private colorOf: ColorOf = colorsFor;
-  private colorOverrides: ReadonlyMap<string, Color> = new Map();
 
   constructor(
     private readonly map: mapboxgl.Map,
@@ -100,10 +98,9 @@ export class DeckOverlayController {
   }
 
   /** How the tracks are colored. `colorOf` gives each animal its color; the segment modes color every segment instead. */
-  setColoring(mode: ColorBy, colorOf: ColorOf, overrides: ReadonlyMap<string, Color>): void {
+  setColoring(mode: ColorBy, colorOf: ColorOf): void {
     this.colorMode = mode;
     this.colorOf = colorOf;
-    this.colorOverrides = overrides;
     this.render();
   }
 
@@ -140,7 +137,6 @@ export class DeckOverlayController {
     const colors: LayerColors = {
       mode: this.colorMode,
       of: this.colorOf,
-      overrides: this.colorOverrides,
       segments: index => (this.colorMode === 'speed' || this.colorMode === 'month' ? this.store.segmentColors(index, this.colorMode) : undefined),
     };
     this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors }, this.overrides);

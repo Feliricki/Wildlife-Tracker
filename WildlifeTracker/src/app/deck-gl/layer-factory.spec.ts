@@ -43,6 +43,31 @@ describe('createLayers', () => {
   });
 });
 
+describe('scatterplot colors', () => {
+  const colorOf = (id: string) => (id === 'A' ? [[1, 2, 3, 255], [4, 5, 6, 255]] : [[7, 8, 9, 255], [7, 8, 9, 255]]) as never;
+
+  it('colors the dots of each animal like its track', () => {
+    const colors = { mode: 'individual' as const, of: colorOf, segments: () => undefined };
+    const [layer] = createLayers(LayerType.Scatterplot, { chunks: [lines], points, colors }, none);
+    expect((layer.props as unknown as { getFillColor: unknown }).getFillColor).toEqual([1, 2, 3, 255]);
+  });
+
+  it('ignores a single color saved by an earlier version of the panel', () => {
+    const colors = { mode: 'individual' as const, of: colorOf, segments: () => undefined };
+    const saved = { path: {}, point: { getFillColor: [255, 0, 0, 255] as [number, number, number, number] }, aggregation: {} };
+    const [layer] = createLayers(LayerType.Scatterplot, { chunks: [lines], points, colors }, saved);
+    expect((layer.props as unknown as { getFillColor: unknown }).getFillColor).toEqual([1, 2, 3, 255]);
+  });
+
+  it('adds a color for every dot when the mode has one', () => {
+    const perSegment = new Uint8Array(16);
+    const colors = { mode: 'speed' as const, of: colorOf, segments: () => perSegment };
+    const [layer] = createLayers(LayerType.Scatterplot, { chunks: [lines], points, colors }, none);
+    const data = layer.props.data as unknown as { attributes: { getFillColor: { value: Uint8Array } } };
+    expect(data.attributes.getFillColor.value).toBe(perSegment);
+  });
+});
+
 describe('parseLayerId', () => {
   it('reads the type and chunk index back', () => {
     expect(parseLayerId('PathLayer-12')).toEqual({ type: 'PathLayer', index: 12 });

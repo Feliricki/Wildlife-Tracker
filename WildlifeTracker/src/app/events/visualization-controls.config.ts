@@ -86,7 +86,6 @@ export const CONTROLS: Readonly<Record<LayerCategory, readonly Control[]>> = {
   ],
   point: [
     { kind: 'select', field: 'radiusUnits', label: 'Units', options: UNITS },
-    { kind: 'color', field: 'getFillColor', label: 'Color' },
     { kind: 'slider', field: 'getRadius', label: 'Radius', min: 0, max: 1000 },
     { kind: 'slider', field: 'radiusMinPixels', label: 'Min Radius', min: 0, max: 20, unit: 'px' },
     { kind: 'slider', field: 'opacity', label: 'Opacity', min: 0, max: 1, step: 0.01, percent: true },
