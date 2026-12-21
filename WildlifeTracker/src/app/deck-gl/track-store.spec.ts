@@ -11,7 +11,7 @@ function chunk(individual: string, west: number, segments = 2): TrackChunkMessag
   return {
     type: 'TrackChunk', individualLocalIdentifier: individual, length: segments, totalSegments: segments,
     positions: { size: 2, value: positions.buffer },
-    sourceTimestamps: attribute(two), levels: new Uint8Array(segments).buffer,
+    sourceTimestamps: attribute(two), levels: new Uint8Array(segments).buffer, pathKeeps: { indices: new Uint32Array(0).buffer, offsets: new Uint32Array(9).buffer },
     details: {
       sourceTimestamps: attribute(two), destinationTimestamps: attribute(two),
       distanceKm: attribute(two), distanceTravelledKm: attribute(two),

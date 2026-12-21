@@ -10,6 +10,7 @@ const lines: TrackLines = {
   positions: { size: 2, value: new Float32Array([0, 0, 1, 0, 1, 0, 2, 1, 2, 1, 3, 1]) },
   times: new Float32Array([10, 11, 12, 13]),
   pointFilter: new Float32Array([10, 0, 11, 0, 12, 0]),
+  pathKeeps: { indices: new Uint32Array(0), offsets: new Uint32Array(9) },
 };
 const DAY = 86_400_000;
 const points: EventPoint[] = [

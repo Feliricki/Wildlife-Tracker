@@ -48,8 +48,10 @@ function pointFilter(window: TimeWindow | null | undefined, lod: number | undefi
   return { extensions: [POINT_FILTER], filterEnabled: true, filterRange: [[from, to], [0, lod ?? MAX_LOD_LEVEL]] };
 }
 
-function timeFilter(window: TimeWindow | null | undefined) {
-  if (window == null && !filterUsed) return {};
+// Path layers can't take the extension after they exist (their filter values never arrive and everything is hidden),
+// so they always carry it. Lines and arcs pick it up later without trouble.
+function timeFilter(window: TimeWindow | null | undefined, always: boolean) {
+  if (window == null && !filterUsed && !always) return {};
   filterUsed = true;
   return { extensions: [TIME_FILTER], filterEnabled: window != null, filterRange: filterRange(window ?? null) };
 }
@@ -76,11 +78,12 @@ export function createLayers(type: LayerType, input: LayerInput, overrides: Laye
   }
   // Hidden animals keep their layers (so picking indexes stay valid); the layers just aren't drawn.
   return input.chunks.map((chunk, index) =>
-    createTrackLayer(type, chunk, index, { visible: !hidden.has(chunk.individualLocalIdentifier), ...timeFilter(input.window), ...userOptions }, input.colors, input));
+    createTrackLayer(type, chunk, index, { visible: !hidden.has(chunk.individualLocalIdentifier), ...timeFilter(input.window, type === LayerType.Path), ...userOptions }, input.colors, input));
 }
 
 function createTrackLayer(type: LayerType, lines: TrackLines, index: number, userOptions: object, colors?: LayerColors, input?: LayerInput): Layer {
   const id = layerId(type, index);
+  const lod = input?.lod ?? MAX_LOD_LEVEL;
   const pair = (colors?.of ?? colorsFor)(lines.individualLocalIdentifier);
   // A color for every segment, when the mode has one. These are binary attributes, which deck.gl prefers to the accessors below.
   const perSegment = colors !== undefined && isPerSegment(colors.mode) ? colors.segments(index) : undefined;
@@ -116,7 +119,7 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
       const [color] = pair;
       return new PathLayer({
         id,
-        data: withColors(pathOf(lines), perSegment, ['getColor']),
+        data: withColors(pathOf(lines, lod), perSegment && thinned(perSegment, lines, lod), ['getColor']),
         // Each chunk is one open path, so deck.gl needn't check whether it closes into a loop.
         _pathType: 'open',
         getColor: color,
@@ -208,33 +211,62 @@ function pointsOf(lines: TrackLines) {
   return data;
 }
 
-const pathData = new WeakMap<TrackLines, ReturnType<typeof path>>();
+const pathData = new WeakMap<TrackLines, ReturnType<typeof path>[]>();
 
-/** One continuous path through the whole chunk, so joints are drawn properly instead of as separate segments. */
-function pathOf(lines: TrackLines) {
-  let data = pathData.get(lines);
-  if (data === undefined) pathData.set(lines, (data = path(lines)));
-  return data;
+/**
+ * One continuous path through the whole chunk, so joints are drawn properly instead of as separate segments.
+ * Zoomed out, only the vertices that matter at that zoom are kept (see PathKeeps); each level is built when first needed.
+ */
+function pathOf(lines: TrackLines, level: number) {
+  let levels = pathData.get(lines);
+  if (levels === undefined) pathData.set(lines, (levels = []));
+  return (levels[level] ??= path(lines, keptAt(lines, level)));
+}
+
+/** The vertices drawn at a level, or undefined for all of them. */
+function keptAt(lines: TrackLines, level: number): Uint32Array | undefined {
+  if (level >= MAX_LOD_LEVEL) return undefined;
+  const { indices, offsets } = lines.pathKeeps;
+  return indices.subarray(offsets[level], offsets[level + 1]);
+}
+
+const thinnedColors = new WeakMap<Uint8Array, (Uint8Array | undefined)[]>();
+
+/** The colors of the vertices that are kept at a level. The same array comes back for the same colors and level. */
+function thinned(colors: Uint8Array, lines: TrackLines, level: number): Uint8Array {
+  const kept = keptAt(lines, level);
+  if (kept === undefined) return colors;
+  let levels = thinnedColors.get(colors);
+  if (levels === undefined) thinnedColors.set(colors, (levels = []));
+  if (levels[level] === undefined) {
+    const picked = new Uint8Array(kept.length * 4);
+    kept.forEach((vertex, i) => picked.set(colors.subarray(vertex * 4, vertex * 4 + 4), i * 4));
+    levels[level] = picked;
+  }
+  return levels[level]!;
 }
 
 /**
  * The chunk's segments share their end points (each one starts where the last ended), so the path is every
  * segment's start plus the end of the last one.
  */
-function path(lines: TrackLines) {
+function path(lines: TrackLines, kept?: Uint32Array) {
   const { value } = lines.positions;
-  const vertices = new Float32Array((lines.length + 1) * 2);
-  for (let i = 0; i < lines.length; i++) {
-    vertices[i * 2] = value[i * 4];
-    vertices[i * 2 + 1] = value[i * 4 + 1];
-  }
+  const count = kept?.length ?? lines.length + 1;
+  const vertices = new Float32Array(count * 2);
+  const times = kept === undefined ? lines.times : new Float32Array(count);
   const last = lines.length * 4;
-  vertices[lines.length * 2] = value[last - 2];
-  vertices[lines.length * 2 + 1] = value[last - 1];
+  for (let i = 0; i < count; i++) {
+    const vertex = kept === undefined ? i : kept[i];
+    const atEnd = vertex === lines.length;
+    vertices[i * 2] = atEnd ? value[last - 2] : value[vertex * 4];
+    vertices[i * 2 + 1] = atEnd ? value[last - 1] : value[vertex * 4 + 1];
+    if (kept !== undefined) times[i] = lines.times[vertex];
+  }
   return {
     length: 1,
     startIndices: new Uint32Array([0]),
-    attributes: { getPath: { value: vertices, size: 2 }, getFilterValue: { value: lines.times, size: 1 } },
+    attributes: { getPath: { value: vertices, size: 2 }, getFilterValue: { value: times, size: 1 } },
   };
 }
 

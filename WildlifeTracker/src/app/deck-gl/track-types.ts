@@ -44,6 +44,8 @@ export interface TrackChunkMessage {
   sourceTimestamps: TransferableAttribute;
   /** The level of detail of each segment's start point (see point-lod.ts). */
   levels: ArrayBufferLike;
+  /** Which vertices of the chunk's path to draw at each level of detail (see PathKeeps in point-lod.ts). */
+  pathKeeps: { indices: ArrayBufferLike; offsets: ArrayBufferLike };
   /** What the tooltip of each segment shows. Every array has two values per segment, one for each vertex. */
   details: SegmentDetailsMessage;
 }
@@ -73,6 +75,8 @@ export interface TrackLines {
   times: Float32Array;
   /** Time and level of detail of each segment's start point, two numbers per point, for the dots. */
   pointFilter: Float32Array;
+  /** Which vertices of the path stay at each level of detail below the finest. */
+  pathKeeps: { indices: Uint32Array; offsets: Uint32Array };
 }
 
 export type WorkerRequest =

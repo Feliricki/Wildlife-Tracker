@@ -58,7 +58,7 @@ export class DeckOverlayController {
     const lod = lodCeiling(this.map.getZoom());
     if (lod === this.lod) return;
     this.lod = lod;
-    if (this.layerType === LayerType.Scatterplot) this.scheduleRender(false);
+    if (this.layerType === LayerType.Scatterplot || this.layerType === LayerType.Path) this.scheduleRender(false);
   };
   private pendingSummary: ReturnType<typeof setTimeout> | undefined;
   private pendingRender: ReturnType<typeof setTimeout> | number | undefined;

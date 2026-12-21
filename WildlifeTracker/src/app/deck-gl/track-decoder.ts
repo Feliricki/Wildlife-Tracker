@@ -16,6 +16,7 @@ export function toTrackLines(message: TrackChunkMessage): TrackLines {
     positions: { size: message.positions.size, value: new Float32Array(message.positions.value) },
     times,
     pointFilter,
+    pathKeeps: { indices: new Uint32Array(message.pathKeeps.indices), offsets: new Uint32Array(message.pathKeeps.offsets) },
   };
 }
 

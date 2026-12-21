@@ -1,6 +1,6 @@
 import { geojsonToBinary } from '@loaders.gl/gis';
 import type { BinaryAttribute } from '@loaders.gl/schema';
-import type { PointLod } from './point-lod';
+import { PointLod, pathKeeps } from './point-lod';
 import type { TrackChunk, TrackChunkMessage, TransferableAttribute } from './track-types';
 
 type Encoded = [message: TrackChunkMessage, transfer: ArrayBufferLike[]];
@@ -17,7 +17,9 @@ export function encodeTrackChunk(chunk: TrackChunk, lod: PointLod): Encoded | nu
 
   const positions = toTransferable(lines.positions);
   const sourceTimestamps = toTransferable(lines.numericProps['sourceTimestamp']);
-  const levels = lod.levels(new Float32Array(positions.value), chunk.segments.length);
+  const floats = new Float32Array(positions.value);
+  const levels = lod.levels(floats, chunk.segments.length);
+  const keeps = pathKeeps(floats, chunk.segments.length);
   const details = {
     sourceTimestamps,
     destinationTimestamps: toTransferable(lines.numericProps['destinationTimestamp']),
@@ -33,11 +35,14 @@ export function encodeTrackChunk(chunk: TrackChunk, lod: PointLod): Encoded | nu
     positions,
     sourceTimestamps,
     levels: levels.buffer,
+    pathKeeps: { indices: keeps.indices.buffer, offsets: keeps.offsets.buffer },
     details,
   };
   return [message, [
     positions.value,
     levels.buffer,
+    keeps.indices.buffer,
+    keeps.offsets.buffer,
     details.sourceTimestamps.value,
     details.destinationTimestamps.value,
     details.distanceKm.value,
