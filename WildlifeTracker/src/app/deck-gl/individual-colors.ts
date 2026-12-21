@@ -1,6 +1,6 @@
 import type { Color } from '@deck.gl/core';
 
-type ColorPair = [source: Color, target: Color];
+export type ColorPair = [source: Color, target: Color];
 
 /**
  * Cool, well separated hues, mid-saturated so they read on both the dark and the light basemap. The warm colors (amber, orange)
@@ -20,7 +20,7 @@ const PALETTE: readonly [number, number, number][] = [
 const colorsByIndividual = new Map<string, ColorPair>();
 
 /** Arcs fade from the first color to a lighter shade of it. */
-function lighten([r, g, b]: readonly [number, number, number], amount: number): Color {
+export function lighten([r, g, b]: readonly [number, number, number], amount: number): Color {
   const mix = (channel: number) => Math.round(channel + (255 - channel) * amount);
   return [mix(r), mix(g), mix(b), 255];
 }
@@ -30,10 +30,15 @@ export function colorsFor(individual: string): ColorPair {
   let colors = colorsByIndividual.get(individual);
   if (colors === undefined) {
     const base = PALETTE[colorsByIndividual.size % PALETTE.length];
-    colors = [[...base, 255], lighten(base, 0.35)];
+    colors = pairOf(base);
     colorsByIndividual.set(individual, colors);
   }
   return colors;
+}
+
+/** The two colors of an arc that starts as the given color. */
+export function pairOf(base: readonly [number, number, number]): ColorPair {
+  return [[...base, 255], lighten(base, 0.35)];
 }
 
 export function clearIndividualColors(): void {

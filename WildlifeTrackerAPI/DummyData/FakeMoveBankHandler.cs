@@ -49,6 +49,8 @@ public class FakeMoveBankHandler : HttpMessageHandler
                     Id = animal.Id,
                     LocalIdentifier = animal.Name,
                     TaxonCanonicalName = study.Taxon,
+                    Sex = animal.Id % 3 == 0 ? null : animal.Id % 2 == 0 ? "f" : "m",
+                    NickName = animal.Id % 4 == 0 ? $"Nick {animal.Id % 100}" : null,
                     TimeStampStart = DummyStudy.Start.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
                     TimeStampEnd = (DummyStudy.Start + study.Interval * Math.Max(0, animal.FixCount - 1)).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
                     NumberOfEvents = animal.FixCount,

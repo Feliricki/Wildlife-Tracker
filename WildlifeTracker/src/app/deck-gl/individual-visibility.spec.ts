@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isolated, toggled } from './individual-visibility';
+import { allHidden, everyoneHidden, groupToggled, isolated, toggled } from './individual-visibility';
 
 describe('toggled', () => {
   it('hides a visible animal and shows a hidden one', () => {
@@ -27,5 +27,23 @@ describe('isolated', () => {
 
   it('isolates a hidden animal by showing it and hiding the rest', () => {
     expect([...isolated(all, new Set(['b']), 'b')].sort()).toEqual(['a', 'c']);
+  });
+});
+
+describe('hiding everyone and groups', () => {
+  it('hides every animal and knows when nobody is shown', () => {
+    const hidden = allHidden(['a', 'b']);
+    expect(everyoneHidden(['a', 'b'], hidden)).toBe(true);
+    expect(everyoneHidden(['a', 'b', 'c'], hidden)).toBe(false);
+  });
+
+  it('hides a group, and shows it again once it is all hidden', () => {
+    const hidden = groupToggled(new Set(['x']), ['a', 'b']);
+    expect([...hidden].sort()).toEqual(['a', 'b', 'x']);
+    expect([...groupToggled(hidden, ['a', 'b'])]).toEqual(['x']);
+  });
+
+  it('hides the rest of a half-hidden group instead of showing it', () => {
+    expect([...groupToggled(new Set(['a']), ['a', 'b'])].sort()).toEqual(['a', 'b']);
   });
 });

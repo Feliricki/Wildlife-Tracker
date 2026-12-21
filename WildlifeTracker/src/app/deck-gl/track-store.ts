@@ -1,3 +1,4 @@
+import { ColorBy, segmentColorBuffer } from './color-by';
 import { toEventPoints, toSegmentDetails, toTrackLines } from './track-decoder';
 import type { EventPoint, SegmentDetails, TrackChunkMessage, TrackLines } from './track-types';
 
@@ -38,6 +39,8 @@ export class TrackStore {
 
   individuals = new Set<string>();
   eventCount = 0;
+  /** Colors of each segment for the modes that need them, per chunk. Built when first asked for. */
+  private readonly segmentColorCache = new Map<'speed' | 'month', (Uint8Array | undefined)[]>();
 
   add(message: TrackChunkMessage): void {
     this.chunks = [...this.chunks, toTrackLines(message)];
@@ -50,6 +53,18 @@ export class TrackStore {
 
     this.individuals.add(message.individualLocalIdentifier);
     this.eventCount += message.length;
+  }
+
+  /** One RGBA color per segment of a chunk (and one more for the last vertex), cached for as long as the chunk is. */
+  segmentColors(chunkIndex: number, mode: Extract<ColorBy, 'speed' | 'month'>): Uint8Array | undefined {
+    const chunk = this.chunks[chunkIndex];
+    const details = this.details[chunkIndex];
+    if (!chunk || !details) return undefined;
+
+    let perChunk = this.segmentColorCache.get(mode);
+    if (!perChunk) this.segmentColorCache.set(mode, (perChunk = []));
+    return (perChunk[chunkIndex] ??= segmentColorBuffer(
+      mode, details.sourceTimestamps, details.destinationTimestamps, details.distanceKm, chunk.length));
   }
 
   /** What to show for a segment, or undefined if there is no such segment. */
@@ -115,5 +130,6 @@ export class TrackStore {
     this.lastAddedRows = undefined;
     this.individuals = new Set();
     this.eventCount = 0;
+    this.segmentColorCache.clear();
   }
 }

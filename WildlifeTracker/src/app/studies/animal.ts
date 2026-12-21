@@ -83,3 +83,13 @@ export function mergeAnimals(individuals: readonly IndividualJsonDTO[], tags: re
   }
   return [...byIdentifier.values()];
 }
+
+export type Sex = 'female' | 'male' | 'unknown';
+
+/** Movebank writes the sex as "f", "female", "m", "male", "u", or anything else; this sorts it into three. */
+export function normalizeSex(value: string | undefined): Sex {
+  const first = value?.trim().toLowerCase()[0];
+  if (first === 'f') return 'female';
+  if (first === 'm') return 'male';
+  return 'unknown';
+}

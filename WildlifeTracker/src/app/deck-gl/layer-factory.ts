@@ -1,6 +1,8 @@
 import { ArcLayer, LineLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers';
 import { ContourLayer, HeatmapLayer, ScreenGridLayer } from '@deck.gl/aggregation-layers';
 import type { Layer } from '@deck.gl/core';
+import type { Color } from '@deck.gl/core';
+import { ColorBy, ColorOf, isPerSegment } from './color-by';
 import { colorsFor } from './individual-colors';
 import { LAYER_DEFAULTS } from './layer-defaults';
 import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
@@ -9,12 +11,23 @@ import type { EventPoint, TrackLines } from './track-types';
 
 type RowRange = { startRow: number; endRow: number };
 
+/** How the tracks are colored: one color per animal, or a color for every segment. */
+export interface LayerColors {
+  mode: ColorBy;
+  of: ColorOf;
+  /** Colors the user picked for single animals. */
+  overrides: ReadonlyMap<string, Color>;
+  /** One color per segment of a chunk, for the modes that have that. */
+  segments: (chunkIndex: number) => Uint8Array | undefined;
+}
+
 interface LayerInput {
   chunks: TrackLines[];
   points: EventPoint[];
   lastAddedRows?: RowRange;
   /** Animals the user switched off in the legend. */
   hidden?: ReadonlySet<string>;
+  colors?: LayerColors;
 }
 
 /** Layer ids are `<type>-<chunk index>`; the tooltip reads them back. */
@@ -39,17 +52,20 @@ export function createLayers(type: LayerType, input: LayerInput, overrides: Laye
   }
   // Hidden animals keep their layers (so picking indexes stay valid); the layers just aren't drawn.
   return input.chunks.map((chunk, index) =>
-    createTrackLayer(type, chunk, index, { visible: !hidden.has(chunk.individualLocalIdentifier), ...userOptions }));
+    createTrackLayer(type, chunk, index, { visible: !hidden.has(chunk.individualLocalIdentifier), ...userOptions }, input.colors));
 }
 
-function createTrackLayer(type: LayerType, lines: TrackLines, index: number, userOptions: object): Layer {
+function createTrackLayer(type: LayerType, lines: TrackLines, index: number, userOptions: object, colors?: LayerColors): Layer {
   const id = layerId(type, index);
+  const pair = (colors?.of ?? colorsFor)(lines.individualLocalIdentifier);
+  // A color for every segment, when the mode has one. These are binary attributes, which deck.gl prefers to the accessors below.
+  const perSegment = colors !== undefined && isPerSegment(colors.mode) ? colors.segments(index) : undefined;
   switch (type) {
     case LayerType.Arc: {
-      const [sourceColor, targetColor] = colorsFor(lines.individualLocalIdentifier);
+      const [sourceColor, targetColor] = pair;
       return new ArcLayer({
         id,
-        data: segmentEndpointsOf(lines),
+        data: withColors(segmentEndpointsOf(lines), perSegment, ['getSourceColor', 'getTargetColor']),
         getSourceColor: sourceColor,
         getTargetColor: targetColor,
         colorFormat: 'RGBA',
@@ -60,10 +76,10 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
       });
     }
     case LayerType.Line: {
-      const [color] = colorsFor(lines.individualLocalIdentifier);
+      const [color] = pair;
       return new LineLayer({
         id,
-        data: segmentEndpointsOf(lines),
+        data: withColors(segmentEndpointsOf(lines), perSegment, ['getColor']),
         getColor: color,
         colorFormat: 'RGBA',
         autoHighlight: true,
@@ -73,10 +89,10 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
       });
     }
     case LayerType.Path: {
-      const [color] = colorsFor(lines.individualLocalIdentifier);
+      const [color] = pair;
       return new PathLayer({
         id,
-        data: pathOf(lines),
+        data: withColors(pathOf(lines), perSegment, ['getColor']),
         getColor: color,
         colorFormat: 'RGBA',
         autoHighlight: true,
@@ -85,16 +101,20 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
         ...userOptions,
       });
     }
-    case LayerType.Scatterplot:
+    case LayerType.Scatterplot: {
+      // Without a mode of its own, the dots keep the single color from the Track style panel, unless the animal has its own.
+      const own = colors === undefined || colors.mode === 'individual' ? colors?.overrides.get(lines.individualLocalIdentifier) : pair[0];
       return new ScatterplotLayer({
         id,
-        data: pointsOf(lines),
+        data: withColors(pointsOf(lines), perSegment, ['getFillColor']),
         radiusScale: 30,
         autoHighlight: true,
         pickable: true,
         ...LAYER_DEFAULTS[type],
         ...userOptions,
+        ...(own ? { getFillColor: own } : {}),
       });
+    }
     default:
       throw new Error(`${type} is not a per-track layer`);
   }
@@ -189,6 +209,26 @@ function path(lines: TrackLines) {
     startIndices: new Uint32Array([0]),
     attributes: { getPath: { value: vertices, size: 2 } },
   };
+}
+
+type ColorableData = { attributes: object };
+const coloredData = new WeakMap<Uint8Array, WeakMap<object, object>>();
+
+/**
+ * The data with a color per segment added as binary attributes. The result is remembered for each pair of data and
+ * colors, because a new data object would make deck.gl upload everything again.
+ */
+function withColors<T extends ColorableData>(data: T, colors: Uint8Array | undefined, names: string[]): T {
+  if (colors === undefined) return data;
+  let perData = coloredData.get(colors);
+  if (!perData) coloredData.set(colors, (perData = new WeakMap()));
+  let merged = perData.get(data) as T | undefined;
+  if (merged === undefined) {
+    const attribute = { value: colors, size: 4, normalized: true };
+    merged = { ...data, attributes: { ...data.attributes, ...Object.fromEntries(names.map(name => [name, attribute])) } };
+    perData.set(data, merged);
+  }
+  return merged;
 }
 
 let lastFilter: { points: EventPoint[]; hidden: string; result: EventPoint[] } | undefined;

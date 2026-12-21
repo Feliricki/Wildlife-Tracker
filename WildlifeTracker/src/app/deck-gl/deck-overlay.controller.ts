@@ -6,7 +6,10 @@ import type { TrackRequest } from '../studies/track-request';
 import type { EventSummary } from '../events/event-summary';
 import { clearIndividualColors } from './individual-colors';
 import type { ControlChange, LayerOverrides } from './layer-control-change';
-import { createLayers } from './layer-factory';
+import { ColorBy, ColorOf } from './color-by';
+import { colorsFor } from './individual-colors';
+import { createLayers, LayerColors } from './layer-factory';
+import type { Color } from '@deck.gl/core';
 import { LayerType, layerCategory } from './layer-type';
 import { renderTooltip } from './tooltip';
 import { TrackStore } from './track-store';
@@ -47,6 +50,9 @@ export class DeckOverlayController {
   private overrides: LayerOverrides = { path: {}, point: {}, aggregation: {} };
   private tooltipEnabled = true;
   private hidden: ReadonlySet<string> = new Set();
+  private colorMode: ColorBy = 'individual';
+  private colorOf: ColorOf = colorsFor;
+  private colorOverrides: ReadonlyMap<string, Color> = new Map();
 
   constructor(
     private readonly map: mapboxgl.Map,
@@ -88,8 +94,17 @@ export class DeckOverlayController {
   }
 
   /** The box around the events on the map, or null when there are none. */
-  dataBounds(): [[number, number], [number, number]] | null {
-    return this.store.bounds(this.hidden);
+  dataBounds(only?: string): [[number, number], [number, number]] | null {
+    if (only === undefined) return this.store.bounds(this.hidden);
+    return this.store.bounds(new Set([...this.store.individuals].filter(individual => individual !== only)));
+  }
+
+  /** How the tracks are colored. `colorOf` gives each animal its color; the segment modes color every segment instead. */
+  setColoring(mode: ColorBy, colorOf: ColorOf, overrides: ReadonlyMap<string, Color>): void {
+    this.colorMode = mode;
+    this.colorOf = colorOf;
+    this.colorOverrides = overrides;
+    this.render();
   }
 
   changeLayer(layerType: LayerType): void {
@@ -122,7 +137,13 @@ export class DeckOverlayController {
   }
 
   private render(): void {
-    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden }, this.overrides);
+    const colors: LayerColors = {
+      mode: this.colorMode,
+      of: this.colorOf,
+      overrides: this.colorOverrides,
+      segments: index => (this.colorMode === 'speed' || this.colorMode === 'month' ? this.store.segmentColors(index, this.colorMode) : undefined),
+    };
+    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors }, this.overrides);
     this.overlay?.setProps({ layers: this.layers });
   }
 

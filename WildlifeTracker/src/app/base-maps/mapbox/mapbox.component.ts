@@ -17,6 +17,7 @@ import { InfoWindowComponent } from '../info-window/info-window.component';
 import { describeFailure, describeNoEvents } from '../../deck-gl/stream-messages';
 import { setMarkerOutline, setSourceLayers } from './study-layers';
 import { ThemeService } from '../../services/theme.service';
+import { makeColorResolver } from '../../deck-gl/color-by';
 
 type LoadState = 'initial' | 'loading' | 'loaded' | 'error';
 type StudyFeature = MapboxGeoJSONFeature & GeoJSON.Feature<GeoJSON.Point, StudyDTO>;
@@ -137,7 +138,7 @@ export class MapboxComponent implements OnInit {
     // A new style starts without our sources and layers, so put them back.
     map.on('style.load', () => this.restoreAfterStyleChange(map));
     this.map = map;
-    this.mapControls.attach(map, () => this.deck?.dataBounds() ?? null);
+    this.mapControls.attach(map, only => this.deck?.dataBounds(only) ?? null);
   }
 
   private onMapLoaded(map: mapboxgl.Map): void {
@@ -242,6 +243,12 @@ export class MapboxComponent implements OnInit {
     }, { injector: this.injector });
 
     effect(() => {
+      const mode = this.overlayState.colorBy();
+      const overrides = this.mapState.colorOverrides();
+      deck.setColoring(mode, makeColorResolver(mode, this.mapState.animalDetails(), overrides), overrides);
+    }, { injector: this.injector });
+
+    effect(() => {
       this.mapState.setStreamProgress(deck.progress());
     }, { injector: this.injector });
 
@@ -291,6 +298,7 @@ export class MapboxComponent implements OnInit {
     this.lastRequest = request;
     this.mapState.setStreamIssue(null);
     this.mapState.showAllIndividuals();
+    this.mapState.clearColorOverrides();
     this.deck.loadData(request);
   }
 

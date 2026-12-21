@@ -2,7 +2,9 @@ import { Injectable, effect, signal, untracked } from '@angular/core';
 import { EventSummary } from '../events/event-summary';
 import { StreamStatus } from '../deck-gl/deck-overlay.controller';
 import { StudyDTO } from '../studies/study';
-import { isolated, toggled } from '../deck-gl/individual-visibility';
+import { allHidden, groupToggled, isolated, toggled } from '../deck-gl/individual-visibility';
+import type { Color } from '@deck.gl/core';
+import type { Animal } from '../studies/animal';
 import { readStored, writeStored } from './persistence';
 
 const STORAGE_KEY = 'wt.view';
@@ -28,6 +30,8 @@ export class MapStateService {
   private readonly _catalog = signal<ReadonlyMap<bigint, StudyDTO>>(new Map());
   private readonly _hiddenIndividuals = signal<ReadonlySet<string>>(new Set());
   private readonly _revealedStudy = signal<StudyDTO | null>(null);
+  private readonly _animalDetails = signal<ReadonlyMap<string, Animal>>(new Map());
+  private readonly _colorOverrides = signal<ReadonlyMap<string, Color>>(new Map());
 
   readonly studies = this._studies.asReadonly();
   /** Every study that has a marker on the map (not just the page the list shows). */
@@ -46,6 +50,10 @@ export class MapStateService {
   readonly pointsVisible = this._pointsVisible.asReadonly();
   /** Animals the user switched off in the legend. They stay loaded, they just aren't drawn. */
   readonly hiddenIndividuals = this._hiddenIndividuals.asReadonly();
+  /** What is known about the animals on the map (sex, species, dates), by identifier. Set when the events are requested. */
+  readonly animalDetails = this._animalDetails.asReadonly();
+  /** Colors the user picked for single animals. */
+  readonly colorOverrides = this._colorOverrides.asReadonly();
   /** A study the user picked on the map, which the study list should show. The list takes it with consumeReveal. */
   readonly revealedStudy = this._revealedStudy.asReadonly();
 
@@ -63,6 +71,34 @@ export class MapStateService {
   isolateIndividual(individual: string): void {
     const all = this._eventSummary()?.currentIndividuals ?? [];
     this._hiddenIndividuals.update(hidden => isolated(all, hidden, individual));
+  }
+
+  /** Hides every animal on the map, or shows them all if none is shown. */
+  hideAllIndividuals(): void {
+    this._hiddenIndividuals.set(allHidden(this._eventSummary()?.currentIndividuals ?? []));
+  }
+
+  /** Hides a group of animals, or shows the group again when it is all hidden. */
+  toggleGroup(group: readonly string[]): void {
+    this._hiddenIndividuals.update(hidden => groupToggled(hidden, group));
+  }
+
+  setAnimalDetails(animals: readonly Animal[]): void {
+    this._animalDetails.set(new Map(animals.map(animal => [animal.localIdentifier, animal])));
+  }
+
+  /** Gives an animal its own color, or takes it back to the automatic one when `color` is null. */
+  setColorOverride(individual: string, color: Color | null): void {
+    this._colorOverrides.update(current => {
+      const next = new Map(current);
+      if (color === null) next.delete(individual);
+      else next.set(individual, color);
+      return next;
+    });
+  }
+
+  clearColorOverrides(): void {
+    if (this._colorOverrides().size > 0) this._colorOverrides.set(new Map());
   }
 
   showAllIndividuals(): void {

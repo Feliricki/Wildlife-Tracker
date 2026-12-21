@@ -141,6 +141,10 @@ export class AnimalsPanelComponent {
       Options: { EventProfile: selection.profile, TimestampStart: selection.start, TimestampEnd: selection.end },
     };
 
+    // What is known about these animals goes to the legend and to the colors by sex and species.
+    const chosen = new Set(selection.identifiers);
+    this.mapState.setAnimalDetails(this.animals().filter(animal => chosen.has(animal.localIdentifier)));
+
     // Ignore repeated clicks for a moment.
     this.isSubmitting = true;
     this.overlayState.requestEvents(request);

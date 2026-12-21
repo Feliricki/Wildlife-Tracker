@@ -14,3 +14,22 @@ export function isolated(all: Iterable<string>, hidden: ReadonlySet<string>, ind
   const alreadyAlone = others.every(id => hidden.has(id)) && !hidden.has(individual);
   return alreadyAlone ? new Set() : new Set(others);
 }
+
+/** Hides every animal. */
+export function allHidden(all: Iterable<string>): Set<string> {
+  return new Set(all);
+}
+
+/** True when nobody in the list is shown. */
+export function everyoneHidden(all: Iterable<string>, hidden: ReadonlySet<string>): boolean {
+  for (const id of all) if (!hidden.has(id)) return false;
+  return true;
+}
+
+/** Hides a group of animals, or shows them all again if they were all hidden already. */
+export function groupToggled(hidden: ReadonlySet<string>, group: readonly string[]): Set<string> {
+  const next = new Set(hidden);
+  if (everyoneHidden(group, hidden)) for (const id of group) next.delete(id);
+  else for (const id of group) next.add(id);
+  return next;
+}
