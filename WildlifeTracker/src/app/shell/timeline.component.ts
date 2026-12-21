@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronDown, lucideChevronUp, lucideClock } from '@ng-icons/lucide';
+import { lucideChevronDown, lucideChevronUp, lucideClock, lucidePause, lucidePlay, lucideRotateCcw } from '@ng-icons/lucide';
 import { makeColorResolver, isPerSegment } from '../deck-gl/color-by';
 import type { TimeWindow } from '../deck-gl/time-filter';
 import { LayoutStateService } from '../services/layout-state.service';
 import { MapStateService } from '../services/map-state.service';
+import { PlaybackService } from '../services/playback.service';
+import { SPEEDS, Speed, TRAILS, TrailId } from './playback-model';
 import { OverlayStateService } from '../services/overlay-state.service';
 import { dragEnd, dragStart, effectiveWindow, fractionOf, nudge, pan, selectBetween, timeAt } from './timeline-model';
 
@@ -29,7 +31,7 @@ const THREE_DAYS = 3 * 86_400_000;
   selector: 'app-timeline',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgIcon],
-  viewProviders: [provideIcons({ lucideChevronDown, lucideChevronUp, lucideClock })],
+  viewProviders: [provideIcons({ lucideChevronDown, lucideChevronUp, lucideClock, lucidePause, lucidePlay, lucideRotateCcw })],
   template: `
     @if (extent(); as extent) {
       <section class="w-full rounded-xl border bg-card text-xs shadow-xl shadow-black/25" aria-label="Time window">
@@ -45,6 +47,37 @@ const THREE_DAYS = 3 * 86_400_000;
           }
         </header>
 
+        @if (playback.active()) {
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t px-3 py-1.5" role="group" aria-label="Playback">
+            @if (playback.ready()) {
+              <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md bg-highlight text-background hover:opacity-90"
+                [attr.aria-label]="playback.playing() ? 'Pause' : 'Play'" (click)="playback.toggle()">
+                <ng-icon [name]="playback.playing() ? 'lucidePause' : 'lucidePlay'" />
+              </button>
+              <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-muted" aria-label="Back to the start"
+                (click)="playback.restart()"><ng-icon name="lucideRotateCcw" /></button>
+              <input type="range" class="h-1 min-w-24 flex-1 accent-[var(--highlight)]" aria-label="Playback position"
+                [min]="playback.range()?.[0] ?? 0" [max]="playback.range()?.[1] ?? 0" step="1" [value]="playback.time() ?? 0"
+                (input)="onSeek($event)" />
+              <select class="h-7 rounded-md border bg-background px-1 text-xs" aria-label="Playback speed" (change)="onSpeed($event)">
+                @for (speed of speeds; track speed) {
+                  <option [value]="speed" [selected]="speed === playback.speed()">{{ speed }}x</option>
+                }
+              </select>
+              <select class="h-7 rounded-md border bg-background px-1 text-xs" aria-label="Trail length" (change)="onTrail($event)">
+                @for (trail of trails; track trail.id) {
+                  <option [value]="trail.id" [selected]="trail.id === playback.trail()">{{ trail.label }}</option>
+                }
+              </select>
+              @if (playback.time(); as time) {
+                <span class="w-full text-[11px] tabular-nums text-muted-foreground">{{ moment(time) }}</span>
+              }
+            } @else {
+              <span class="text-muted-foreground">Playback starts once every event has arrived…</span>
+            }
+          </div>
+        }
+
         @if (open()) {
           <div class="border-t px-3 pt-2 pb-2.5">
             <!-- The brush: the whole extent, with the window on it. -->
@@ -57,6 +90,10 @@ const THREE_DAYS = 3 * 86_400_000;
                   [attr.aria-valuemax]="extent.end" [attr.aria-valuenow]="shown()[0]" [attr.aria-valuetext]="date(shown()[0])"
                   class="absolute inset-y-0 w-2.5 -translate-x-1/2 cursor-ew-resize rounded-sm bg-highlight outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   [style.left.%]="left()" (keydown)="onKey($event, 'start')"></div>
+                @if (playhead() !== null) {
+                  <div class="pointer-events-none absolute inset-y-[-2px] w-0.5 -translate-x-1/2 rounded bg-foreground" aria-hidden="true"
+                    [style.left.%]="playhead()"></div>
+                }
                 <div data-grab="end" role="slider" tabindex="0" aria-label="End of the time window" [attr.aria-valuemin]="extent.start"
                   [attr.aria-valuemax]="extent.end" [attr.aria-valuenow]="shown()[1]" [attr.aria-valuetext]="date(shown()[1])"
                   class="absolute inset-y-0 w-2.5 -translate-x-1/2 cursor-ew-resize rounded-sm bg-highlight outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -71,6 +108,9 @@ const THREE_DAYS = 3 * 86_400_000;
             <div class="relative mt-1.5">
               <div class="pointer-events-none absolute inset-y-0 right-0 left-[5.5rem]" aria-hidden="true">
                 <div class="absolute inset-y-0 border-x border-highlight/60 bg-highlight/10" [style.left.%]="left()" [style.width.%]="width()"></div>
+                @if (playhead() !== null) {
+                  <div class="absolute inset-y-0 w-px bg-foreground/70" [style.left.%]="playhead()"></div>
+                }
               </div>
               <ul class="flex max-h-24 flex-col gap-1 overflow-y-auto" aria-label="When each animal was tracked">
                 @for (row of rows(); track row.id) {
@@ -92,6 +132,9 @@ const THREE_DAYS = 3 * 86_400_000;
 })
 export class TimelineComponent {
   protected readonly state = inject(MapStateService);
+  protected readonly playback = inject(PlaybackService);
+  protected readonly speeds = SPEEDS;
+  protected readonly trails = TRAILS;
   private readonly overlay = inject(OverlayStateService);
   private readonly layout = inject(LayoutStateService);
   private readonly track = viewChild<ElementRef<HTMLElement>>('track');
@@ -136,6 +179,29 @@ export class TimelineComponent {
         };
       });
   });
+
+  /** Where the playback clock is on the strip, as a percentage, or null when nothing is playing. */
+  protected readonly playhead = computed(() => {
+    const extent = this.extent();
+    const time = this.playback.time();
+    return extent && time !== null && this.playback.active() ? fractionOf(extent, time) * 100 : null;
+  });
+
+  protected moment(ms: number): string {
+    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(ms));
+  }
+
+  protected onSeek(event: Event): void {
+    this.playback.seek(Number((event.target as HTMLInputElement).value));
+  }
+
+  protected onSpeed(event: Event): void {
+    this.playback.speed.set(Number((event.target as HTMLSelectElement).value) as Speed);
+  }
+
+  protected onTrail(event: Event): void {
+    this.playback.trail.set((event.target as HTMLSelectElement).value as TrailId);
+  }
 
   protected date(ms: number): string {
     const extent = this.extent();

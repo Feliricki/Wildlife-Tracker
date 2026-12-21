@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLayers, parseLayerId } from './layer-factory';
+import { createLayers, isTripsLayer, parseLayerId } from './layer-factory';
 import { LayerType } from './layer-type';
 import type { EventPoint, TrackLines } from './track-types';
 
@@ -113,5 +113,31 @@ describe('scatterplot colors', () => {
 describe('parseLayerId', () => {
   it('reads the type and chunk index back', () => {
     expect(parseLayerId('PathLayer-12')).toEqual({ type: 'PathLayer', index: 12 });
+  });
+});
+
+describe('trips layer', () => {
+  const playback = { time: 1.5, trail: 2, times: () => new Float32Array([0, 1, 2, 3]), heads: [{ individual: 'A', position: [0, 0] as [number, number], state: 'active' as const }] };
+
+  it('shows only the faint tracks until there is a clock', () => {
+    const layers = createLayers(LayerType.Trips, { chunks: [lines], points }, none);
+    expect(layers.map(layer => layer.id)).toEqual(['ghost-0']);
+  });
+
+  it('adds a trips layer per animal and a dot for every head once there is a clock', () => {
+    const layers = createLayers(LayerType.Trips, { chunks: [lines], points, playback }, none);
+    expect(layers.map(layer => layer.id)).toEqual(['ghost-0', 'TripsLayer-0', 'trip-heads']);
+    const trips = layers.find(isTripsLayer)!;
+    const props = trips.props as unknown as { currentTime: number; trailLength: number; data: { attributes: { getTimestamps: { value: Float32Array } } } };
+    expect(props.currentTime).toBe(1.5);
+    expect(props.trailLength).toBe(2);
+    expect([...props.data.attributes.getTimestamps.value]).toEqual([0, 1, 2, 3]);
+  });
+
+  it('keeps the data of a trips layer between clocks, so moving the clock uploads nothing', () => {
+    const times = new Float32Array([0, 1, 2, 3]);
+    const first = createLayers(LayerType.Trips, { chunks: [lines], points, playback: { ...playback, times: () => times } }, none);
+    const second = createLayers(LayerType.Trips, { chunks: [lines], points, playback: { ...playback, time: 2, times: () => times } }, none);
+    expect(second.find(isTripsLayer)!.props.data).toBe(first.find(isTripsLayer)!.props.data);
   });
 });

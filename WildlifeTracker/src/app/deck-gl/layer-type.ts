@@ -9,6 +9,7 @@ export enum LayerType {
   ScreenGrid = 'ScreenGridLayer',
   Heatmap = 'HeatmapLayer',
   Contour = 'ContourLayer',
+  Trips = 'TripsLayer',
 }
 
 interface LayerInfo {
@@ -25,6 +26,7 @@ export const LAYER_INFO: Readonly<Record<LayerType, LayerInfo>> = {
   [LayerType.ScreenGrid]: { label: 'Screen Grid Layer', category: 'aggregation' },
   [LayerType.Heatmap]: { label: 'Heatmap Layer', category: 'aggregation' },
   [LayerType.Contour]: { label: 'Contour Layer', category: 'aggregation' },
+  [LayerType.Trips]: { label: 'Trips (playback)', category: 'path' },
 };
 
 export const LAYER_TYPES = Object.keys(LAYER_INFO) as LayerType[];

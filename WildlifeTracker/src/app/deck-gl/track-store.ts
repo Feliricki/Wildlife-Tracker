@@ -2,7 +2,8 @@ import { ColorBy, segmentColorBuffer } from './color-by';
 import { toEventPoints, toSegmentDetails, toTrackLines } from './track-decoder';
 import type { TimeSpan } from '../events/event-summary';
 import type { TimeWindow } from './time-filter';
-import type { EventPoint, SegmentDetails, TrackChunkMessage, TrackLines } from './track-types';
+import { toTripUnits } from './trip-units';
+import type { EventPoint, Head, SegmentDetails, TrackChunkMessage, TrackLines } from './track-types';
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -71,6 +72,71 @@ export class TrackStore {
     const own = this.spans.get(individual);
     this.spans.set(individual, { start: Math.min(own?.start ?? start, start), end: Math.max(own?.end ?? end, end) });
     this.extent = { start: Math.min(this.extent?.start ?? start, start), end: Math.max(this.extent?.end ?? end, end) };
+  }
+
+  /** Timestamps of each path vertex in trip units from an origin, built when first asked for. Reset when the origin changes. */
+  private trips: { origin: number; times: (Float32Array | undefined)[] } = { origin: NaN, times: [] };
+
+  /**
+   * When each vertex of a chunk's path is reached, in hours since `origin`. A Float32 can't hold milliseconds since 1970,
+   * so the layer counts from the start of the data instead.
+   */
+  tripTimes(chunkIndex: number, origin: number): Float32Array | undefined {
+    const chunk = this.chunks[chunkIndex];
+    const details = this.details[chunkIndex];
+    if (!chunk || !details || chunk.length === 0) return undefined;
+    if (this.trips.origin !== origin) this.trips = { origin, times: [] };
+
+    let times = this.trips.times[chunkIndex];
+    if (times === undefined) {
+      const n = chunk.length;
+      times = new Float32Array(n + 1);
+      for (let i = 0; i < n; i++) times[i] = toTripUnits(details.sourceTimestamps[i * 2], origin);
+      times[n] = toTripUnits(details.destinationTimestamps[(n - 1) * 2], origin);
+      this.trips.times[chunkIndex] = times;
+    }
+    return times;
+  }
+
+  /**
+   * Where every animal is at a moment. Animals on the move are `active` and sit between the two events around the time.
+   * Those not tracked yet wait at their first event (`before`), and those whose track is over rest at their last (`after`).
+   */
+  headsAt(time: number, hidden: ReadonlySet<string> = NONE): Head[] {
+    const heads: Head[] = [];
+    this.chunks.forEach((chunk, index) => {
+      const { individualLocalIdentifier: individual, length: n } = chunk;
+      const details = this.details[index];
+      if (n === 0 || !details || hidden.has(individual)) return;
+
+      const { value } = chunk.positions;
+      const start = details.sourceTimestamps[0];
+      const end = details.destinationTimestamps[(n - 1) * 2];
+      const span = this.spans.get(individual);
+
+      if (time < start) {
+        if (span?.start === start) heads.push({ individual, position: [value[0], value[1]], state: 'before' });
+      } else if (time > end) {
+        if (span?.end === end) heads.push({ individual, position: [value[n * 4 - 2], value[n * 4 - 1]], state: 'after' });
+      } else {
+        // The last segment that has started by `time`.
+        let low = 0, high = n - 1;
+        while (low < high) {
+          const middle = (low + high + 1) >> 1;
+          if (details.sourceTimestamps[middle * 2] <= time) low = middle; else high = middle - 1;
+        }
+        const from = details.sourceTimestamps[low * 2];
+        const to = details.destinationTimestamps[low * 2];
+        const share = to > from ? Math.min(1, Math.max(0, (time - from) / (to - from))) : 0;
+        const at = low * 4;
+        heads.push({
+          individual,
+          position: [value[at] + (value[at + 2] - value[at]) * share, value[at + 1] + (value[at + 3] - value[at + 1]) * share],
+          state: 'active',
+        });
+      }
+    });
+    return heads;
   }
 
   /** One RGBA color per segment of a chunk (and one more for the last vertex), cached for as long as the chunk is. */
@@ -152,5 +218,6 @@ export class TrackStore {
     this.spans = new Map();
     this.extent = null;
     this.segmentColorCache.clear();
+    this.trips = { origin: NaN, times: [] };
   }
 }

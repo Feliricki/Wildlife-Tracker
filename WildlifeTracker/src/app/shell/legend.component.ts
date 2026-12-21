@@ -217,7 +217,7 @@ export class LegendComponent {
   protected readonly allHidden = computed(() => this.animals().length > 0 && everyoneHidden(this.animals(), this.state.hiddenIndividuals()));
   /** Only the layers that draw tracks and dots take colors. */
   protected readonly colored = computed(() =>
-    [LayerType.Arc, LayerType.Line, LayerType.Path, LayerType.Scatterplot].includes(this.overlay.currentLayer()));
+    [LayerType.Arc, LayerType.Line, LayerType.Path, LayerType.Scatterplot, LayerType.Trips].includes(this.overlay.currentLayer()));
   protected readonly perSegment = computed(() => isPerSegment(this.colorBy()));
   private readonly resolve = computed(() => makeColorResolver(this.colorBy(), this.details(), this.state.colorOverrides(), this.overlay.uniformColor()));
   protected readonly key = computed(() => groupKey(this.colorBy(), this.details()));

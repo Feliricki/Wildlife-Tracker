@@ -36,7 +36,8 @@ function tooltipHtml(layerType: string, info: PickingInfo, chunkIndex: number, s
   switch (layerType) {
     case LayerType.Scatterplot:
       return `${title('Event')}${coordinates(info.coordinate?.at(0), info.coordinate?.at(1))}`;
-    case LayerType.Path: {
+    case LayerType.Path:
+    case LayerType.Trips: {
       const trail = store.trail(chunkIndex);
       return trail === undefined ? undefined : trailHtml(trail);
     }

@@ -20,6 +20,14 @@ export interface TrackChunk {
   totalSegments: number;
 }
 
+/** Where an animal is during playback. */
+export interface Head {
+  individual: string;
+  position: [longitude: number, latitude: number];
+  /** On the move, not tracked yet, or tracked no more. */
+  state: 'active' | 'before' | 'after';
+}
+
 /** A single event location, used by the aggregation layers. */
 export interface EventPoint {
   individual: string;

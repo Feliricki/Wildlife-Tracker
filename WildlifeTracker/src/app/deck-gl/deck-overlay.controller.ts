@@ -8,10 +8,11 @@ import { clearIndividualColors } from './individual-colors';
 import type { ControlChange, LayerOverrides } from './layer-control-change';
 import { ColorBy, ColorOf } from './color-by';
 import { colorsFor } from './individual-colors';
-import { createLayers, LayerColors } from './layer-factory';
+import { createHeads, createLayers, HEADS_ID, isTripsLayer, LayerColors, TripsPlayback } from './layer-factory';
 import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
 import type { TimeWindow } from './time-filter';
 import { lodCeiling } from './point-lod';
+import { TRIP_UNIT_MS, toTripUnits } from './trip-units';
 import { renderTooltip } from './tooltip';
 import { TrackStore } from './track-store';
 import type { StreamErrorReason, WorkerRequest, WorkerResponse } from './track-types';
@@ -19,6 +20,12 @@ import type { StreamErrorReason, WorkerRequest, WorkerResponse } from './track-t
 export type StreamStatus = 'standby' | 'streaming' | 'error';
 
 /** What went wrong with the last stream. */
+/** Where the playback clock stands: a moment in Unix milliseconds, and how long a trail is. */
+export interface PlaybackFrame {
+  time: number;
+  trailMs: number;
+}
+
 export interface StreamFailure {
   reason: StreamErrorReason;
   detail?: string;
@@ -52,13 +59,14 @@ export class DeckOverlayController {
   private tooltipEnabled = true;
   private hidden: ReadonlySet<string> = new Set();
   private window: TimeWindow | null = null;
+  private playback: PlaybackFrame | null = null;
   /** How much detail the dots are drawn with at the map's current zoom. */
   private lod = 0;
   private readonly onZoom = (): void => {
     const lod = lodCeiling(this.map.getZoom());
     if (lod === this.lod) return;
     this.lod = lod;
-    if (this.layerType === LayerType.Scatterplot || this.layerType === LayerType.Path) this.scheduleRender(false);
+    if (this.layerType === LayerType.Scatterplot || this.layerType === LayerType.Path || this.layerType === LayerType.Trips) this.scheduleRender(false);
   };
   private pendingSummary: ReturnType<typeof setTimeout> | undefined;
   private pendingRender: ReturnType<typeof setTimeout> | number | undefined;
@@ -136,6 +144,31 @@ export class DeckOverlayController {
     this.pendingRender = slow ? setTimeout(run, 100) : requestAnimationFrame(run);
   }
 
+  /**
+   * Moves the playback clock (the trips layer only; other layers ignore it). A change of trail length or the first
+   * frame builds the layers; the frames after that only move the clock on the layers that are there.
+   */
+  setPlayback(frame: PlaybackFrame | null): void {
+    const before = this.playback;
+    this.playback = frame;
+    if (this.layerType !== LayerType.Trips) return;
+    if (frame === null || before === null || before.trailMs !== frame.trailMs) this.render();
+    else this.moveClock(frame);
+  }
+
+  private moveClock(frame: PlaybackFrame): void {
+    const origin = this.store.extent?.start;
+    if (origin === undefined || !this.layers.some(isTripsLayer)) return this.render();
+
+    const currentTime = toTripUnits(frame.time, origin);
+    this.layers = this.layers.map(layer => {
+      if (isTripsLayer(layer)) return layer.clone({ currentTime } as object);
+      if (layer.id === HEADS_ID) return createHeads(this.store.headsAt(frame.time, this.hidden), this.colorOf);
+      return layer;
+    });
+    this.overlay?.setProps({ layers: this.layers });
+  }
+
   /** How the tracks are colored. `colorOf` gives each animal its color; the segment modes color every segment instead. */
   setColoring(mode: ColorBy, colorOf: ColorOf): void {
     this.colorMode = mode;
@@ -182,7 +215,7 @@ export class DeckOverlayController {
       of: this.colorOf,
       segments: index => (this.colorMode === 'speed' || this.colorMode === 'month' ? this.store.segmentColors(index, this.colorMode) : undefined),
     };
-    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.window, lod: this.lod }, this.overrides);
+    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.window, lod: this.lod, playback: this.tripsPlayback() }, this.overrides);
     this.overlay?.setProps({ layers: this.layers });
   }
 
@@ -195,6 +228,17 @@ export class DeckOverlayController {
     clearTimeout(this.pendingSummary);
     this.pendingSummary = undefined;
     this.publishSummary();
+  }
+
+  private tripsPlayback(): TripsPlayback | undefined {
+    const origin = this.store.extent?.start;
+    if (this.layerType !== LayerType.Trips || this.playback === null || origin === undefined) return undefined;
+    return {
+      time: toTripUnits(this.playback.time, origin),
+      trail: this.playback.trailMs / TRIP_UNIT_MS,
+      times: index => this.store.tripTimes(index, origin),
+      heads: this.store.headsAt(this.playback.time, this.hidden),
+    };
   }
 
   private publishSummary(): void {

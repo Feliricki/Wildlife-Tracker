@@ -6,6 +6,7 @@ import { NgElement, WithProperties } from '@angular/elements';
 import mapboxgl, { GeoJSONSource, MapboxGeoJSONFeature } from 'mapbox-gl';
 import { DeckOverlayController } from '../../deck-gl/deck-overlay.controller';
 import { MapControlService } from '../../services/map-control.service';
+import { PlaybackService } from '../../services/playback.service';
 import { LayoutStateService } from '../../services/layout-state.service';
 import { MapStateService } from '../../services/map-state.service';
 import { MapStyleService } from '../../services/map-style.service';
@@ -41,6 +42,7 @@ export class MapboxComponent implements OnInit {
   private readonly studyService = inject(StudyService);
   private readonly mapStyle = inject(MapStyleService);
   private readonly mapControls = inject(MapControlService);
+  private readonly playback = inject(PlaybackService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -244,6 +246,10 @@ export class MapboxComponent implements OnInit {
 
     effect(() => {
       deck.setTimeWindow(this.mapState.timeWindow());
+    }, { injector: this.injector });
+
+    effect(() => {
+      deck.setPlayback(this.playback.frame());
     }, { injector: this.injector });
 
     effect(() => {

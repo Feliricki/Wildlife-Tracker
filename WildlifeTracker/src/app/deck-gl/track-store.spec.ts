@@ -58,3 +58,49 @@ describe('TrackStore.spans', () => {
     expect(store.extent).toEqual({ start: 50, end: 300 });
   });
 });
+
+const HOUR = 3_600_000;
+
+/** Like chunk(), but segment i runs from hour `first + i` to hour `first + i + 1`. */
+function timed(individual: string, west: number, first: number, segments = 2): TrackChunkMessage {
+  const message = chunk(individual, west, segments);
+  const source = new Float64Array(segments * 2);
+  const destination = new Float64Array(segments * 2);
+  for (let i = 0; i < segments; i++) {
+    source.fill((first + i) * HOUR, i * 2, i * 2 + 2);
+    destination.fill((first + i + 1) * HOUR, i * 2, i * 2 + 2);
+  }
+  return { ...message, sourceTimestamps: { size: 1, value: source.buffer }, details: { ...message.details, sourceTimestamps: { size: 1, value: source.buffer }, destinationTimestamps: { size: 1, value: destination.buffer } } };
+}
+
+describe('TrackStore.headsAt', () => {
+  it('puts an animal on the move between the events around the time', () => {
+    const store = new TrackStore();
+    store.add(timed('a', 0, 0, 2));
+    const [head] = store.headsAt(1.5 * HOUR);
+    expect(head).toEqual({ individual: 'a', position: [1.5, 10], state: 'active' });
+  });
+
+  it('holds animals that are not tracked yet at their first event, and finished ones at their last', () => {
+    const store = new TrackStore();
+    store.add(timed('early', 0, 0, 2));
+    store.add(timed('late', 50, 10, 2));
+    const heads = Object.fromEntries(store.headsAt(5 * HOUR).map(head => [head.individual, head]));
+    expect(heads['early']).toEqual({ individual: 'early', position: [2, 10], state: 'after' });
+    expect(heads['late']).toEqual({ individual: 'late', position: [50, 10], state: 'before' });
+  });
+
+  it('leaves out hidden animals', () => {
+    const store = new TrackStore();
+    store.add(timed('a', 0, 0));
+    store.add(timed('b', 5, 0));
+    expect(store.headsAt(HOUR, new Set(['a'])).map(head => head.individual)).toEqual(['b']);
+  });
+
+  it('counts the vertices of a path in hours from the origin', () => {
+    const store = new TrackStore();
+    store.add(timed('a', 0, 3, 2));
+    expect([...store.tripTimes(0, 3 * HOUR)!]).toEqual([0, 1, 2]);
+    expect([...store.tripTimes(0, 2 * HOUR)!]).toEqual([1, 2, 3]);
+  });
+});

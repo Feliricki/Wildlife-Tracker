@@ -1,4 +1,5 @@
 import { ArcLayer, LineLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers';
+import { TripsLayer } from '@deck.gl/geo-layers';
 import { ContourLayer, HeatmapLayer, ScreenGridLayer } from '@deck.gl/aggregation-layers';
 import { DataFilterExtension } from '@deck.gl/extensions';
 import type { Layer } from '@deck.gl/core';
@@ -9,7 +10,7 @@ import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
 import { MAX_LOD_LEVEL } from './point-lod';
 import { TimeWindow, filterRange } from './time-filter';
 import type { LayerOverrides } from './layer-control-change';
-import type { EventPoint, TrackLines } from './track-types';
+import type { EventPoint, Head, TrackLines } from './track-types';
 
 type RowRange = { startRow: number; endRow: number };
 
@@ -32,6 +33,17 @@ interface LayerInput {
   window?: TimeWindow | null;
   /** The highest level of detail the dots are drawn at, from the map's zoom (see point-lod.ts). Everything when absent. */
   lod?: number;
+  /** Playback, for the trips layer. Without it the trips layer shows only the faint tracks. */
+  playback?: TripsPlayback;
+}
+
+/** What the trips layer needs to draw one moment. Times are in trip units (see trip-units.ts). */
+export interface TripsPlayback {
+  time: number;
+  trail: number;
+  /** When each vertex of a chunk's path is reached. */
+  times: (chunkIndex: number) => Float32Array | undefined;
+  heads: Head[];
 }
 
 /** The GPU filter that hides what lies outside the time window. Changing the window only changes a uniform. */
@@ -71,6 +83,8 @@ export function createLayers(type: LayerType, input: LayerInput, overrides: Laye
 
   const hidden = input.hidden ?? new Set<string>();
 
+  if (type === LayerType.Trips) return createTripLayers(input, hidden, userOptions);
+
   if (isAggregationLayer(type)) {
     // Hiding someone changes which points count, so the incremental update no longer applies.
     const points = visiblePoints(input.points, hidden, input.window ?? null);
@@ -79,6 +93,95 @@ export function createLayers(type: LayerType, input: LayerInput, overrides: Laye
   // Hidden animals keep their layers (so picking indexes stay valid); the layers just aren't drawn.
   return input.chunks.map((chunk, index) =>
     createTrackLayer(type, chunk, index, { visible: !hidden.has(chunk.individualLocalIdentifier), ...timeFilter(input.window, type === LayerType.Path), ...userOptions }, input.colors, input));
+}
+
+const TRIPS_ID = 'TripsLayer';
+const GHOST_ID = 'ghost';
+export const HEADS_ID = 'trip-heads';
+
+/** Ids of the trips layers start with this; the controller moves the clock by cloning exactly those. */
+export function isTripsLayer(layer: { id: string }): boolean {
+  return layer.id.startsWith(`${TRIPS_ID}-`);
+}
+
+const ghostAlpha = 45;
+const tripData = new WeakMap<Float32Array, object>();
+
+/**
+ * Playback: every animal's whole track faintly underneath, the part just travelled over it, and a dot where each animal is.
+ * Only the stretch of path near the clock is drawn bright (the layer discards the rest), so it costs little to move the clock.
+ */
+function createTripLayers(input: LayerInput, hidden: ReadonlySet<string>, userOptions: object): Layer[] {
+  const { colors, playback } = input;
+  const layers: Layer[] = [];
+
+  input.chunks.forEach((chunk, index) => {
+    const [color] = (colors?.of ?? colorsFor)(chunk.individualLocalIdentifier);
+    layers.push(new PathLayer({
+      id: `${GHOST_ID}-${index}`,
+      data: pathOf(chunk, input.lod ?? MAX_LOD_LEVEL),
+      getColor: [color[0], color[1], color[2], ghostAlpha],
+      colorFormat: 'RGBA',
+      widthUnits: 'pixels',
+      widthScale: 1,
+      widthMinPixels: 1,
+      _pathType: 'open',
+      pickable: false,
+      visible: !hidden.has(chunk.individualLocalIdentifier),
+      ...(timeFilter(input.window, true) as object),
+    }));
+  });
+
+  if (playback) {
+    input.chunks.forEach((chunk, index) => {
+      const times = playback.times(index);
+      if (times === undefined) return;
+      const [color] = (colors?.of ?? colorsFor)(chunk.individualLocalIdentifier);
+      const perSegment = colors !== undefined && isPerSegment(colors.mode) ? colors.segments(index) : undefined;
+
+      let data = tripData.get(times) as { attributes: object } | undefined;
+      if (data === undefined) {
+        const path = pathOf(chunk, MAX_LOD_LEVEL);
+        tripData.set(times, (data = { ...path, attributes: { ...path.attributes, getTimestamps: { value: times, size: 1 } } }));
+      }
+      layers.push(new TripsLayer({
+        id: layerId(LayerType.Trips, index),
+        data: withColors(data as ReturnType<typeof path>, perSegment, ['getColor']),
+        getColor: color,
+        colorFormat: 'RGBA',
+        currentTime: playback.time,
+        trailLength: playback.trail,
+        autoHighlight: false,
+        pickable: true,
+        _pathType: 'open',
+        ...LAYER_DEFAULTS[LayerType.Trips],
+        ...userOptions,
+        visible: !hidden.has(chunk.individualLocalIdentifier),
+      }));
+    });
+    layers.push(createHeads(playback.heads, colors?.of ?? colorsFor));
+  }
+  return layers;
+}
+
+/** A dot for every animal: bright and large while on the move, a faint ring where it waits or rests. */
+export function createHeads(heads: Head[], colorOf: ColorOf): Layer {
+  return new ScatterplotLayer<Head>({
+    id: HEADS_ID,
+    data: heads,
+    pickable: false,
+    stroked: true,
+    radiusUnits: 'pixels',
+    lineWidthUnits: 'pixels',
+    getPosition: head => head.position,
+    getRadius: head => (head.state === 'active' ? 6 : 4),
+    getFillColor: head => {
+      const [r, g, b] = colorOf(head.individual)[0];
+      return head.state === 'active' ? [r, g, b, 255] : [r, g, b, 60];
+    },
+    getLineColor: head => (head.state === 'active' ? [255, 255, 255, 230] : [255, 255, 255, 110]),
+    getLineWidth: head => (head.state === 'active' ? 1.5 : 1),
+  });
 }
 
 function createTrackLayer(type: LayerType, lines: TrackLines, index: number, userOptions: object, colors?: LayerColors, input?: LayerInput): Layer {
