@@ -44,7 +44,15 @@ public class FakeMoveBankHandler : HttpMessageHandler
         {
             "study" => study is null ? [] : [new StudyJsonDTO { Id = study.Id, Name = study.Name, SensorTypeIds = "GPS" }],
             "individual" => study?.Animals
-                .Select(animal => new IndividualJsonDTO { Id = animal.Id, LocalIdentifier = animal.Name })
+                .Select(animal => new IndividualJsonDTO
+                {
+                    Id = animal.Id,
+                    LocalIdentifier = animal.Name,
+                    TaxonCanonicalName = study.Taxon,
+                    TimeStampStart = DummyStudy.Start.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
+                    TimeStampEnd = (DummyStudy.Start + study.Interval * Math.Max(0, animal.FixCount - 1)).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
+                    NumberOfEvents = animal.FixCount,
+                })
                 .ToArray<object>() ?? [],
             "tag" => study?.Animals
                 .Select(animal => new TagJsonDTO { Id = animal.TagId, LocalIdentifier = animal.TagName })
