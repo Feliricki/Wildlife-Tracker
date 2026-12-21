@@ -243,6 +243,10 @@ export class MapboxComponent implements OnInit {
     }, { injector: this.injector });
 
     effect(() => {
+      deck.setTimeWindow(this.mapState.timeWindow());
+    }, { injector: this.injector });
+
+    effect(() => {
       const mode = this.overlayState.colorBy();
       const overrides = this.mapState.colorOverrides();
       deck.setColoring(mode, makeColorResolver(mode, this.mapState.animalDetails(), overrides, this.overlayState.uniformColor()));
@@ -299,6 +303,7 @@ export class MapboxComponent implements OnInit {
     this.mapState.setStreamIssue(null);
     this.mapState.showAllIndividuals();
     this.mapState.clearColorOverrides();
+    this.mapState.setTimeWindow(null);
     this.deck.loadData(request);
   }
 

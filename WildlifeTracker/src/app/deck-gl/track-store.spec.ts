@@ -41,3 +41,20 @@ describe('TrackStore.bounds', () => {
     expect(store.bounds(new Set(['a']))).toBeNull();
   });
 });
+
+describe('TrackStore.spans', () => {
+  it('keeps the first and last event of each animal and of everyone', () => {
+    const store = new TrackStore();
+    const timed = (individual: string, start: number, end: number): TrackChunkMessage => {
+      const message = chunk(individual, 0, 1);
+      const times = (value: number) => ({ size: 1, value: new Float64Array([value, value]).buffer });
+      return { ...message, sourceTimestamps: times(start), details: { ...message.details, sourceTimestamps: times(start), destinationTimestamps: times(end) } };
+    };
+    store.add(timed('a', 100, 200));
+    store.add(timed('a', 200, 300));
+    store.add(timed('b', 50, 120));
+    expect(store.spans.get('a')).toEqual({ start: 100, end: 300 });
+    expect(store.spans.get('b')).toEqual({ start: 50, end: 120 });
+    expect(store.extent).toEqual({ start: 50, end: 300 });
+  });
+});

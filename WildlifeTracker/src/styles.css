@@ -5,6 +5,11 @@
 
 @import "@spartan-ng/brain/hlm-tailwind-preset.css";
 
+/* The teal accent, as a Tailwind color: text-highlight, bg-highlight/20, border-highlight and so on. */
+@theme inline {
+  --color-highlight: var(--highlight);
+}
+
 /*
   Design tokens. Dark is the default (the theme service puts class "dark" on <html>);
   the light values live in :root. Components only use these names, never raw colours.

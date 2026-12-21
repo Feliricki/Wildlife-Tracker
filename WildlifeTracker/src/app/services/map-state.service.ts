@@ -1,10 +1,11 @@
-import { Injectable, effect, signal, untracked } from '@angular/core';
+import { Injectable, computed, effect, signal, untracked } from '@angular/core';
 import { EventSummary } from '../events/event-summary';
 import { StreamStatus } from '../deck-gl/deck-overlay.controller';
 import { StudyDTO } from '../studies/study';
 import { allHidden, groupToggled, isolated, toggled } from '../deck-gl/individual-visibility';
 import type { Color } from '@deck.gl/core';
 import type { Animal } from '../studies/animal';
+import type { TimeWindow } from '../deck-gl/time-filter';
 import { readStored, writeStored } from './persistence';
 
 const STORAGE_KEY = 'wt.view';
@@ -30,6 +31,7 @@ export class MapStateService {
   private readonly _catalog = signal<ReadonlyMap<bigint, StudyDTO>>(new Map());
   private readonly _hiddenIndividuals = signal<ReadonlySet<string>>(new Set());
   private readonly _revealedStudy = signal<StudyDTO | null>(null);
+  private readonly _timeWindow = signal<TimeWindow | null>(null);
   private readonly _animalDetails = signal<ReadonlyMap<string, Animal>>(new Map());
   private readonly _colorOverrides = signal<ReadonlyMap<string, Color>>(new Map());
 
@@ -50,6 +52,10 @@ export class MapStateService {
   readonly pointsVisible = this._pointsVisible.asReadonly();
   /** Animals the user switched off in the legend. They stay loaded, they just aren't drawn. */
   readonly hiddenIndividuals = this._hiddenIndividuals.asReadonly();
+  /** The stretch of time the layers are limited to, or null for all of it. */
+  readonly timeWindow = this._timeWindow.asReadonly();
+  /** From the first event on the map to the last. */
+  readonly timeExtent = computed(() => this._eventSummary()?.timeExtent ?? null);
   /** What is known about the animals on the map (sex, species, dates), by identifier. Set when the events are requested. */
   readonly animalDetails = this._animalDetails.asReadonly();
   /** Colors the user picked for single animals. */
@@ -74,6 +80,10 @@ export class MapStateService {
   }
 
   /** Hides every animal on the map, or shows them all if none is shown. */
+  setTimeWindow(window: TimeWindow | null): void {
+    this._timeWindow.set(window);
+  }
+
   hideAllIndividuals(): void {
     this._hiddenIndividuals.set(allHidden(this._eventSummary()?.currentIndividuals ?? []));
   }

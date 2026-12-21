@@ -9,7 +9,8 @@ import type { ControlChange, LayerOverrides } from './layer-control-change';
 import { ColorBy, ColorOf } from './color-by';
 import { colorsFor } from './individual-colors';
 import { createLayers, LayerColors } from './layer-factory';
-import { LayerType, layerCategory } from './layer-type';
+import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
+import type { TimeWindow } from './time-filter';
 import { renderTooltip } from './tooltip';
 import { TrackStore } from './track-store';
 import type { StreamErrorReason, WorkerRequest, WorkerResponse } from './track-types';
@@ -22,7 +23,7 @@ export interface StreamFailure {
   detail?: string;
 }
 
-const EMPTY_SUMMARY: EventSummary = { numberOfEvents: 0, numberOfIndividuals: 0, currentIndividuals: new Set() };
+const EMPTY_SUMMARY: EventSummary = { numberOfEvents: 0, numberOfIndividuals: 0, currentIndividuals: new Set(), timeExtent: null, spans: new Map() };
 
 /**
  * Owns the deck.gl overlay on a Mapbox map. A web worker streams the events and encodes them into buffers;
@@ -49,6 +50,8 @@ export class DeckOverlayController {
   private overrides: LayerOverrides = { path: {}, point: {}, aggregation: {} };
   private tooltipEnabled = true;
   private hidden: ReadonlySet<string> = new Set();
+  private window: TimeWindow | null = null;
+  private pendingRender: ReturnType<typeof setTimeout> | number | undefined;
   private colorMode: ColorBy = 'individual';
   private colorOf: ColorOf = colorsFor;
 
@@ -93,8 +96,23 @@ export class DeckOverlayController {
 
   /** The box around the events on the map, or null when there are none. */
   dataBounds(only?: string): [[number, number], [number, number]] | null {
-    if (only === undefined) return this.store.bounds(this.hidden);
-    return this.store.bounds(new Set([...this.store.individuals].filter(individual => individual !== only)));
+    if (only === undefined) return this.store.bounds(this.hidden, this.window);
+    return this.store.bounds(new Set([...this.store.individuals].filter(individual => individual !== only)), this.window);
+  }
+
+  /**
+   * Only what happened inside the window is drawn, by every layer; null shows everything. The track layers filter on
+   * the GPU, so dragging the window is cheap. The aggregation layers have to be fed a filtered list, so those wait a moment
+   * between changes.
+   */
+  setTimeWindow(window: TimeWindow | null): void {
+    this.window = window;
+    if (this.pendingRender !== undefined) return;
+    const run = () => {
+      this.pendingRender = undefined;
+      this.render();
+    };
+    this.pendingRender = isAggregationLayer(this.layerType) ? setTimeout(run, 100) : requestAnimationFrame(run);
   }
 
   /** How the tracks are colored. `colorOf` gives each animal its color; the segment modes color every segment instead. */
@@ -129,6 +147,8 @@ export class DeckOverlayController {
   }
 
   destroy(): void {
+    clearTimeout(this.pendingRender as number);
+    cancelAnimationFrame(this.pendingRender as number);
     this.reset();
     this.worker.terminate();
   }
@@ -139,7 +159,7 @@ export class DeckOverlayController {
       of: this.colorOf,
       segments: index => (this.colorMode === 'speed' || this.colorMode === 'month' ? this.store.segmentColors(index, this.colorMode) : undefined),
     };
-    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors }, this.overrides);
+    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.window }, this.overrides);
     this.overlay?.setProps({ layers: this.layers });
   }
 
@@ -148,6 +168,8 @@ export class DeckOverlayController {
       numberOfEvents: this.store.eventCount,
       numberOfIndividuals: this.store.individuals.size,
       currentIndividuals: new Set(this.store.individuals),
+      timeExtent: this.store.extent,
+      spans: new Map(this.store.spans),
     });
   }
 

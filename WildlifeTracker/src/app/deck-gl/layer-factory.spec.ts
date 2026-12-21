@@ -8,10 +8,13 @@ const lines: TrackLines = {
   individualLocalIdentifier: 'A',
   length: 3,
   positions: { size: 2, value: new Float32Array([0, 0, 1, 0, 1, 0, 2, 1, 2, 1, 3, 1]) },
+  times: new Float32Array([10, 11, 12, 13]),
 };
+const DAY = 86_400_000;
 const points: EventPoint[] = [
   { individual: 'A', location: [0, 0], timestamp: 0 },
   { individual: 'B', location: [1, 1], timestamp: 1 },
+  { individual: 'B', location: [2, 2], timestamp: 5 * DAY },
 ];
 const none = { path: {}, point: {}, aggregation: {} };
 
@@ -39,7 +42,36 @@ describe('createLayers', () => {
   it('draws the contour layer from the points of the animals that are shown', () => {
     const [layer] = createLayers(LayerType.Contour, { chunks: [lines], points, hidden: new Set(['A']) }, none);
     expect(layer.id).toBe('ContourLayer-0');
-    expect(layer.props.data).toEqual([points[1]]);
+    expect(layer.props.data).toEqual([points[1], points[2]]);
+  });
+});
+
+describe('time window', () => {
+  const props = (layer: { props: unknown }) => layer.props as { filterEnabled: boolean; filterRange: [number, number]; data: unknown };
+
+  it('leaves the track layers unfiltered without a window', () => {
+    const [layer] = createLayers(LayerType.Arc, { chunks: [lines], points }, none);
+    expect(props(layer).filterEnabled).toBe(false);
+  });
+
+  it('filters the track layers on the GPU, in days since 2000', () => {
+    const start = Date.UTC(2000, 0, 11), end = Date.UTC(2000, 0, 13);
+    const [layer] = createLayers(LayerType.Line, { chunks: [lines], points, window: [start, end] }, none);
+    expect(props(layer).filterEnabled).toBe(true);
+    expect(props(layer).filterRange).toEqual([10, 12]);
+  });
+
+  it('gives every track layer the time of each segment to filter on', () => {
+    for (const type of [LayerType.Arc, LayerType.Line, LayerType.Path, LayerType.Scatterplot]) {
+      const [layer] = createLayers(type, { chunks: [lines], points }, none);
+      const data = props(layer).data as { attributes: { getFilterValue: { value: Float32Array } } };
+      expect(data.attributes.getFilterValue.value).toBe(lines.times);
+    }
+  });
+
+  it('feeds the aggregation layers only the points inside the window', () => {
+    const [layer] = createLayers(LayerType.Contour, { chunks: [lines], points, window: [0, 2 * DAY] }, none);
+    expect(layer.props.data).toEqual([points[0], points[1]]);
   });
 });
 

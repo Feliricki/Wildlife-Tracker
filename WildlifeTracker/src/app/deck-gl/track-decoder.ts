@@ -1,3 +1,4 @@
+import { filterTimes } from './time-filter';
 import type { EventPoint, SegmentDetails, TrackChunkMessage, TrackLines } from './track-types';
 
 export function toTrackLines(message: TrackChunkMessage): TrackLines {
@@ -5,6 +6,8 @@ export function toTrackLines(message: TrackChunkMessage): TrackLines {
     individualLocalIdentifier: message.individualLocalIdentifier,
     length: message.length,
     positions: { size: message.positions.size, value: new Float32Array(message.positions.value) },
+    times: filterTimes(
+      new Float64Array(message.sourceTimestamps.value), new Float64Array(message.details.destinationTimestamps.value), message.length),
   };
 }
 

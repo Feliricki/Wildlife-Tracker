@@ -67,6 +67,8 @@ export interface TrackLines {
   individualLocalIdentifier: string;
   length: number;
   positions: BinaryAttribute;
+  /** The day each segment starts on (see time-filter.ts), plus the end of the last one, for the time window. */
+  times: Float32Array;
 }
 
 export type WorkerRequest =

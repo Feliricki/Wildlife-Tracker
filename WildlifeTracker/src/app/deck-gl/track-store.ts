@@ -1,5 +1,7 @@
 import { ColorBy, segmentColorBuffer } from './color-by';
 import { toEventPoints, toSegmentDetails, toTrackLines } from './track-decoder';
+import type { TimeSpan } from '../events/event-summary';
+import type { TimeWindow } from './time-filter';
 import type { EventPoint, SegmentDetails, TrackChunkMessage, TrackLines } from './track-types';
 
 const NONE: ReadonlySet<string> = new Set();
@@ -39,12 +41,16 @@ export class TrackStore {
 
   individuals = new Set<string>();
   eventCount = 0;
+  /** The first and last event of each animal, and of all together. */
+  spans = new Map<string, TimeSpan>();
+  extent: TimeSpan | null = null;
   /** Colors of each segment for the modes that need them, per chunk. Built when first asked for. */
   private readonly segmentColorCache = new Map<'speed' | 'month', (Uint8Array | undefined)[]>();
 
   add(message: TrackChunkMessage): void {
     this.chunks = [...this.chunks, toTrackLines(message)];
-    this.details.push(toSegmentDetails(message));
+    const details = toSegmentDetails(message);
+    this.details.push(details);
 
     const startRow = this.points.length;
     // A new array each time: deck.gl only notices changed data when the reference changes.
@@ -52,7 +58,19 @@ export class TrackStore {
     this.lastAddedRows = this.chunks.length > 1 ? { startRow, endRow: this.points.length } : undefined;
 
     this.individuals.add(message.individualLocalIdentifier);
+    this.widenSpans(message.individualLocalIdentifier, details);
     this.eventCount += message.length;
+  }
+
+  private widenSpans(individual: string, details: SegmentDetails): void {
+    const last = details.sourceTimestamps.length / 2 - 1;
+    const start = details.sourceTimestamps[0];
+    const end = details.destinationTimestamps[last * 2];
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return;
+
+    const own = this.spans.get(individual);
+    this.spans.set(individual, { start: Math.min(own?.start ?? start, start), end: Math.max(own?.end ?? end, end) });
+    this.extent = { start: Math.min(this.extent?.start ?? start, start), end: Math.max(this.extent?.end ?? end, end) };
   }
 
   /** One RGBA color per segment of a chunk (and one more for the last vertex), cached for as long as the chunk is. */
@@ -105,11 +123,12 @@ export class TrackStore {
     };
   }
 
-  /** The box around every event of the animals that are not hidden, as [[west, south], [east, north]], or null when there is nothing to frame. */
-  bounds(hidden: ReadonlySet<string> = NONE): [[number, number], [number, number]] | null {
+  /** The box around every event of the animals that are not hidden (and inside the time window), as [[west, south], [east, north]], or null when there is nothing to frame. */
+  bounds(hidden: ReadonlySet<string> = NONE, window: TimeWindow | null = null): [[number, number], [number, number]] | null {
     let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
-    for (const { individual, location: [lon, lat] } of this.points) {
+    for (const { individual, location: [lon, lat], timestamp } of this.points) {
       if (hidden.has(individual)) continue;
+      if (window !== null && (timestamp < window[0] || timestamp > window[1])) continue;
       if (lon < west) west = lon;
       if (lon > east) east = lon;
       if (lat < south) south = lat;
@@ -130,6 +149,8 @@ export class TrackStore {
     this.lastAddedRows = undefined;
     this.individuals = new Set();
     this.eventCount = 0;
+    this.spans = new Map();
+    this.extent = null;
     this.segmentColorCache.clear();
   }
 }

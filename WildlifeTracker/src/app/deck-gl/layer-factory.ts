@@ -1,10 +1,12 @@
 import { ArcLayer, LineLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers';
 import { ContourLayer, HeatmapLayer, ScreenGridLayer } from '@deck.gl/aggregation-layers';
+import { DataFilterExtension } from '@deck.gl/extensions';
 import type { Layer } from '@deck.gl/core';
 import { ColorBy, ColorOf, isPerSegment } from './color-by';
 import { colorsFor } from './individual-colors';
 import { LAYER_DEFAULTS } from './layer-defaults';
 import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
+import { TimeWindow, filterRange } from './time-filter';
 import type { LayerOverrides } from './layer-control-change';
 import type { EventPoint, TrackLines } from './track-types';
 
@@ -25,6 +27,15 @@ interface LayerInput {
   /** Animals the user switched off in the legend. */
   hidden?: ReadonlySet<string>;
   colors?: LayerColors;
+  /** Only what happened inside it is drawn. Null draws everything. */
+  window?: TimeWindow | null;
+}
+
+/** The GPU filter that hides what lies outside the time window. Changing the window only changes a uniform. */
+const TIME_FILTER = new DataFilterExtension({ filterSize: 1 });
+
+function timeFilter(window: TimeWindow | null | undefined) {
+  return { extensions: [TIME_FILTER], filterEnabled: window != null, filterRange: filterRange(window ?? null) };
 }
 
 /** Layer ids are `<type>-<chunk index>`; the tooltip reads them back. */
@@ -44,12 +55,12 @@ export function createLayers(type: LayerType, input: LayerInput, overrides: Laye
 
   if (isAggregationLayer(type)) {
     // Hiding someone changes which points count, so the incremental update no longer applies.
-    const points = visiblePoints(input.points, hidden);
-    return [createAggregationLayer(type, points, hidden.size === 0 ? input.lastAddedRows : undefined, userOptions)];
+    const points = visiblePoints(input.points, hidden, input.window ?? null);
+    return [createAggregationLayer(type, points, hidden.size === 0 && !input.window ? input.lastAddedRows : undefined, userOptions)];
   }
   // Hidden animals keep their layers (so picking indexes stay valid); the layers just aren't drawn.
   return input.chunks.map((chunk, index) =>
-    createTrackLayer(type, chunk, index, { visible: !hidden.has(chunk.individualLocalIdentifier), ...userOptions }, input.colors));
+    createTrackLayer(type, chunk, index, { visible: !hidden.has(chunk.individualLocalIdentifier), ...timeFilter(input.window), ...userOptions }, input.colors));
 }
 
 function createTrackLayer(type: LayerType, lines: TrackLines, index: number, userOptions: object, colors?: LayerColors): Layer {
@@ -164,7 +175,7 @@ const FLOAT32_BYTES = 4;
 // legend click or arriving chunk used to hand every chunk a fresh object, so each change re-uploaded all of them.
 // A chunk never changes once received, so its data objects are built once and reused.
 const segmentData = new WeakMap<TrackLines, ReturnType<typeof segmentEndpoints>>();
-const pointData = new WeakMap<TrackLines, { length: number; attributes: { getPosition: ReturnType<typeof interleaved> } }>();
+const pointData = new WeakMap<TrackLines, { length: number; attributes: { getPosition: ReturnType<typeof interleaved>; getFilterValue: { value: Float32Array; size: number } } }>();
 
 function segmentEndpointsOf(lines: TrackLines) {
   let data = segmentData.get(lines);
@@ -174,7 +185,7 @@ function segmentEndpointsOf(lines: TrackLines) {
 
 function pointsOf(lines: TrackLines) {
   let data = pointData.get(lines);
-  if (data === undefined) pointData.set(lines, (data = { length: lines.length, attributes: { getPosition: interleaved(lines, 0) } }));
+  if (data === undefined) pointData.set(lines, (data = { length: lines.length, attributes: { getPosition: interleaved(lines, 0), getFilterValue: { value: lines.times, size: 1 } } }));
   return data;
 }
 
@@ -204,7 +215,7 @@ function path(lines: TrackLines) {
   return {
     length: 1,
     startIndices: new Uint32Array([0]),
-    attributes: { getPath: { value: vertices, size: 2 } },
+    attributes: { getPath: { value: vertices, size: 2 }, getFilterValue: { value: lines.times, size: 1 } },
   };
 }
 
@@ -228,14 +239,18 @@ function withColors<T extends ColorableData>(data: T, colors: Uint8Array | undef
   return merged;
 }
 
-let lastFilter: { points: EventPoint[]; hidden: string; result: EventPoint[] } | undefined;
+let lastFilter: { points: EventPoint[]; key: string; result: EventPoint[] } | undefined;
 
-/** The points of the animals that are shown. The same list comes back while neither the points nor the hidden set changed. */
-function visiblePoints(points: EventPoint[], hidden: ReadonlySet<string>): EventPoint[] {
-  if (hidden.size === 0) return points;
-  const key = [...hidden].sort().join('\u0000');
-  if (lastFilter?.points !== points || lastFilter.hidden !== key) {
-    lastFilter = { points, hidden: key, result: points.filter(point => !hidden.has(point.individual)) };
+/**
+ * The points of the animals that are shown and that fall inside the time window. The same list comes back while neither
+ * the points nor the hidden set nor the window changed, so the layer doesn't aggregate again for nothing.
+ */
+function visiblePoints(points: EventPoint[], hidden: ReadonlySet<string>, window: TimeWindow | null): EventPoint[] {
+  if (hidden.size === 0 && window === null) return points;
+  const key = `${[...hidden].sort().join('\u0000')}|${window?.join(',') ?? ''}`;
+  if (lastFilter?.points !== points || lastFilter.key !== key) {
+    const inside = (time: number) => window === null || (time >= window[0] && time <= window[1]);
+    lastFilter = { points, key, result: points.filter(point => !hidden.has(point.individual) && inside(point.timestamp)) };
   }
   return lastFilter.result;
 }
@@ -250,6 +265,7 @@ function segmentEndpoints(lines: TrackLines) {
     attributes: {
       getSourcePosition: interleaved(lines, 0),
       getTargetPosition: interleaved(lines, 1),
+      getFilterValue: { value: lines.times, size: 1 },
     },
   };
 }
