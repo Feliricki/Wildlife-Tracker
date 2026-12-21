@@ -1,7 +1,7 @@
 import type { PickingInfo } from '@deck.gl/core';
 import { LayerType } from './layer-type';
 import { parseLayerId } from './layer-factory';
-import type { SegmentInfo, TrackStore } from './track-store';
+import type { SegmentInfo, TrackStore, TrailInfo } from './track-store';
 
 /** What deck.gl needs to draw a tooltip. The colours come from the theme tokens, so they follow dark and light. */
 interface Tooltip {
@@ -36,6 +36,12 @@ function tooltipHtml(layerType: string, info: PickingInfo, chunkIndex: number, s
   switch (layerType) {
     case LayerType.Scatterplot:
       return `${title('Event')}${coordinates(info.coordinate?.at(0), info.coordinate?.at(1))}`;
+    case LayerType.Path: {
+      const trail = store.trail(chunkIndex);
+      return trail === undefined ? undefined : trailHtml(trail);
+    }
+    case LayerType.Contour:
+      return undefined; // Like the heatmap, a contour has nothing to say about a single place.
     case LayerType.ScreenGrid:
       return `${title('Events')}<div>${info.object.count}</div>`;
     case LayerType.Heatmap:
@@ -45,6 +51,18 @@ function tooltipHtml(layerType: string, info: PickingInfo, chunkIndex: number, s
       return segment === undefined ? undefined : segmentHtml(segment);
     }
   }
+}
+
+function trailHtml(trail: TrailInfo): string {
+  return [
+    title(trail.individual),
+    row('From', coordinates(trail.from[0], trail.from[1]), formatTime(trail.startMs)),
+    row('To', coordinates(trail.to[0], trail.to[1]), formatTime(trail.endMs)),
+    `<div style="margin-top:6px;display:grid;grid-template-columns:auto 1fr;gap:2px 10px">`,
+    stat('Distance', `${format(trail.distanceKm)} km`),
+    stat('Elapsed', formatDuration(trail.endMs - trail.startMs)),
+    `</div>`,
+  ].join('');
 }
 
 function segmentHtml(segment: SegmentInfo): string {

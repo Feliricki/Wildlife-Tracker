@@ -14,6 +14,17 @@ export interface SegmentInfo {
   distanceTravelledKm: number;
 }
 
+/** What the tooltip of a whole path shows: one chunk of one animal's track from its first event to its last. */
+export interface TrailInfo {
+  individual: string;
+  from: [longitude: number, latitude: number];
+  to: [longitude: number, latitude: number];
+  startMs: number;
+  endMs: number;
+  /** How far the animal moved within this chunk. */
+  distanceKm: number;
+}
+
 /** Everything received from the stream so far, in the shapes the layers need. */
 export class TrackStore {
   /** One entry per streamed chunk; each becomes its own arc/line/scatterplot layer. */
@@ -59,6 +70,23 @@ export class TrackStore {
       endMs: details.destinationTimestamps[vertex],
       distanceKm: details.distanceKm[vertex],
       distanceTravelledKm: details.distanceTravelledKm[vertex],
+    };
+  }
+
+  /** What to show for a whole path (one chunk), or undefined if there is no such chunk. */
+  trail(chunkIndex: number): TrailInfo | undefined {
+    const chunk = this.chunks[chunkIndex];
+    if (!chunk || chunk.length === 0) return undefined;
+    const first = this.segment(chunkIndex, 0);
+    const last = this.segment(chunkIndex, chunk.length - 1);
+    if (!first || !last) return undefined;
+    return {
+      individual: first.individual,
+      from: first.from,
+      to: last.to,
+      startMs: first.startMs,
+      endMs: last.endMs,
+      distanceKm: last.distanceTravelledKm - first.distanceTravelledKm + first.distanceKm,
     };
   }
 

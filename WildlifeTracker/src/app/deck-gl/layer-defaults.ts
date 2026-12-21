@@ -1,9 +1,29 @@
 import type { Color } from '@deck.gl/core';
-import { ControlValue } from './layer-control-change';
+import { Contour, ControlValue } from './layer-control-change';
 import { LayerType } from './layer-type';
 
 /** The hovered segment: one bright color on every basemap, and the same for every layer. */
 const HIGHLIGHT: Color = [255, 255, 255, 190];
+
+/** How many events a cell needs before a line is drawn around it, from a few lines to many. */
+export const CONTOUR_PRESETS: Readonly<Record<'sparse' | 'medium' | 'dense', readonly Contour[]>> = {
+  sparse: [
+    { threshold: 5, color: [254, 217, 118], strokeWidth: 2 },
+    { threshold: 50, color: [240, 59, 32], strokeWidth: 2 },
+  ],
+  medium: [
+    { threshold: 1, color: [254, 217, 118], strokeWidth: 1 },
+    { threshold: 10, color: [253, 141, 60], strokeWidth: 2 },
+    { threshold: 50, color: [240, 59, 32], strokeWidth: 3 },
+  ],
+  dense: [
+    { threshold: 1, color: [255, 255, 178], strokeWidth: 1 },
+    { threshold: 5, color: [254, 217, 118], strokeWidth: 1 },
+    { threshold: 20, color: [254, 178, 76], strokeWidth: 2 },
+    { threshold: 100, color: [253, 141, 60], strokeWidth: 2 },
+    { threshold: 400, color: [189, 0, 38], strokeWidth: 3 },
+  ],
+};
 
 /**
  * The values each layer is drawn with until the user changes them.
@@ -12,6 +32,7 @@ const HIGHLIGHT: Color = [255, 255, 255, 190];
 export const LAYER_DEFAULTS: Readonly<Record<LayerType, Readonly<Record<string, ControlValue>>>> = {
   [LayerType.Arc]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, highlightColor: HIGHLIGHT },
   [LayerType.Line]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, highlightColor: HIGHLIGHT },
+  [LayerType.Path]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, jointRounded: true, capRounded: true, highlightColor: HIGHLIGHT },
   [LayerType.Scatterplot]: {
     radiusUnits: 'meters',
     getRadius: 4,
@@ -21,5 +42,6 @@ export const LAYER_DEFAULTS: Readonly<Record<LayerType, Readonly<Record<string, 
     highlightColor: HIGHLIGHT,
   },
   [LayerType.Heatmap]: { aggregation: 'SUM', radiusPixels: 30, intensity: 1, threshold: 0.3 },
+  [LayerType.Contour]: { aggregation: 'SUM', cellSize: 5000, contours: CONTOUR_PRESETS.medium },
   [LayerType.ScreenGrid]: { aggregation: 'SUM', cellSizePixels: 20, opacity: 0.8 },
 };

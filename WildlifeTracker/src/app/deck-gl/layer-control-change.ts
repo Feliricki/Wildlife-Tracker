@@ -1,8 +1,15 @@
 import type { Color } from '@deck.gl/core';
 import type { LayerCategory } from './layer-type';
 
-/** A color, or a list of colors (the color range of the aggregation layers). */
-export type ControlValue = number | string | boolean | Color | Color[];
+/** A color, a list of colors (the color range of the aggregation layers), or the lines of the contour layer. */
+export type ControlValue = number | string | boolean | Color | Color[] | readonly Contour[];
+
+/** One line of the contour layer: where it is drawn and how. */
+export interface Contour {
+  threshold: number;
+  color: Color;
+  strokeWidth: number;
+}
 
 /** A single edit made in the visualization panel; `field` is the name of a deck.gl layer prop. */
 export interface ControlChange {

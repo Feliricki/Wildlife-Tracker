@@ -59,8 +59,8 @@ export class LegendComponent {
   protected readonly open = signal(!this.layout.isMobile());
   protected readonly animals = computed(() => [...(this.state.eventSummary()?.currentIndividuals ?? [])]);
   protected readonly visibleCount = computed(() => this.animals().filter(animal => !this.isHidden(animal)).length);
-  /** Only the arc and line layers give each animal its own color. */
-  private readonly colored = computed(() => [LayerType.Arc, LayerType.Line].includes(this.overlay.currentLayer()));
+  /** Only the arc, line and path layers give each animal its own color. */
+  private readonly colored = computed(() => [LayerType.Arc, LayerType.Line, LayerType.Path].includes(this.overlay.currentLayer()));
 
   protected isHidden(animal: string): boolean {
     return this.state.hiddenIndividuals().has(animal);

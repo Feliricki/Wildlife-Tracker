@@ -4,9 +4,11 @@ export type LayerCategory = 'path' | 'point' | 'aggregation';
 export enum LayerType {
   Arc = 'ArcLayer',
   Line = 'LineLayer',
+  Path = 'PathLayer',
   Scatterplot = 'ScatterplotLayer',
   ScreenGrid = 'ScreenGridLayer',
   Heatmap = 'HeatmapLayer',
+  Contour = 'ContourLayer',
 }
 
 interface LayerInfo {
@@ -18,9 +20,11 @@ interface LayerInfo {
 export const LAYER_INFO: Readonly<Record<LayerType, LayerInfo>> = {
   [LayerType.Arc]: { label: 'Arc Layer', category: 'path' },
   [LayerType.Line]: { label: 'Line Layer', category: 'path' },
+  [LayerType.Path]: { label: 'Path Layer', category: 'path' },
   [LayerType.Scatterplot]: { label: 'Scatterplot Layer', category: 'point' },
   [LayerType.ScreenGrid]: { label: 'Screen Grid Layer', category: 'aggregation' },
   [LayerType.Heatmap]: { label: 'Heatmap Layer', category: 'aggregation' },
+  [LayerType.Contour]: { label: 'Contour Layer', category: 'aggregation' },
 };
 
 export const LAYER_TYPES = Object.keys(LAYER_INFO) as LayerType[];

@@ -1,6 +1,7 @@
 import type { Color } from '@deck.gl/core';
 import { ControlValue } from '../deck-gl/layer-control-change';
 import { LayerCategory, LayerType } from '../deck-gl/layer-type';
+import { CONTOUR_PRESETS } from '../deck-gl/layer-defaults';
 
 /**
  * What the visualization panel offers for each kind of layer.
@@ -103,7 +104,18 @@ export const CONTROLS: Readonly<Record<LayerCategory, readonly Control[]>> = {
     {
       kind: 'select', field: 'colorRange', label: 'Theme',
       options: COLOR_RANGE_THEMES.map(theme => ({ label: theme.label, value: theme.colors })),
+      layers: [LayerType.Heatmap, LayerType.ScreenGrid],
     },
+    {
+      kind: 'select', field: 'contours', label: 'Lines',
+      options: [
+        { label: 'A few', value: CONTOUR_PRESETS.sparse },
+        { label: 'Some', value: CONTOUR_PRESETS.medium },
+        { label: 'Many', value: CONTOUR_PRESETS.dense },
+      ],
+      layers: [LayerType.Contour],
+    },
+    { kind: 'slider', field: 'cellSize', label: 'Cell Size', min: 500, max: 50000, step: 500, unit: ' m', layers: [LayerType.Contour] },
     { kind: 'slider', field: 'radiusPixels', label: 'Radius', min: 10, max: 200, unit: 'px', layers: [LayerType.Heatmap] },
     { kind: 'slider', field: 'intensity', label: 'Intensity', min: 0.1, max: 10, step: 0.1, layers: [LayerType.Heatmap] },
     { kind: 'slider', field: 'threshold', label: 'Threshold', min: 0, max: 0.5, step: 0.01, layers: [LayerType.Heatmap] },

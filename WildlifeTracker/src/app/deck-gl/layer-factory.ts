@@ -1,5 +1,5 @@
-import { ArcLayer, LineLayer, ScatterplotLayer } from '@deck.gl/layers';
-import { HeatmapLayer, ScreenGridLayer } from '@deck.gl/aggregation-layers';
+import { ArcLayer, LineLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers';
+import { ContourLayer, HeatmapLayer, ScreenGridLayer } from '@deck.gl/aggregation-layers';
 import type { Layer } from '@deck.gl/core';
 import { colorsFor } from './individual-colors';
 import { LAYER_DEFAULTS } from './layer-defaults';
@@ -72,6 +72,19 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
         ...userOptions,
       });
     }
+    case LayerType.Path: {
+      const [color] = colorsFor(lines.individualLocalIdentifier);
+      return new PathLayer({
+        id,
+        data: pathOf(lines),
+        getColor: color,
+        colorFormat: 'RGBA',
+        autoHighlight: true,
+        pickable: true,
+        ...LAYER_DEFAULTS[type],
+        ...userOptions,
+      });
+    }
     case LayerType.Scatterplot:
       return new ScatterplotLayer({
         id,
@@ -100,6 +113,16 @@ function createAggregationLayer(type: LayerType, data: EventPoint[], rows: RowRa
         pickable: false,
         getWeight: 1,
         _dataDiff: dataDiff,
+        ...LAYER_DEFAULTS[type],
+        ...userOptions,
+      });
+    case LayerType.Contour:
+      return new ContourLayer<EventPoint>({
+        id,
+        data,
+        getPosition: point => point.location,
+        getWeight: 1,
+        pickable: false,
         ...LAYER_DEFAULTS[type],
         ...userOptions,
       });
@@ -136,6 +159,36 @@ function pointsOf(lines: TrackLines) {
   let data = pointData.get(lines);
   if (data === undefined) pointData.set(lines, (data = { length: lines.length, attributes: { getPosition: interleaved(lines, 0) } }));
   return data;
+}
+
+const pathData = new WeakMap<TrackLines, ReturnType<typeof path>>();
+
+/** One continuous path through the whole chunk, so joints are drawn properly instead of as separate segments. */
+function pathOf(lines: TrackLines) {
+  let data = pathData.get(lines);
+  if (data === undefined) pathData.set(lines, (data = path(lines)));
+  return data;
+}
+
+/**
+ * The chunk's segments share their end points (each one starts where the last ended), so the path is every
+ * segment's start plus the end of the last one.
+ */
+function path(lines: TrackLines) {
+  const { value } = lines.positions;
+  const vertices = new Float32Array((lines.length + 1) * 2);
+  for (let i = 0; i < lines.length; i++) {
+    vertices[i * 2] = value[i * 4];
+    vertices[i * 2 + 1] = value[i * 4 + 1];
+  }
+  const last = lines.length * 4;
+  vertices[lines.length * 2] = value[last - 2];
+  vertices[lines.length * 2 + 1] = value[last - 1];
+  return {
+    length: 1,
+    startIndices: new Uint32Array([0]),
+    attributes: { getPath: { value: vertices, size: 2 } },
+  };
 }
 
 let lastFilter: { points: EventPoint[]; hidden: string; result: EventPoint[] } | undefined;
