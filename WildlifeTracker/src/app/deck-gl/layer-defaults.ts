@@ -30,9 +30,10 @@ export const CONTOUR_PRESETS: Readonly<Record<'sparse' | 'medium' | 'dense', rea
  * The layer factory starts from these, and the visualization controls show them, so what the sliders say is what is drawn.
  */
 export const LAYER_DEFAULTS: Readonly<Record<LayerType, Readonly<Record<string, ControlValue>>>> = {
-  [LayerType.Arc]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, highlightColor: HIGHLIGHT },
+  // deck.gl draws every arc with 50 segments by default. These join consecutive fixes, so a handful is plenty.
+  [LayerType.Arc]: { numSegments: 8, widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, highlightColor: HIGHLIGHT },
   [LayerType.Line]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, highlightColor: HIGHLIGHT },
-  [LayerType.Path]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, jointRounded: true, capRounded: true, highlightColor: HIGHLIGHT },
+  [LayerType.Path]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, jointRounded: false, capRounded: false, highlightColor: HIGHLIGHT },
   [LayerType.Scatterplot]: {
     radiusUnits: 'meters',
     getRadius: 4,

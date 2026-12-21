@@ -106,6 +106,8 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
       return new PathLayer({
         id,
         data: withColors(pathOf(lines), perSegment, ['getColor']),
+        // Each chunk is one open path, so deck.gl needn't check whether it closes into a loop.
+        _pathType: 'open',
         getColor: color,
         colorFormat: 'RGBA',
         autoHighlight: true,
