@@ -34,7 +34,7 @@ export function createLayers(type: LayerType, input: LayerInput, overrides: Laye
 
   if (isAggregationLayer(type)) {
     // Hiding someone changes which points count, so the incremental update no longer applies.
-    const points = hidden.size === 0 ? input.points : input.points.filter(point => !hidden.has(point.individual));
+    const points = visiblePoints(input.points, hidden);
     return [createAggregationLayer(type, points, hidden.size === 0 ? input.lastAddedRows : undefined, userOptions)];
   }
   // Hidden animals keep their layers (so picking indexes stay valid); the layers just aren't drawn.
@@ -49,7 +49,7 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
       const [sourceColor, targetColor] = colorsFor(lines.individualLocalIdentifier);
       return new ArcLayer({
         id,
-        data: segmentEndpoints(lines),
+        data: segmentEndpointsOf(lines),
         getSourceColor: sourceColor,
         getTargetColor: targetColor,
         colorFormat: 'RGBA',
@@ -63,7 +63,7 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
       const [color] = colorsFor(lines.individualLocalIdentifier);
       return new LineLayer({
         id,
-        data: segmentEndpoints(lines),
+        data: segmentEndpointsOf(lines),
         getColor: color,
         colorFormat: 'RGBA',
         autoHighlight: true,
@@ -75,10 +75,7 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
     case LayerType.Scatterplot:
       return new ScatterplotLayer({
         id,
-        data: {
-          length: lines.length,
-          attributes: { getPosition: interleaved(lines, 0) },
-        },
+        data: pointsOf(lines),
         radiusScale: 30,
         autoHighlight: true,
         pickable: true,
@@ -122,6 +119,36 @@ function createAggregationLayer(type: LayerType, data: EventPoint[], rows: RowRa
 }
 
 const FLOAT32_BYTES = 4;
+
+// deck.gl re-uploads a layer's buffers whenever its `data` object is a new reference. Rebuilding layers on every
+// legend click or arriving chunk used to hand every chunk a fresh object, so each change re-uploaded all of them.
+// A chunk never changes once received, so its data objects are built once and reused.
+const segmentData = new WeakMap<TrackLines, ReturnType<typeof segmentEndpoints>>();
+const pointData = new WeakMap<TrackLines, { length: number; attributes: { getPosition: ReturnType<typeof interleaved> } }>();
+
+function segmentEndpointsOf(lines: TrackLines) {
+  let data = segmentData.get(lines);
+  if (data === undefined) segmentData.set(lines, (data = segmentEndpoints(lines)));
+  return data;
+}
+
+function pointsOf(lines: TrackLines) {
+  let data = pointData.get(lines);
+  if (data === undefined) pointData.set(lines, (data = { length: lines.length, attributes: { getPosition: interleaved(lines, 0) } }));
+  return data;
+}
+
+let lastFilter: { points: EventPoint[]; hidden: string; result: EventPoint[] } | undefined;
+
+/** The points of the animals that are shown. The same list comes back while neither the points nor the hidden set changed. */
+function visiblePoints(points: EventPoint[], hidden: ReadonlySet<string>): EventPoint[] {
+  if (hidden.size === 0) return points;
+  const key = [...hidden].sort().join('\u0000');
+  if (lastFilter?.points !== points || lastFilter.hidden !== key) {
+    lastFilter = { points, hidden: key, result: points.filter(point => !hidden.has(point.individual)) };
+  }
+  return lastFilter.result;
+}
 
 /**
  * Each segment is two consecutive vertices in one flat position buffer, so the same buffer serves as both
