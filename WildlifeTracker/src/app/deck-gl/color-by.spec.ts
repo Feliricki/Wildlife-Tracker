@@ -29,6 +29,12 @@ describe('makeColorResolver', () => {
     expect(makeColorResolver('sex', details, new Map([['a', [1, 2, 3, 255]]]))('a')[0]).toEqual([1, 2, 3, 255]);
   });
 
+  it('gives every animal the one color, unless it has its own', () => {
+    const resolve = makeColorResolver('uniform', details, new Map([['b', [1, 2, 3, 255]]]), [10, 20, 30, 255]);
+    expect(resolve('a')[0]).toEqual([10, 20, 30, 255]);
+    expect(resolve('b')[0]).toEqual([1, 2, 3, 255]);
+  });
+
   it('ignores picked colors when every segment has its own', () => {
     const resolve = makeColorResolver('speed', details, new Map([['a', [1, 2, 3, 255]]]));
     expect(resolve('a')[0]).not.toEqual([1, 2, 3, 255]);

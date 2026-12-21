@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import type { Color } from '@deck.gl/core';
 import { ControlValue } from '../../deck-gl/layer-control-change';
 import { LAYER_DEFAULTS } from '../../deck-gl/layer-defaults';
 import { LAYER_INFO, LAYER_TYPES, LayerType, layerCategory } from '../../deck-gl/layer-type';
 import { MapStateService } from '../../services/map-state.service';
 import { OverlayStateService } from '../../services/overlay-state.service';
-import { CONTROLS, Control } from '../visualization-controls.config';
+import { CONTROLS, Control, UNIFORM_COLOR } from '../visualization-controls.config';
 import { ControlFieldComponent } from './control-field.component';
 
 /** Tunes how the events are drawn. What is offered depends on the selected layer; see the config. */
@@ -58,6 +59,7 @@ export class VisualizationControlsComponent {
 
   /** What the user set, or else what the layer is drawn with by default. */
   protected valueOf(control: Control): ControlValue | undefined {
+    if (control.field === UNIFORM_COLOR) return this.overlay.uniformColor();
     const fallback = control.kind === 'switch' ? (control.defaultValue ?? false) : LAYER_DEFAULTS[this.layer()][control.field];
     return this.overlay.controlValues()[this.category()][control.field] ?? fallback;
   }
@@ -67,6 +69,10 @@ export class VisualizationControlsComponent {
   }
 
   protected change(control: Control, value: ControlValue): void {
+    if (control.field === UNIFORM_COLOR) {
+      this.overlay.setUniformColor(value as Color);
+      return;
+    }
     this.overlay.applyControlChange({ category: this.category(), field: control.field, value });
   }
 }

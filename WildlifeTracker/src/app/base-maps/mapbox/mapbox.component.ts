@@ -245,7 +245,7 @@ export class MapboxComponent implements OnInit {
     effect(() => {
       const mode = this.overlayState.colorBy();
       const overrides = this.mapState.colorOverrides();
-      deck.setColoring(mode, makeColorResolver(mode, this.mapState.animalDetails(), overrides));
+      deck.setColoring(mode, makeColorResolver(mode, this.mapState.animalDetails(), overrides, this.overlayState.uniformColor()));
     }, { injector: this.injector });
 
     effect(() => {

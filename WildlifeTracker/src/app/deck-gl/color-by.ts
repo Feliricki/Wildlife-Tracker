@@ -3,10 +3,14 @@ import { Animal, normalizeSex } from '../studies/animal';
 import { ColorPair, colorsFor, pairOf } from './individual-colors';
 
 /** What the tracks are colored by. The first three give each animal one color; speed and month color every segment. */
-export type ColorBy = 'individual' | 'sex' | 'taxon' | 'speed' | 'month';
+export type ColorBy = 'individual' | 'uniform' | 'sex' | 'taxon' | 'speed' | 'month';
+
+/** The color of "One color" until the user picks another. */
+export const DEFAULT_UNIFORM_COLOR: Color = [6, 182, 212, 255];
 
 export const COLOR_BY_OPTIONS: readonly { value: ColorBy; label: string }[] = [
   { value: 'individual', label: 'Animal' },
+  { value: 'uniform', label: 'One color' },
   { value: 'sex', label: 'Sex' },
   { value: 'taxon', label: 'Species' },
   { value: 'speed', label: 'Speed' },
@@ -79,11 +83,14 @@ export function makeColorResolver(
   mode: ColorBy,
   details: ReadonlyMap<string, Animal>,
   overrides: ReadonlyMap<string, Color>,
+  uniform: Color = DEFAULT_UNIFORM_COLOR,
 ): ColorOf {
   const taxa = [...new Set([...details.values()].map(animal => animal.taxon).filter((taxon): taxon is string => !!taxon))].sort();
   const base = (individual: string): ColorPair => {
     const animal = details.get(individual);
     switch (mode) {
+      case 'uniform':
+        return pairOf([uniform[0], uniform[1], uniform[2]]);
       case 'sex':
         return pairOf(sexColor(animal?.sex));
       case 'taxon': {

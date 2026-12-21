@@ -219,7 +219,7 @@ export class LegendComponent {
   protected readonly colored = computed(() =>
     [LayerType.Arc, LayerType.Line, LayerType.Path, LayerType.Scatterplot].includes(this.overlay.currentLayer()));
   protected readonly perSegment = computed(() => isPerSegment(this.colorBy()));
-  private readonly resolve = computed(() => makeColorResolver(this.colorBy(), this.details(), this.state.colorOverrides()));
+  private readonly resolve = computed(() => makeColorResolver(this.colorBy(), this.details(), this.state.colorOverrides(), this.overlay.uniformColor()));
   protected readonly key = computed(() => groupKey(this.colorBy(), this.details()));
 
   constructor() {

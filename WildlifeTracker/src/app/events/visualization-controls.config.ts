@@ -76,8 +76,15 @@ const UNITS = [
   { label: 'Pixels', value: 'pixels' },
 ];
 
+/**
+ * The Color control of the track and dot layers. It isn't a layer prop: it sets the color of "One color" in the legend's
+ * Color by, and choosing a color switches to that mode.
+ */
+export const UNIFORM_COLOR = 'uniformColor';
+
 export const CONTROLS: Readonly<Record<LayerCategory, readonly Control[]>> = {
   path: [
+    { kind: 'color', field: UNIFORM_COLOR, label: 'Color' },
     { kind: 'select', field: 'widthUnits', label: 'Units', options: UNITS },
     { kind: 'switch', field: 'toggleTooltip', label: 'Tooltip', defaultValue: true },
     { kind: 'slider', field: 'widthScale', label: 'Width', min: 0, max: 20 },
@@ -85,6 +92,7 @@ export const CONTROLS: Readonly<Record<LayerCategory, readonly Control[]>> = {
     { kind: 'slider', field: 'opacity', label: 'Opacity', min: 0, max: 1, step: 0.01, percent: true },
   ],
   point: [
+    { kind: 'color', field: UNIFORM_COLOR, label: 'Color' },
     { kind: 'select', field: 'radiusUnits', label: 'Units', options: UNITS },
     { kind: 'slider', field: 'getRadius', label: 'Radius', min: 0, max: 1000 },
     { kind: 'slider', field: 'radiusMinPixels', label: 'Min Radius', min: 0, max: 20, unit: 'px' },
