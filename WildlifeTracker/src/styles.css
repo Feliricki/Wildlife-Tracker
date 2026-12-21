@@ -5,6 +5,11 @@
 
 @import "@spartan-ng/brain/hlm-tailwind-preset.css";
 
+/* The teal accent, as a Tailwind color: text-highlight, bg-highlight/20, border-highlight and so on. */
+@theme inline {
+  --color-highlight: var(--highlight);
+}
+
 /*
   Design tokens. Dark is the default (the theme service puts class "dark" on <html>);
   the light values live in :root. Components only use these names, never raw colours.
@@ -149,6 +154,20 @@
 
 /* Small form controls shared by every panel. */
 @layer components {
+  .wt-menu-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.625rem;
+    border-radius: 0.5rem;
+    padding: 0.4rem 0.6rem;
+    text-align: left;
+  }
+  .wt-menu-item:hover,
+  .wt-menu-item:focus-visible {
+    background: var(--accent);
+    outline: none;
+  }
   .wt-select {
     @apply h-8 w-full rounded-md border border-input bg-transparent px-2 text-[13px] outline-none transition-[color,box-shadow];
     @apply focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50;

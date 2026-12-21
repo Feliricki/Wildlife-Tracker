@@ -11,7 +11,7 @@ export class MapControlService {
   private readonly layout = inject(LayoutStateService);
   private readonly hints = inject(HintService);
   private map: mapboxgl.Map | null = null;
-  private dataBounds: () => Bounds | null = () => null;
+  private dataBounds: (only?: string) => Bounds | null = () => null;
 
   private readonly _bearing = signal(0);
   private readonly _pitch = signal(0);
@@ -19,7 +19,7 @@ export class MapControlService {
   readonly pitch = this._pitch.asReadonly();
 
   /** Called by the map component once the map exists. */
-  attach(map: mapboxgl.Map, dataBounds: () => Bounds | null): void {
+  attach(map: mapboxgl.Map, dataBounds: (only?: string) => Bounds | null): void {
     this.map = map;
     this.dataBounds = dataBounds;
     const sync = () => {
@@ -52,6 +52,12 @@ export class MapControlService {
     const bounds = this.dataBounds();
     if (bounds) this.map?.fitBounds(bounds, { padding: this.padding(), maxZoom: 12 });
     else this.map?.easeTo({ center: [0, 20], zoom: 1.5, bearing: 0, pitch: 0 });
+  }
+
+  /** Frames one animal's events. */
+  fitAnimal(individual: string): void {
+    const bounds = this.dataBounds(individual);
+    if (bounds) this.map?.fitBounds(bounds, { padding: this.padding(), maxZoom: 14 });
   }
 
   /** Keeps the events clear of the panels that cover the map: beside them on a wide screen, above the sheet on a phone. */

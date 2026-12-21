@@ -3,6 +3,8 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { readStored, writeStored } from '../../services/persistence';
+import { readSelection, stillThere, writeSelection } from '../../studies/study-cache';
+import { selectionKey } from '../../studies/track-request';
 import { LoadState } from '../../shared/load-state';
 import { Animal } from '../../studies/animal';
 import { EventProfiles } from '../../studies/track-options';
@@ -84,6 +86,9 @@ export interface TrackSelection {
             [disabled]="loadState() !== 'loaded' || animals().length === 0" (click)="toggleAll()">
             {{ allSelected() ? 'Clear all' : 'Select all' }}
           </button>
+          <button type="button" class="text-xs text-muted-foreground hover:underline disabled:opacity-50 disabled:no-underline"
+            title="Ask the server for this study's animals again." [disabled]="loadState() === 'loading' || studyId() === undefined"
+            (click)="refresh.emit()">Refresh</button>
         </div>
 
         <div class="max-h-56 overflow-y-auto rounded-lg border" role="group" aria-label="Animals">
@@ -114,7 +119,7 @@ export interface TrackSelection {
         <!-- The line is always there (just invisible) so ticking a box doesn't make the panel jump. -->
         <p class="-mb-1 text-xs text-muted-foreground" [class.invisible]="!dirty()" [attr.role]="dirty() ? 'status' : null">The map still shows the earlier selection.</p>
       }
-      <button hlmBtn type="submit" class="h-8 w-full" [disabled]="!canSubmit()">{{ shownHere() ? 'Update map' : 'Show on map' }}</button>
+      <button hlmBtn type="submit" class="h-8 w-full" [disabled]="!canSubmit() || unchanged()">{{ unchanged() ? 'Up to date' : shownHere() ? 'Update map' : 'Show on map' }}</button>
     </form>
   `,
 })
@@ -123,6 +128,10 @@ export class IndividualSelectionFormComponent {
   readonly loadState = input.required<LoadState>();
   /** The location sensors of the study. The first one is chosen whenever this changes. */
   readonly sensors = input.required<readonly string[]>();
+  /** The study the animals belong to. What is ticked is remembered under it. */
+  readonly studyId = input<string | undefined>(undefined);
+  /** Identifies the request the map shows now (see requestKey). */
+  readonly shownKey = input<string | null>(null);
 
   /** The first and last dates with data in the study, if known. They bound the date pickers. */
   readonly firstDate = input<Date | string | null | undefined>(null);
@@ -134,6 +143,8 @@ export class IndividualSelectionFormComponent {
   readonly submitted = output<TrackSelection>();
   /** The user wants the animals loaded again after a failure. */
   readonly retry = output<void>();
+  /** The user wants the animals of the study fetched again, ignoring what was saved. */
+  readonly refresh = output<void>();
 
   protected readonly profileOptions = EVENT_PROFILE_OPTIONS;
   protected readonly profile = signal<EventProfiles>(storedProfile());
@@ -143,21 +154,45 @@ export class IndividualSelectionFormComponent {
       const profile = this.profile();
       untracked(() => writeStored(STORAGE_KEY, { profile }));
     });
+
+    // Remember the choice per study, but only once the study's own animals are here.
+    effect(() => {
+      const studyId = this.studyId();
+      const ready = this.loadState() === 'loaded' && this.animals().length > 0;
+      const identifiers = [...this.selected()];
+      const sensor = this.sensor();
+      const from = this.from();
+      const to = this.to();
+      if (!ready || studyId === undefined) return;
+      untracked(() => writeSelection(studyId, { identifiers, sensor: sensor ?? undefined, from, to }));
+    });
   }
 
-  // A linkedSignal follows its source: a new study brings a new list of sensors and animals, and these start over.
-  protected readonly sensor = linkedSignal<readonly string[], string | null>({
-    source: this.sensors,
-    computation: sensors => sensors.at(0) ?? null,
+  /** What was ticked and chosen the last time this study was open, as long as it still fits. */
+  private readonly remembered = computed(() => {
+    const studyId = this.studyId();
+    return studyId === undefined || this.loadState() !== 'loaded' ? null : readSelection(studyId);
   });
-  protected readonly selected = linkedSignal<readonly Animal[], ReadonlySet<string>>({
-    source: this.animals,
-    computation: () => new Set(),
+
+  // A linkedSignal follows its source: a new study brings a new list of sensors and animals, and these start over.
+  protected readonly sensor = linkedSignal<{ sensors: readonly string[]; saved: string | undefined }, string | null>({
+    source: computed(() => ({ sensors: this.sensors(), saved: this.remembered()?.sensor })),
+    computation: ({ sensors, saved }) => (saved !== undefined && sensors.includes(saved) ? saved : sensors.at(0) ?? null),
+  });
+  protected readonly selected = linkedSignal<{ animals: readonly Animal[]; saved: readonly string[] | undefined }, ReadonlySet<string>>({
+    source: computed(() => ({ animals: this.animals(), saved: this.remembered()?.identifiers })),
+    computation: ({ animals, saved }) => (saved ? stillThere(saved, animals) : new Set<string>()),
   });
 
   // Dates as yyyy-mm-dd, which is what <input type="date"> uses. Empty means no limit.
-  protected readonly from = linkedSignal<readonly string[], string>({ source: this.sensors, computation: () => '' });
-  protected readonly to = linkedSignal<readonly string[], string>({ source: this.sensors, computation: () => '' });
+  protected readonly from = linkedSignal<{ sensors: readonly string[]; saved: string | undefined }, string>({
+    source: computed(() => ({ sensors: this.sensors(), saved: this.remembered()?.from })),
+    computation: ({ saved }) => saved ?? '',
+  });
+  protected readonly to = linkedSignal<{ sensors: readonly string[]; saved: string | undefined }, string>({
+    source: computed(() => ({ sensors: this.sensors(), saved: this.remembered()?.to })),
+    computation: ({ saved }) => saved ?? '',
+  });
   protected readonly minDate = computed(() => toDay(this.firstDate()));
   protected readonly maxDate = computed(() => toDay(this.lastDate()));
 
@@ -171,6 +206,16 @@ export class IndividualSelectionFormComponent {
     const ticked = this.selected();
     const drawn = this.onMap();
     return ticked.size !== drawn.size || [...ticked].some(id => !drawn.has(id));
+  });
+  /** The map already shows exactly what the form would ask for. */
+  protected readonly unchanged = computed(() => {
+    const studyId = this.studyId();
+    const shown = this.shownKey();
+    if (studyId === undefined || shown === null || !this.shownHere() || !this.canSubmit()) return false;
+    return shown === selectionKey(studyId, {
+      identifiers: [...this.selected()], sensor: this.sensor(), profile: this.profile(),
+      start: this.startTime(), end: this.endTime(),
+    });
   });
   protected readonly canSubmit = computed(
     () => this.loadState() === 'loaded' && this.selected().size > 0 && this.sensor() !== null);
@@ -200,15 +245,22 @@ export class IndividualSelectionFormComponent {
     const sensor = this.sensor();
     if (!this.canSubmit() || sensor === null) return;
 
-    const start = this.from() ? Date.parse(`${this.from()}T00:00:00Z`) : undefined;
-    // The end date is inclusive, so the range runs to the last millisecond of that day.
-    const end = this.to() ? Date.parse(`${this.to()}T23:59:59.999Z`) : undefined;
+    if (this.unchanged()) return;
     this.submitted.emit({
       profile: this.profile(), sensor, identifiers: [...this.selected()],
-      start: Number.isNaN(start) ? undefined : start,
-      end: Number.isNaN(end) ? undefined : end,
+      start: this.startTime(), end: this.endTime(),
     });
   }
+
+  private readonly startTime = computed(() => {
+    const start = this.from() ? Date.parse(`${this.from()}T00:00:00Z`) : undefined;
+    return Number.isNaN(start) ? undefined : start;
+  });
+  /** The end date is inclusive, so the range runs to the last millisecond of that day. */
+  private readonly endTime = computed(() => {
+    const end = this.to() ? Date.parse(`${this.to()}T23:59:59.999Z`) : undefined;
+    return Number.isNaN(end) ? undefined : end;
+  });
 }
 
 function toDay(value: Date | string | null | undefined): string {

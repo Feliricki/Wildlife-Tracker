@@ -1,16 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBird, lucideLayers, lucideList, lucideSlidersHorizontal, lucideX } from '@ng-icons/lucide';
+import { lucideX } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import type { PanelId } from '../services/layout-state.service';
-import { PANEL_META } from './panels';
+import { PANEL_ICONS, PANEL_META } from './panels';
 
 /** The frame every panel shares: a title, a close button and a body that scrolls on its own. */
 @Component({
   selector: 'app-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgIcon, HlmButton],
-  viewProviders: [provideIcons({ lucideBird, lucideLayers, lucideList, lucideSlidersHorizontal, lucideX })],
+  viewProviders: [provideIcons({ ...PANEL_ICONS, lucideX })],
   host: { class: 'block h-full min-h-0' },
   template: `
     <section

@@ -5,18 +5,23 @@ import { MessagePackHubProtocol } from '@microsoft/signalr-protocol-msgpack';
 import * as msgPack from '@msgpack/msgpack';
 import { isDevMode } from '@angular/core';
 import type { TypedArray } from '@loaders.gl/schema';
+import { PointLod } from './point-lod';
 import { encodeTrackChunk } from './track-encoder';
 import type { StreamErrorReason, TrackChunk, TrackSegment, WorkerRequest, WorkerResponse } from './track-types';
 
 let hubConnection: signalR.HubConnection | null = null;
+// Remembers which map cells the dots seen so far occupy, across all the chunks of a request.
+const lod = new PointLod();
 let streamSubscription: signalR.ISubscription<unknown> | null = null;
 
 addEventListener('message', ({ data }: MessageEvent<WorkerRequest>) => {
   switch (data.type) {
     case 'Stream':
+      lod.reset();
       void startStream(data.request, data.accessToken);
       break;
     case 'Cleanup':
+      lod.reset();
       void disconnect();
       break;
   }
@@ -63,7 +68,7 @@ async function startStream(request: Extract<WorkerRequest, { type: 'Stream' }>['
         const chunk = parseChunk(msgPack.decode(payload) as unknown[]);
         pendingChunks = pendingChunks
           .then(() => {
-            const encoded = encodeTrackChunk(chunk);
+            const encoded = encodeTrackChunk(chunk, lod);
             if (encoded !== null) reply(encoded[0], encoded[1]);
           })
           .catch((err: unknown) => console.error('Failed to process chunk:', err));

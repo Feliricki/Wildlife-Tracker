@@ -72,8 +72,8 @@ public class DummyDataTests(DummyDataFactory factory) : IClassFixture<DummyDataF
     }
 
     [Theory]
-    [InlineData(DummyCatalog.LongMigrationId, 8 * 365)]
-    [InlineData(DummyCatalog.DenseClusterId, 12 * 365)]
+    [InlineData(DummyCatalog.LongMigrationId, 2228)]
+    [InlineData(DummyCatalog.DenseClusterId, 3269)]
     [InlineData(DummyCatalog.AntimeridianId, 6 * 365)]
     [InlineData(DummyCatalog.EmptyTracksId, 1 + 364)]
     [InlineData(DummyCatalog.StressTestId, 100_000)]

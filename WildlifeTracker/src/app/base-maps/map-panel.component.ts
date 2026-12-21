@@ -49,6 +49,10 @@ const THEME_OPTIONS: readonly SegmentedOption<ThemePreference>[] = [
             <label class="text-[13px]" for="markers">Study markers</label>
             <hlm-switch inputId="markers" [checked]="mapState.pointsVisible()" (checkedChange)="mapState.togglePointsVisibility()" />
           </div>
+          <div class="flex items-center justify-between" title="A ring where each animal's track starts, a dot where it ends, and a cross where it died.">
+            <label class="text-[13px]" for="end-markers">Start, end and death</label>
+            <hlm-switch inputId="end-markers" [checked]="mapState.endMarkers()" (checkedChange)="mapState.setEndMarkers($event)" />
+          </div>
         </section>
 
         <section>

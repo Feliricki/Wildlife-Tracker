@@ -1,24 +1,37 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronDown, lucideChevronUp } from '@ng-icons/lucide';
-import { colorsFor } from '../deck-gl/individual-colors';
+import { lucideChevronDown, lucideChevronRight, lucideChevronUp, lucideCrosshair, lucideEye, lucideEyeOff, lucideRotateCcw } from '@ng-icons/lucide';
+import {
+  COLOR_BY_OPTIONS, ColorBy, MONTH_NAMES, SPEED_STOPS, groupKey, isPerSegment, makeColorResolver, monthColor, sexColor,
+} from '../deck-gl/color-by';
+import { everyoneHidden } from '../deck-gl/individual-visibility';
 import { LayerType } from '../deck-gl/layer-type';
 import { LayoutStateService } from '../services/layout-state.service';
+import { MapControlService } from '../services/map-control.service';
 import { MapStateService } from '../services/map-state.service';
 import { OverlayStateService } from '../services/overlay-state.service';
+import { readStored, writeStored } from '../services/persistence';
+import { Animal, normalizeSex } from '../studies/animal';
+import { hexToRgba, rgbaToHex } from '../events/color-utils';
+import { GROUP_OPTIONS, GroupBy, SORT_OPTIONS, SortBy, buildLegend } from './legend-model';
+
+const STORAGE_KEY = 'wt.legend';
+// Movebank's times are UTC, and a date shown in the viewer's zone could land on the day before.
+const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 
 /**
- * Lists the animals on the map with the color of each one's track. Clicking a name switches that animal off or on,
- * which is the quickest way to see who is who in a crowd of tracks.
+ * Lists the animals on the map, grouped and sorted as asked, with the color of each one's track. Clicking a name switches
+ * that animal off or on, which is the quickest way to see who is who in a crowd of tracks. The arrow opens what is
+ * known about an animal, and the controls that belong to it alone.
  */
 @Component({
   selector: 'app-legend',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgIcon],
-  viewProviders: [provideIcons({ lucideChevronDown, lucideChevronUp })],
+  viewProviders: [provideIcons({ lucideChevronDown, lucideChevronRight, lucideChevronUp, lucideCrosshair, lucideEye, lucideEyeOff, lucideRotateCcw })],
   template: `
     @if (animals().length > 0) {
-      <section class="w-52 rounded-xl border bg-card text-xs shadow-xl shadow-black/25" aria-label="Animals on the map">
+      <section class="w-64 rounded-xl border bg-card text-xs shadow-xl shadow-black/25" aria-label="Animals on the map">
         <header class="flex items-center gap-1 px-2.5 py-1.5">
           <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium" [attr.aria-expanded]="open()"
             (click)="open.set(!open())">
@@ -26,22 +39,147 @@ import { OverlayStateService } from '../services/overlay-state.service';
             <span class="text-muted-foreground">{{ visibleCount() }}/{{ animals().length }}</span>
             <ng-icon [name]="open() ? 'lucideChevronDown' : 'lucideChevronUp'" class="ml-auto shrink-0 text-muted-foreground" />
           </button>
+          <button type="button" class="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            [attr.aria-label]="allHidden() ? 'Show every animal' : 'Hide every animal'" [title]="allHidden() ? 'Show all' : 'Hide all'"
+            (click)="toggleAll()">
+            <ng-icon [name]="allHidden() ? 'lucideEye' : 'lucideEyeOff'" />
+          </button>
         </header>
+
         @if (open()) {
-          <ul class="max-h-56 overflow-y-auto border-t px-1 py-1">
-            @for (animal of animals(); track animal) {
-              <li class="group flex items-center gap-0.5 rounded-md hover:bg-accent">
-                <button type="button" class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left"
-                  [attr.aria-pressed]="!isHidden(animal)" (click)="state.toggleIndividual(animal)">
-                  <span class="size-2.5 shrink-0 rounded-full border-2"
-                    [style.borderColor]="swatch(animal)" [style.backgroundColor]="isHidden(animal) ? 'transparent' : swatch(animal)"></span>
-                  <span class="truncate" [class.text-muted-foreground]="isHidden(animal)" [class.line-through]="isHidden(animal)">{{ animal }}</span>
-                </button>
-                <button type="button" class="shrink-0 rounded-md px-1.5 py-1 text-[10px] text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
-                  [attr.aria-label]="'Show only ' + animal" (click)="state.isolateIndividual(animal)">only</button>
-              </li>
+          <div class="grid grid-cols-2 gap-1.5 border-t px-2.5 py-2">
+            <div class="col-span-2">
+              <label class="wt-field-label" for="color-by">Color by</label>
+              <select id="color-by" class="wt-select !h-7 !text-xs" [disabled]="!colored()" (change)="selectColorBy($event)">
+                @for (option of colorByOptions; track option.value) {
+                  <option [value]="option.value" [selected]="option.value === colorBy()">{{ option.label }}</option>
+                }
+              </select>
+              @if (!colored()) {
+                <p class="mt-1 text-[11px] text-muted-foreground">Colors apply to the arc, line, path and scatterplot layers.</p>
+              }
+            </div>
+            <div>
+              <label class="wt-field-label" for="group-by">Group</label>
+              <select id="group-by" class="wt-select !h-7 !text-xs" (change)="selectGroup($event)">
+                @for (option of groupOptions; track option.value) {
+                  <option [value]="option.value" [selected]="option.value === groupBy()">{{ option.label }}</option>
+                }
+              </select>
+            </div>
+            <div>
+              <label class="wt-field-label" for="sort-by">Sort</label>
+              <select id="sort-by" class="wt-select !h-7 !text-xs" (change)="selectSort($event)">
+                @for (option of sortOptions; track option.value) {
+                  <option [value]="option.value" [selected]="option.value === sortBy()">{{ option.label }}</option>
+                }
+              </select>
+            </div>
+          </div>
+
+          @if (colored()) {
+            @switch (colorBy()) {
+              @case ('speed') {
+                <div class="border-t px-2.5 py-2" aria-label="Speed colors">
+                  <div class="h-2 rounded-full" [style.background]="speedGradient"></div>
+                  <div class="mt-1 flex justify-between text-[10px] text-muted-foreground">
+                    @for (stop of speedStops; track stop.kmh) { <span>{{ stop.kmh }}{{ $last ? '+' : '' }}</span> }
+                    <span>km/h</span>
+                  </div>
+                </div>
+              }
+              @case ('month') {
+                <div class="grid grid-cols-12 gap-px border-t px-2.5 py-2" aria-label="Month colors">
+                  @for (month of months; track month; let i = $index) {
+                    <span class="grid h-5 place-items-center rounded-sm text-[9px] font-medium text-black/70" [style.backgroundColor]="rgb(monthColor(i))" [title]="month">{{ month[0] }}</span>
+                  }
+                </div>
+              }
+              @case ('sex') {
+                <ul class="flex flex-wrap gap-x-3 gap-y-1 border-t px-2.5 py-2" aria-label="Sex colors">
+                  @for (entry of key(); track entry.label) {
+                    <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-full" [style.backgroundColor]="rgb(entry.color)"></span>{{ entry.label }}</li>
+                  }
+                </ul>
+              }
+              @case ('taxon') {
+                <ul class="flex flex-wrap gap-x-3 gap-y-1 border-t px-2.5 py-2" aria-label="Species colors">
+                  @for (entry of key(); track entry.label) {
+                    <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-full" [style.backgroundColor]="rgb(entry.color)"></span><i>{{ entry.label }}</i></li>
+                  } @empty {
+                    <li class="text-muted-foreground">Movebank has no species for these animals.</li>
+                  }
+                </ul>
+              }
             }
-          </ul>
+          }
+
+          <div class="max-h-[38vh] overflow-y-auto border-t px-1 py-1">
+            @for (group of groups(); track group.key) {
+              @if (group.label) {
+                <div class="flex items-center justify-between px-1.5 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">
+                  <span class="truncate">{{ group.label }} · {{ group.animals.length }}</span>
+                  <button type="button" class="rounded-md p-0.5 hover:bg-accent hover:text-foreground" [attr.aria-label]="'Show or hide ' + group.label"
+                    (click)="state.toggleGroup(group.animals)">
+                    <ng-icon [name]="groupHidden(group.animals) ? 'lucideEyeOff' : 'lucideEye'" />
+                  </button>
+                </div>
+              }
+              <ul>
+                @for (animal of group.animals; track animal) {
+                  <li class="group rounded-md" [class.bg-accent]="expanded() === animal">
+                    <div class="flex items-center gap-0.5 rounded-md hover:bg-accent">
+                      <button type="button" class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left"
+                        [attr.aria-pressed]="!isHidden(animal)" (click)="state.toggleIndividual(animal)">
+                        <span class="size-2.5 shrink-0 rounded-full border-2"
+                          [style.borderColor]="swatch(animal)" [style.backgroundColor]="isHidden(animal) ? 'transparent' : swatch(animal)"></span>
+                        <span class="truncate" [class.text-muted-foreground]="isHidden(animal)" [class.line-through]="isHidden(animal)">{{ label(animal) }}</span>
+                      </button>
+                      <button type="button" class="shrink-0 rounded-md px-1.5 py-1 text-[10px] text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                        [attr.aria-label]="'Show only ' + animal" (click)="state.isolateIndividual(animal)">only</button>
+                      <button type="button" class="shrink-0 rounded-md p-1 text-muted-foreground hover:text-foreground"
+                        [attr.aria-expanded]="expanded() === animal" [attr.aria-label]="'Details of ' + animal" (click)="toggleExpanded(animal)">
+                        <ng-icon [name]="expanded() === animal ? 'lucideChevronDown' : 'lucideChevronRight'" />
+                      </button>
+                    </div>
+
+                    @if (expanded() === animal) {
+                      @let info = details().get(animal);
+                      <div class="flex flex-col gap-2 px-2 pt-1 pb-2">
+                        @if (info) {
+                          <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                            @if (info.nickName) { <dt class="text-muted-foreground">Nickname</dt><dd>{{ info.nickName }}</dd> }
+                            @if (info.taxon) { <dt class="text-muted-foreground">Species</dt><dd><i>{{ info.taxon }}</i></dd> }
+                            @if (info.sex) { <dt class="text-muted-foreground">Sex</dt><dd>{{ sexName(info) }}</dd> }
+                            @if (period(info); as text) { <dt class="text-muted-foreground">Tracked</dt><dd>{{ text }}</dd> }
+                            @if (info.eventCount !== undefined) { <dt class="text-muted-foreground">Events</dt><dd>{{ info.eventCount.toLocaleString() }}</dd> }
+                            @if (info.mortalityMs !== undefined) { <dt class="text-muted-foreground">Died</dt><dd>{{ date(info.mortalityMs) }}{{ info.mortalityType ? ' (' + info.mortalityType + ')' : '' }}</dd> }
+                          </dl>
+                        } @else {
+                          <p class="text-muted-foreground">Movebank has no more details about this animal.</p>
+                        }
+                        <div class="flex items-center gap-2">
+                          <input type="color" class="size-6 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5 disabled:cursor-not-allowed disabled:opacity-40"
+                            [attr.aria-label]="'Color of ' + animal" [value]="hex(animal)" [disabled]="!colored() || perSegment()"
+                            (input)="pickColor(animal, $event)" />
+                          <span class="flex-1 text-muted-foreground">{{ perSegment() ? 'Colored by ' + colorBy() : 'Track color' }}</span>
+                          @if (state.colorOverrides().has(animal)) {
+                            <button type="button" class="rounded-md p-1 text-muted-foreground hover:text-foreground" aria-label="Use the automatic color"
+                              title="Use the automatic color" (click)="state.setColorOverride(animal, null)"><ng-icon name="lucideRotateCcw" /></button>
+                          }
+                          <button type="button" class="flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-background hover:text-foreground"
+                            [attr.aria-label]="'Zoom to ' + animal" (click)="zoomTo(animal)">
+                            <ng-icon name="lucideCrosshair" /> Zoom to
+                          </button>
+                        </div>
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+
           @if (state.hiddenIndividuals().size > 0) {
             <button type="button" class="w-full border-t px-2.5 py-1.5 text-left text-highlight hover:underline" (click)="state.showAllIndividuals()">Show all</button>
           }
@@ -54,21 +192,118 @@ export class LegendComponent {
   protected readonly state = inject(MapStateService);
   private readonly overlay = inject(OverlayStateService);
   private readonly layout = inject(LayoutStateService);
+  private readonly mapControl = inject(MapControlService);
 
+  protected readonly colorByOptions = COLOR_BY_OPTIONS;
+  protected readonly groupOptions = GROUP_OPTIONS;
+  protected readonly sortOptions = SORT_OPTIONS;
+  protected readonly speedStops = SPEED_STOPS;
+  protected readonly months = MONTH_NAMES;
+  protected readonly monthColor = monthColor;
+  protected readonly speedGradient = `linear-gradient(to right, ${SPEED_STOPS.map((stop, i) => `rgb(${stop.color.join(' ')}) ${(i / (SPEED_STOPS.length - 1)) * 100}%`).join(', ')})`;
+
+  private readonly stored = readStored<{ groupBy: GroupBy; sortBy: SortBy }>(STORAGE_KEY);
   /** Starts folded on a phone, where the map is small. */
   protected readonly open = signal(!this.layout.isMobile());
+  protected readonly groupBy = signal<GroupBy>(GROUP_OPTIONS.some(o => o.value === this.stored.groupBy) ? this.stored.groupBy! : 'none');
+  protected readonly sortBy = signal<SortBy>(SORT_OPTIONS.some(o => o.value === this.stored.sortBy) ? this.stored.sortBy! : 'name');
+  protected readonly expanded = signal<string | null>(null);
+
+  protected readonly colorBy = this.overlay.colorBy;
+  protected readonly details = this.state.animalDetails;
   protected readonly animals = computed(() => [...(this.state.eventSummary()?.currentIndividuals ?? [])]);
+  protected readonly groups = computed(() => buildLegend(this.animals(), this.details(), this.groupBy(), this.sortBy()));
   protected readonly visibleCount = computed(() => this.animals().filter(animal => !this.isHidden(animal)).length);
-  /** Only the arc and line layers give each animal its own color. */
-  private readonly colored = computed(() => [LayerType.Arc, LayerType.Line].includes(this.overlay.currentLayer()));
+  protected readonly allHidden = computed(() => this.animals().length > 0 && everyoneHidden(this.animals(), this.state.hiddenIndividuals()));
+  /** Only the layers that draw tracks and dots take colors. */
+  protected readonly colored = computed(() =>
+    [LayerType.Arc, LayerType.Line, LayerType.Path, LayerType.Scatterplot, LayerType.Trips].includes(this.overlay.currentLayer()));
+  protected readonly perSegment = computed(() => isPerSegment(this.colorBy()));
+  private readonly resolve = computed(() => makeColorResolver(this.colorBy(), this.details(), this.state.colorOverrides(), this.overlay.uniformColor()));
+  protected readonly key = computed(() => groupKey(this.colorBy(), this.details()));
+
+  constructor() {
+    effect(() => {
+      const prefs = { groupBy: this.groupBy(), sortBy: this.sortBy() };
+      untracked(() => writeStored(STORAGE_KEY, prefs));
+    });
+    // A new request replaces the animals, so an open card would point at one that may be gone.
+    effect(() => {
+      const present = this.animals();
+      untracked(() => {
+        const open = this.expanded();
+        if (open !== null && !present.includes(open)) this.expanded.set(null);
+      });
+    });
+  }
 
   protected isHidden(animal: string): boolean {
     return this.state.hiddenIndividuals().has(animal);
   }
 
+  protected groupHidden(group: readonly string[]): boolean {
+    return everyoneHidden(group, this.state.hiddenIndividuals());
+  }
+
+  /** The nickname next to the identifier, when there is one that says something more. */
+  protected label(animal: string): string {
+    const nick = this.details().get(animal)?.nickName;
+    return nick && nick !== animal ? `${animal} · ${nick}` : animal;
+  }
+
   protected swatch(animal: string): string {
-    if (!this.colored()) return 'var(--muted-foreground)';
-    const [r, g, b] = colorsFor(animal)[0];
-    return `rgb(${r} ${g} ${b})`;
+    if (!this.colored() || this.perSegment()) return 'var(--muted-foreground)';
+    return this.rgb(this.resolve()(animal)[0]);
+  }
+
+  protected rgb(color: ArrayLike<number>): string {
+    return `rgb(${color[0]} ${color[1]} ${color[2]})`;
+  }
+
+  protected hex(animal: string): string {
+    return rgbaToHex(this.resolve()(animal)[0]);
+  }
+
+  protected sexName(animal: Animal): string {
+    return normalizeSex(animal.sex) === 'unknown' ? (animal.sex ?? 'Unknown') : normalizeSex(animal.sex);
+  }
+
+  protected date(ms: number): string {
+    return DATE.format(new Date(ms));
+  }
+
+  protected period(animal: Animal): string | undefined {
+    if (animal.startMs === undefined || animal.endMs === undefined) return undefined;
+    return `${this.date(animal.startMs)} to ${this.date(animal.endMs)}`;
+  }
+
+  protected toggleAll(): void {
+    if (this.allHidden()) this.state.showAllIndividuals();
+    else this.state.hideAllIndividuals();
+  }
+
+  protected toggleExpanded(animal: string): void {
+    this.expanded.set(this.expanded() === animal ? null : animal);
+  }
+
+  protected zoomTo(animal: string): void {
+    if (this.isHidden(animal)) this.state.toggleIndividual(animal);
+    this.mapControl.fitAnimal(animal);
+  }
+
+  protected pickColor(animal: string, event: Event): void {
+    this.state.setColorOverride(animal, hexToRgba((event.target as HTMLInputElement).value));
+  }
+
+  protected selectColorBy(event: Event): void {
+    this.overlay.setColorBy((event.target as HTMLSelectElement).value as ColorBy);
+  }
+
+  protected selectGroup(event: Event): void {
+    this.groupBy.set((event.target as HTMLSelectElement).value as GroupBy);
+  }
+
+  protected selectSort(event: Event): void {
+    this.sortBy.set((event.target as HTMLSelectElement).value as SortBy);
   }
 }

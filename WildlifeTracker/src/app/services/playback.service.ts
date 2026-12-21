@@ -1,0 +1,120 @@
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import type { PlaybackFrame } from '../deck-gl/deck-overlay.controller';
+import { LayerType } from '../deck-gl/layer-type';
+import { AUTO, Rate, TrailId, advance, autoRate, clampTime, ratesFor, resumeFrom, trailLength } from '../shell/playback-model';
+import { MapStateService } from './map-state.service';
+import { OverlayStateService } from './overlay-state.service';
+
+/**
+ * The playback clock of the trips layer. It only runs once every event has arrived (before that, animals would be
+ * missing from the replay), and it stays inside the time window when there is one.
+ */
+@Injectable({ providedIn: 'root' })
+export class PlaybackService {
+  private readonly map = inject(MapStateService);
+  private readonly overlay = inject(OverlayStateService);
+
+  /** A rate's id, or Auto. */
+  readonly rateChoice = signal<string>(AUTO);
+  readonly trail = signal<TrailId>('medium');
+  private readonly _playing = signal(false);
+  readonly playing = this._playing.asReadonly();
+  private readonly _time = signal<number | null>(null);
+  /** The moment shown, in Unix milliseconds. */
+  readonly time = this._time.asReadonly();
+
+  /** The trips layer is the one drawn. */
+  readonly active = computed(() => this.overlay.currentLayer() === LayerType.Trips);
+  /** Every event has arrived, so the replay is complete. */
+  readonly ready = computed(() => this.map.streamStatus() === 'standby' && (this.map.eventSummary()?.numberOfEvents ?? 0) > 0);
+  /** What playback runs through: the time window, or everything. */
+  readonly range = computed<readonly [number, number] | null>(() => {
+    const window = this.map.timeWindow();
+    if (window) return window;
+    const extent = this.map.timeExtent();
+    return extent ? [extent.start, extent.end] : null;
+  });
+  /** The rates worth offering: those that last a few seconds at least over the range. */
+  readonly rates = computed(() => {
+    const range = this.range();
+    return ratesFor(range ? range[1] - range[0] : 0);
+  });
+  /** What Auto comes to: the pace at which a typical animal's track takes about 40 seconds. */
+  readonly autoRate = computed(() => autoRate(this.map.eventSummary()?.spans.values() ?? [], this.rates()));
+  /** The rate in use: the one chosen, if the range still allows it, else Auto's. */
+  readonly rate = computed<Rate>(() => {
+    const choice = this.rateChoice();
+    return choice === AUTO ? this.autoRate() : this.rates().find(rate => rate.id === choice) ?? this.autoRate();
+  });
+  readonly trailMs = computed(() => trailLength(this.trail(), this.rate()));
+
+  /** What the map is told: null until there is something to play. */
+  readonly frame = computed<PlaybackFrame | null>(() => {
+    const time = this._time();
+    return this.active() && this.ready() && time !== null ? { time, trailMs: this.trailMs() } : null;
+  });
+
+  private raf: number | undefined;
+  private last: number | undefined;
+
+  constructor() {
+    // Not playable: pause. Playable again (new data, or the layer was chosen): begin at the start of the range.
+    effect(() => {
+      const ready = this.ready() && this.active();
+      const range = this.range();
+      untracked(() => {
+        if (!ready || range === null) {
+          this.pause();
+          this._time.set(null);
+        } else {
+          const time = this._time();
+          this._time.set(time === null ? range[0] : clampTime(time, range));
+        }
+      });
+    });
+  }
+
+  toggle(): void {
+    if (this._playing()) this.pause();
+    else this.play();
+  }
+
+  play(): void {
+    const range = this.range();
+    if (!this.ready() || range === null || this._playing()) return;
+    this._time.set(resumeFrom(this._time(), range));
+    this._playing.set(true);
+    this.last = undefined;
+    this.raf = requestAnimationFrame(this.tick);
+  }
+
+  pause(): void {
+    this._playing.set(false);
+    if (this.raf !== undefined) cancelAnimationFrame(this.raf);
+    this.raf = undefined;
+  }
+
+  /** Back to the start of the range. */
+  restart(): void {
+    const range = this.range();
+    if (range !== null) this._time.set(range[0]);
+  }
+
+  seek(time: number): void {
+    const range = this.range();
+    if (range !== null) this._time.set(clampTime(time, range));
+  }
+
+  private readonly tick = (now: number): void => {
+    const range = this.range();
+    const time = this._time();
+    if (!this._playing() || range === null || time === null) return;
+
+    const seconds = this.last === undefined ? 0 : Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    const next = advance(time, seconds, this.rate().msPerSecond, range);
+    this._time.set(next.time);
+    if (next.ended) this.pause();
+    else this.raf = requestAnimationFrame(this.tick);
+  };
+}

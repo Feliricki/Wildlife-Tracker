@@ -6,17 +6,20 @@ import { NgElement, WithProperties } from '@angular/elements';
 import mapboxgl, { GeoJSONSource, MapboxGeoJSONFeature } from 'mapbox-gl';
 import { DeckOverlayController } from '../../deck-gl/deck-overlay.controller';
 import { MapControlService } from '../../services/map-control.service';
+import { PlaybackService } from '../../services/playback.service';
 import { LayoutStateService } from '../../services/layout-state.service';
 import { MapStateService } from '../../services/map-state.service';
 import { MapStyleService } from '../../services/map-style.service';
 import { OverlayStateService } from '../../services/overlay-state.service';
-import { TrackRequest } from '../../studies/track-request';
+import type { Mortality } from '../../deck-gl/markers';
+import { requestKey, TrackRequest } from '../../studies/track-request';
 import { StudyDTO } from '../../studies/study';
 import { StudyService } from '../../studies/study.service';
 import { InfoWindowComponent } from '../info-window/info-window.component';
 import { describeFailure, describeNoEvents } from '../../deck-gl/stream-messages';
 import { setMarkerOutline, setSourceLayers } from './study-layers';
 import { ThemeService } from '../../services/theme.service';
+import { makeColorResolver } from '../../deck-gl/color-by';
 
 type LoadState = 'initial' | 'loading' | 'loaded' | 'error';
 type StudyFeature = MapboxGeoJSONFeature & GeoJSON.Feature<GeoJSON.Point, StudyDTO>;
@@ -40,6 +43,7 @@ export class MapboxComponent implements OnInit {
   private readonly studyService = inject(StudyService);
   private readonly mapStyle = inject(MapStyleService);
   private readonly mapControls = inject(MapControlService);
+  private readonly playback = inject(PlaybackService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -137,7 +141,7 @@ export class MapboxComponent implements OnInit {
     // A new style starts without our sources and layers, so put them back.
     map.on('style.load', () => this.restoreAfterStyleChange(map));
     this.map = map;
-    this.mapControls.attach(map, () => this.deck?.dataBounds() ?? null);
+    this.mapControls.attach(map, only => this.deck?.dataBounds(only) ?? null);
   }
 
   private onMapLoaded(map: mapboxgl.Map): void {
@@ -242,6 +246,38 @@ export class MapboxComponent implements OnInit {
     }, { injector: this.injector });
 
     effect(() => {
+      deck.setTimeWindow(this.mapState.timeWindow());
+    }, { injector: this.injector });
+
+    effect(() => {
+      deck.setPlayback(this.playback.frame());
+    }, { injector: this.injector });
+
+    effect(() => {
+      deck.setEndMarkers(this.mapState.endMarkers());
+    }, { injector: this.injector });
+
+    effect(() => {
+      const mortality = new Map<string, Mortality>();
+      for (const [id, animal] of this.mapState.animalDetails()) {
+        if (animal.mortalityMs !== undefined) mortality.set(id, { ms: animal.mortalityMs, type: animal.mortalityType });
+      }
+      deck.setMortality(mortality);
+    }, { injector: this.injector });
+
+    // What the user clicked is described on a card; closing the card removes the rings from the map.
+    deck.onPin = pinned => this.mapState.setPinned(pinned);
+    effect(() => {
+      deck.setPin(this.mapState.pinned());
+    }, { injector: this.injector });
+
+    effect(() => {
+      const mode = this.overlayState.colorBy();
+      const overrides = this.mapState.colorOverrides();
+      deck.setColoring(mode, makeColorResolver(mode, this.mapState.animalDetails(), overrides, this.overlayState.uniformColor()));
+    }, { injector: this.injector });
+
+    effect(() => {
       this.mapState.setStreamProgress(deck.progress());
     }, { injector: this.injector });
 
@@ -261,6 +297,7 @@ export class MapboxComponent implements OnInit {
       if (status === 'error') {
         const message = describeFailure(untracked(() => deck.failure()) ?? { reason: 'server' });
         this.mapState.setStreamIssue({ kind: 'error', message });
+        this.mapState.setShownRequestKey(null);
         untracked(() => toast.error(message));
       }
       if (status === 'standby') this.announceResult(deck.summary().numberOfIndividuals);
@@ -287,10 +324,16 @@ export class MapboxComponent implements OnInit {
     if (!this.deck) {
       return;
     }
+    // The same animals, sensor, profile and dates are already drawn (or on their way): nothing to fetch.
+    const key = requestKey(request);
+    if (key === this.mapState.shownRequestKey() && this.mapState.eventSummary() !== null) return;
+    this.mapState.setShownRequestKey(key);
     this.autoFit = 'first';
     this.lastRequest = request;
     this.mapState.setStreamIssue(null);
     this.mapState.showAllIndividuals();
+    this.mapState.clearColorOverrides();
+    this.mapState.setTimeWindow(null);
     this.deck.loadData(request);
   }
 

@@ -6,8 +6,15 @@ import type { TrackRequest } from '../studies/track-request';
 import type { EventSummary } from '../events/event-summary';
 import { clearIndividualColors } from './individual-colors';
 import type { ControlChange, LayerOverrides } from './layer-control-change';
-import { createLayers } from './layer-factory';
-import { LayerType, layerCategory } from './layer-type';
+import { ColorBy, ColorOf } from './color-by';
+import { colorsFor } from './individual-colors';
+import { createHeads, createLayers, createPinLayer, HEADS_ID, isTripsLayer, LayerColors, TripsPlayback } from './layer-factory';
+import { Pinned, pinFor } from './pin';
+import { computeMarkers, createMarkerLayers, Marker, Mortality } from './markers';
+import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
+import type { TimeWindow } from './time-filter';
+import { lodCeiling } from './point-lod';
+import { TRIP_UNIT_MS, toTripUnits } from './trip-units';
 import { renderTooltip } from './tooltip';
 import { TrackStore } from './track-store';
 import type { StreamErrorReason, WorkerRequest, WorkerResponse } from './track-types';
@@ -15,12 +22,18 @@ import type { StreamErrorReason, WorkerRequest, WorkerResponse } from './track-t
 export type StreamStatus = 'standby' | 'streaming' | 'error';
 
 /** What went wrong with the last stream. */
+/** Where the playback clock stands: a moment in Unix milliseconds, and how long a trail is. */
+export interface PlaybackFrame {
+  time: number;
+  trailMs: number;
+}
+
 export interface StreamFailure {
   reason: StreamErrorReason;
   detail?: string;
 }
 
-const EMPTY_SUMMARY: EventSummary = { numberOfEvents: 0, numberOfIndividuals: 0, currentIndividuals: new Set() };
+const EMPTY_SUMMARY: EventSummary = { numberOfEvents: 0, numberOfIndividuals: 0, currentIndividuals: new Set(), timeExtent: null, spans: new Map() };
 
 /**
  * Owns the deck.gl overlay on a Mapbox map. A web worker streams the events and encodes them into buffers;
@@ -46,22 +59,49 @@ export class DeckOverlayController {
   private layers: Layer[] = [];
   private overrides: LayerOverrides = { path: {}, point: {}, aggregation: {} };
   private tooltipEnabled = true;
+  private pinned: Pinned | null = null;
+  private endMarkers = true;
+  private mortality: ReadonlyMap<string, Mortality> = new Map();
+  private markers: Marker[] = [];
+  /** Called with what a click pinned, or null when the pin is dropped. */
+  onPin: (pinned: Pinned | null) => void = () => undefined;
   private hidden: ReadonlySet<string> = new Set();
+  private window: TimeWindow | null = null;
+  private playback: PlaybackFrame | null = null;
+  /** How much detail the dots are drawn with at the map's current zoom. */
+  private lod = 0;
+  private readonly onZoom = (): void => {
+    const lod = lodCeiling(this.map.getZoom());
+    if (lod === this.lod) return;
+    this.lod = lod;
+    if (this.layerType === LayerType.Scatterplot || this.layerType === LayerType.Path || this.layerType === LayerType.Trips) this.scheduleRender(false);
+  };
+  private pendingSummary: ReturnType<typeof setTimeout> | undefined;
+  private pendingRender: ReturnType<typeof setTimeout> | number | undefined;
+  private colorMode: ColorBy = 'individual';
+  private colorOf: ColorOf = colorsFor;
 
   constructor(
     private readonly map: mapboxgl.Map,
     private layerType: LayerType,
   ) {
+    this.lod = lodCeiling(map.getZoom());
+    map.on('zoom', this.onZoom);
     this.worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
       switch (data.type) {
         case 'TrackChunk':
           this.store.add(data);
           this._totalSegments.set(data.totalSegments);
-          this.publishSummary();
-          this.render();
+          this.queueSummary();
+          // The aggregation layers add just the rows of the newest chunk, so they can't skip one. Track layers
+          // are rebuilt from every chunk, and building them once per frame is as good as once per chunk.
+          if (isAggregationLayer(this.layerType)) this.render();
+          else this.scheduleRender(false);
           break;
         case 'StreamEnded':
+          this.flushSummary();
           this._streamStatus.set('standby');
+          this.render(); // The markers wait for the whole track.
           break;
         case 'StreamError':
           this._failure.set({ reason: data.reason, detail: data.detail });
@@ -88,8 +128,61 @@ export class DeckOverlayController {
   }
 
   /** The box around the events on the map, or null when there are none. */
-  dataBounds(): [[number, number], [number, number]] | null {
-    return this.store.bounds(this.hidden);
+  dataBounds(only?: string): [[number, number], [number, number]] | null {
+    if (only === undefined) return this.store.bounds(this.hidden, this.window);
+    return this.store.bounds(new Set([...this.store.individuals].filter(individual => individual !== only)), this.window);
+  }
+
+  /**
+   * Only what happened inside the window is drawn, by every layer; null shows everything. The track layers filter on
+   * the GPU, so dragging the window is cheap. The aggregation layers have to be fed a filtered list, so those wait a moment
+   * between changes.
+   */
+  setTimeWindow(window: TimeWindow | null): void {
+    this.window = window;
+    this.scheduleRender(isAggregationLayer(this.layerType));
+  }
+
+  /** Draws once for any number of calls in the next frame (or in 100 ms, for layers that are costly to rebuild). */
+  private scheduleRender(slow: boolean): void {
+    if (this.pendingRender !== undefined) return;
+    const run = () => {
+      this.pendingRender = undefined;
+      this.render();
+    };
+    this.pendingRender = slow ? setTimeout(run, 100) : requestAnimationFrame(run);
+  }
+
+  /**
+   * Moves the playback clock (the trips layer only; other layers ignore it). A change of trail length or the first
+   * frame builds the layers; the frames after that only move the clock on the layers that are there.
+   */
+  setPlayback(frame: PlaybackFrame | null): void {
+    const before = this.playback;
+    this.playback = frame;
+    if (this.layerType !== LayerType.Trips) return;
+    if (frame === null || before === null || before.trailMs !== frame.trailMs) this.render();
+    else this.moveClock(frame);
+  }
+
+  private moveClock(frame: PlaybackFrame): void {
+    const origin = this.store.extent?.start;
+    if (origin === undefined || !this.layers.some(isTripsLayer)) return this.render();
+
+    const currentTime = toTripUnits(frame.time, origin);
+    this.layers = this.layers.map(layer => {
+      if (isTripsLayer(layer)) return layer.clone({ currentTime } as object);
+      if (layer.id === HEADS_ID) return createHeads(this.store.headsAt(frame.time, this.hidden), this.colorOf);
+      return layer;
+    });
+    this.apply();
+  }
+
+  /** How the tracks are colored. `colorOf` gives each animal its color; the segment modes color every segment instead. */
+  setColoring(mode: ColorBy, colorOf: ColorOf): void {
+    this.colorMode = mode;
+    this.colorOf = colorOf;
+    this.render();
   }
 
   changeLayer(layerType: LayerType): void {
@@ -113,17 +206,84 @@ export class DeckOverlayController {
     this.overrides[change.category][change.field] = change.value;
     if (layerCategory(this.layerType) !== change.category) return;
     this.layers = this.layers.map(layer => layer.clone({ [change.field]: change.value }));
-    this.overlay?.setProps({ layers: this.layers });
+    this.apply();
   }
 
   destroy(): void {
+    clearTimeout(this.pendingRender as number);
+    cancelAnimationFrame(this.pendingRender as number);
+    clearTimeout(this.pendingSummary);
+    this.map.off('zoom', this.onZoom);
     this.reset();
     this.worker.terminate();
   }
 
   private render(): void {
-    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden }, this.overrides);
-    this.overlay?.setProps({ layers: this.layers });
+    const colors: LayerColors = {
+      mode: this.colorMode,
+      of: this.colorOf,
+      segments: index => (this.colorMode === 'speed' || this.colorMode === 'month' ? this.store.segmentColors(index, this.colorMode) : undefined),
+    };
+    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.window, lod: this.lod, playback: this.tripsPlayback() }, this.overrides);
+    this.markers = this.endMarkers && this._streamStatus() !== 'streaming' && !isAggregationLayer(this.layerType) && !this.store.isEmpty
+      ? computeMarkers(this.store.points, this.hidden, this.window, this.mortality)
+      : [];
+    this.apply();
+  }
+
+  /** Puts the layers on the map, with the markers and the ring around the pinned segment on top. */
+  private apply(): void {
+    const layers = [...this.layers, ...createMarkerLayers(this.visibleMarkers(), this.colorOf)];
+    if (this.pinned !== null) layers.push(createPinLayer(this.pinned));
+    this.overlay?.setProps({ layers });
+  }
+
+  /** While playing, a marker appears when the clock reaches it. */
+  private visibleMarkers(): Marker[] {
+    if (this.layerType !== LayerType.Trips || this.playback === null) return this.markers;
+    const now = this.playback.time;
+    return this.markers.filter(marker => marker.timestamp <= now);
+  }
+
+  setEndMarkers(on: boolean): void {
+    if (on === this.endMarkers) return;
+    this.endMarkers = on;
+    this.render();
+  }
+
+  /** When each animal died, so a cross can mark the place. */
+  setMortality(mortality: ReadonlyMap<string, Mortality>): void {
+    this.mortality = mortality;
+    this.render();
+  }
+
+  /** Shows (or removes) the rings around what the card describes. */
+  setPin(pinned: Pinned | null): void {
+    if (pinned === this.pinned) return;
+    this.pinned = pinned;
+    this.apply();
+  }
+
+  /** The summary feeds the legend and the timeline, so while chunks stream in it is published a few times a second, not per chunk. */
+  private queueSummary(): void {
+    if (this.pendingSummary === undefined) this.pendingSummary = setTimeout(() => this.flushSummary(), 150);
+  }
+
+  private flushSummary(): void {
+    clearTimeout(this.pendingSummary);
+    this.pendingSummary = undefined;
+    this.publishSummary();
+  }
+
+  private tripsPlayback(): TripsPlayback | undefined {
+    const origin = this.store.extent?.start;
+    if (this.layerType !== LayerType.Trips || this.playback === null || origin === undefined) return undefined;
+    return {
+      time: toTripUnits(this.playback.time, origin),
+      trail: this.playback.trailMs / TRIP_UNIT_MS,
+      times: index => this.store.tripTimes(index, origin),
+      heads: this.store.headsAt(this.playback.time, this.hidden),
+    };
   }
 
   private publishSummary(): void {
@@ -131,12 +291,18 @@ export class DeckOverlayController {
       numberOfEvents: this.store.eventCount,
       numberOfIndividuals: this.store.individuals.size,
       currentIndividuals: new Set(this.store.individuals),
+      timeExtent: this.store.extent,
+      spans: new Map(this.store.spans),
     });
   }
 
   private reset(): void {
     this.worker.postMessage({ type: 'Cleanup' } satisfies WorkerRequest);
+    clearTimeout(this.pendingSummary);
+    this.pendingSummary = undefined;
     this.store.clear();
+    this.pinned = null;
+    this.onPin(null);
     this._totalSegments.set(0);
     this.layers = [];
     clearIndividualColors();
@@ -150,6 +316,7 @@ export class DeckOverlayController {
   private createOverlay(): MapboxOverlay {
     return new MapboxOverlay({
       interleaved: false, // Interleaved mode is buggy as of now.
+      onClick: info => this.onPin(pinFor(info, this.store)),
       getTooltip: info => (this.tooltipEnabled ? renderTooltip(info, this.store) : null),
       _typedArrayManagerProps: { overAlloc: 1, poolSize: 0 },
     });

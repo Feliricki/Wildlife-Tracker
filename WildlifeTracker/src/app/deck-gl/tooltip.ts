@@ -1,7 +1,8 @@
 import type { PickingInfo } from '@deck.gl/core';
 import { LayerType } from './layer-type';
+import type { Marker } from './markers';
 import { parseLayerId } from './layer-factory';
-import type { SegmentInfo, TrackStore } from './track-store';
+import type { SegmentInfo, TrackStore, TrailInfo } from './track-store';
 
 /** What deck.gl needs to draw a tooltip. The colours come from the theme tokens, so they follow dark and light. */
 interface Tooltip {
@@ -26,6 +27,7 @@ const STYLE: Record<string, string> = {
 /** Returns the tooltip for whatever is under the cursor, or null for nothing. */
 export function renderTooltip(info: PickingInfo, store: TrackStore): Tooltip | null {
   if (!info.layer || info.index === -1) return null;
+  if (info.layer.id.startsWith('marker-')) return { html: markerHtml(info.object as Marker), className: 'wt-tooltip', style: STYLE };
 
   const { type, index: chunkIndex } = parseLayerId(info.layer.id);
   const html = tooltipHtml(type, info, chunkIndex, store);
@@ -36,6 +38,13 @@ function tooltipHtml(layerType: string, info: PickingInfo, chunkIndex: number, s
   switch (layerType) {
     case LayerType.Scatterplot:
       return `${title('Event')}${coordinates(info.coordinate?.at(0), info.coordinate?.at(1))}`;
+    case LayerType.Path:
+    case LayerType.Trips: {
+      const trail = store.trail(chunkIndex);
+      return trail === undefined ? undefined : trailHtml(trail);
+    }
+    case LayerType.Contour:
+      return undefined; // Like the heatmap, a contour has nothing to say about a single place.
     case LayerType.ScreenGrid:
       return `${title('Events')}<div>${info.object.count}</div>`;
     case LayerType.Heatmap:
@@ -45,6 +54,24 @@ function tooltipHtml(layerType: string, info: PickingInfo, chunkIndex: number, s
       return segment === undefined ? undefined : segmentHtml(segment);
     }
   }
+}
+
+function markerHtml(marker: Marker): string {
+  const what = { start: 'First event', end: 'Last event', death: marker.detail ? `Died (${marker.detail})` : 'Died' }[marker.kind];
+  return [title(marker.individual), `<div>${escapeHtml(what)}</div>`, `<div style="opacity:.65">${formatTime(marker.timestamp)}</div>`,
+    `<div style="margin-top:4px">${coordinates(marker.position[0], marker.position[1])}</div>`].join('');
+}
+
+function trailHtml(trail: TrailInfo): string {
+  return [
+    title(trail.individual),
+    row('From', coordinates(trail.from[0], trail.from[1]), formatTime(trail.startMs)),
+    row('To', coordinates(trail.to[0], trail.to[1]), formatTime(trail.endMs)),
+    `<div style="margin-top:6px;display:grid;grid-template-columns:auto 1fr;gap:2px 10px">`,
+    stat('Distance', `${format(trail.distanceKm)} km`),
+    stat('Elapsed', formatDuration(trail.endMs - trail.startMs)),
+    `</div>`,
+  ].join('');
 }
 
 function segmentHtml(segment: SegmentInfo): string {
@@ -87,11 +114,11 @@ function coordinates(longitude: number | undefined, latitude: number | undefined
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 // Shown in the viewer's own time zone, which the server cannot know.
-function formatTime(milliseconds: number): string {
+export function formatTime(milliseconds: number): string {
   return Number.isFinite(milliseconds) ? TIME.format(new Date(milliseconds)) : '';
 }
 
-function formatDuration(milliseconds: number): string {
+export function formatDuration(milliseconds: number): string {
   const total = Math.max(0, Math.round(milliseconds / 1000));
   const days = Math.floor(total / 86_400);
   const hours = Math.floor((total % 86_400) / 3_600);
@@ -100,7 +127,7 @@ function formatDuration(milliseconds: number): string {
   return parts.length > 0 ? parts.join(' ') : `${total} s`;
 }
 
-function format(value: number): string {
+export function format(value: number): string {
   return Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : 'n/a';
 }
 

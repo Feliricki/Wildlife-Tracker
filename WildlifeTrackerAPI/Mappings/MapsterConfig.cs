@@ -1,6 +1,8 @@
 using System.Reflection;
 using Mapster;
 using WildlifeTrackerAPI.DTO.MoveBank;
+using WildlifeTrackerAPI.DTO.MoveBank.DirectReadDTOs;
+using WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs;
 using WildlifeTrackerAPI.Models;
 
 namespace WildlifeTrackerAPI.Mappings
@@ -18,8 +20,17 @@ namespace WildlifeTrackerAPI.Mappings
                 .Map(studyDto => studyDto.TimestampFirstDeployedLocation, source => source.TimeStampFirstDeployedLocation)
                 .Map(studyDto => studyDto.TimestampLastDeployedLocation, source => source.TimeStampLastDeployedLocation);
 
+            // The CSV fallback has real timestamps; the JSON DTO carries them as text in Movebank's own format.
+            TypeAdapterConfig<IndividualRecord, IndividualJsonDTO>
+                .NewConfig()
+                .Map(dto => dto.TimeStampStart, record => FormatTimestamp(record.TimeStampStart))
+                .Map(dto => dto.TimeStampEnd, record => FormatTimestamp(record.TimeStampEnd));
+
             TypeAdapterConfig.GlobalSettings.Scan(Assembly.GetExecutingAssembly());
         }
+
+        private static string? FormatTimestamp(DateTime? timestamp) =>
+            timestamp?.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
 
         private static float? FloatParser(string? num)
         {

@@ -15,7 +15,7 @@ public readonly record struct GeoPoint(double Longitude, double Latitude);
 
 public readonly record struct Fix(DateTime Timestamp, GeoPoint Position);
 
-public record DummyAnimal(long Id, long TagId, string Name, string TagName, int FixCount);
+public record DummyAnimal(long Id, long TagId, string Name, string TagName, int FixCount, int StartDelay = 0);
 
 public record DummyStudy(
     long Id,
@@ -32,11 +32,14 @@ public record DummyStudy(
     // A fixed date, so the output is the same on every day and every machine.
     public static readonly DateTime Start = new(2024, 1, 1);
 
+    // Animals are tagged at different times, so tracks start (and end) staggered.
+    public DateTime StartOf(DummyAnimal animal) => Start + Interval * animal.StartDelay;
+
+    public DateTime EndOf(DummyAnimal animal) => StartOf(animal) + Interval * Math.Max(0, animal.FixCount - 1);
+
     public Studies ToEntity()
     {
-        var mostFixes = Animals.Max(animal => animal.FixCount);
-
-        return new Studies
+                return new Studies
         {
             Id = Id,
             Name = Name,
@@ -54,7 +57,7 @@ public record DummyStudy(
             NumberOfTags = Animals.Count,
             NumberOfDeployedLocations = Animals.Sum(animal => animal.FixCount),
             TimeStampFirstDeployedLocation = Start,
-            TimeStampLastDeployedLocation = Start + Interval * Math.Max(0, mostFixes - 1),
+            TimeStampLastDeployedLocation = Animals.Max(EndOf),
             TaxonIds = Taxon,
             SensorTypeIds = "GPS",
             ContactPersonName = ContactPerson,
