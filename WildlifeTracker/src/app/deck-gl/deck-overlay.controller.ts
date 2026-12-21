@@ -51,6 +51,7 @@ export class DeckOverlayController {
   private tooltipEnabled = true;
   private hidden: ReadonlySet<string> = new Set();
   private window: TimeWindow | null = null;
+  private pendingSummary: ReturnType<typeof setTimeout> | undefined;
   private pendingRender: ReturnType<typeof setTimeout> | number | undefined;
   private colorMode: ColorBy = 'individual';
   private colorOf: ColorOf = colorsFor;
@@ -64,10 +65,14 @@ export class DeckOverlayController {
         case 'TrackChunk':
           this.store.add(data);
           this._totalSegments.set(data.totalSegments);
-          this.publishSummary();
-          this.render();
+          this.queueSummary();
+          // The aggregation layers add just the rows of the newest chunk, so they can't skip one. Track layers
+          // are rebuilt from every chunk, and building them once per frame is as good as once per chunk.
+          if (isAggregationLayer(this.layerType)) this.render();
+          else this.scheduleRender(false);
           break;
         case 'StreamEnded':
+          this.flushSummary();
           this._streamStatus.set('standby');
           break;
         case 'StreamError':
@@ -107,12 +112,17 @@ export class DeckOverlayController {
    */
   setTimeWindow(window: TimeWindow | null): void {
     this.window = window;
+    this.scheduleRender(isAggregationLayer(this.layerType));
+  }
+
+  /** Draws once for any number of calls in the next frame (or in 100 ms, for layers that are costly to rebuild). */
+  private scheduleRender(slow: boolean): void {
     if (this.pendingRender !== undefined) return;
     const run = () => {
       this.pendingRender = undefined;
       this.render();
     };
-    this.pendingRender = isAggregationLayer(this.layerType) ? setTimeout(run, 100) : requestAnimationFrame(run);
+    this.pendingRender = slow ? setTimeout(run, 100) : requestAnimationFrame(run);
   }
 
   /** How the tracks are colored. `colorOf` gives each animal its color; the segment modes color every segment instead. */
@@ -149,6 +159,7 @@ export class DeckOverlayController {
   destroy(): void {
     clearTimeout(this.pendingRender as number);
     cancelAnimationFrame(this.pendingRender as number);
+    clearTimeout(this.pendingSummary);
     this.reset();
     this.worker.terminate();
   }
@@ -163,6 +174,17 @@ export class DeckOverlayController {
     this.overlay?.setProps({ layers: this.layers });
   }
 
+  /** The summary feeds the legend and the timeline, so while chunks stream in it is published a few times a second, not per chunk. */
+  private queueSummary(): void {
+    if (this.pendingSummary === undefined) this.pendingSummary = setTimeout(() => this.flushSummary(), 150);
+  }
+
+  private flushSummary(): void {
+    clearTimeout(this.pendingSummary);
+    this.pendingSummary = undefined;
+    this.publishSummary();
+  }
+
   private publishSummary(): void {
     this._summary.set({
       numberOfEvents: this.store.eventCount,
@@ -175,6 +197,8 @@ export class DeckOverlayController {
 
   private reset(): void {
     this.worker.postMessage({ type: 'Cleanup' } satisfies WorkerRequest);
+    clearTimeout(this.pendingSummary);
+    this.pendingSummary = undefined;
     this.store.clear();
     this._totalSegments.set(0);
     this.layers = [];

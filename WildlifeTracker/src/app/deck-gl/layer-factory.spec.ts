@@ -47,11 +47,11 @@ describe('createLayers', () => {
 });
 
 describe('time window', () => {
-  const props = (layer: { props: unknown }) => layer.props as { filterEnabled: boolean; filterRange: [number, number]; data: unknown };
+  const props = (layer: { props: unknown }) => layer.props as { filterEnabled?: boolean; filterRange: [number, number]; data: unknown };
 
   it('leaves the track layers unfiltered without a window', () => {
     const [layer] = createLayers(LayerType.Arc, { chunks: [lines], points }, none);
-    expect(props(layer).filterEnabled).toBe(false);
+    expect(props(layer).filterEnabled).toBeFalsy();
   });
 
   it('filters the track layers on the GPU, in days since 2000', () => {

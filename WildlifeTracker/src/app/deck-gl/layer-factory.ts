@@ -34,7 +34,12 @@ interface LayerInput {
 /** The GPU filter that hides what lies outside the time window. Changing the window only changes a uniform. */
 const TIME_FILTER = new DataFilterExtension({ filterSize: 1 });
 
+// Attaching the extension costs every layer an attribute and shader work, so it waits until a window is first used.
+let filterUsed = false;
+
 function timeFilter(window: TimeWindow | null | undefined) {
+  if (window == null && !filterUsed) return {};
+  filterUsed = true;
   return { extensions: [TIME_FILTER], filterEnabled: window != null, filterRange: filterRange(window ?? null) };
 }
 
