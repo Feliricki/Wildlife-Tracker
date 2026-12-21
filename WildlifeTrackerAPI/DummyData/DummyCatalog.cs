@@ -52,7 +52,7 @@ public static class DummyCatalog
              new(32.5, 25.0), new(32.0, 15.0), new(35.0, 0.0), new(30.0, -15.0), new(25.0, -29.0)],
             Spread: 0.8,
             SixHours,
-            Animals(LongMigrationId, count: 8, fixes: 1464)),
+            Animals(LongMigrationId, count: 8, fixes: 1464, stagger: true)),
 
         new(DenseClusterId,
             "[FAKE] 2. Dense local cluster",
@@ -63,7 +63,7 @@ public static class DummyCatalog
             [new(34.83, -2.33)],
             Spread: 0.03,
             SixHours,
-            Animals(DenseClusterId, count: 12, fixes: 1464)),
+            Animals(DenseClusterId, count: 12, fixes: 1464, stagger: true)),
 
         // Longitudes run past -180 so that interpolation takes the short way; TrackGenerator wraps them.
         new(AntimeridianId,
@@ -135,18 +135,27 @@ public static class DummyCatalog
         }
     }
 
-    private static List<DummyAnimal> Animals(long studyId, int count, int fixes)
+    private static List<DummyAnimal> Animals(long studyId, int count, int fixes, bool stagger = false)
     {
         var faker = new Faker { Random = new Randomizer((int)studyId) };
         return Enumerable.Range(1, count)
-            .Select(number => Animal(studyId, number, $"{faker.Name.FirstName()}-{number:000}", fixes))
+            .Select(number => Animal(studyId, number, $"{faker.Name.FirstName()}-{number:000}", fixes, stagger))
             .ToList();
     }
 
-    private static DummyAnimal Animal(long studyId, int number, string name, int fixes) => new(
-        Id: studyId * 1000 + number,
-        TagId: studyId * 1000 + 500 + number,
-        Name: name,
-        TagName: $"TAG-{studyId}-{number:000}",
-        FixCount: fixes);
+    // When staggered, every fourth animal starts at the same time; the others start up to three eighths in, and
+    // every third one stops a fifth early.
+    private static DummyAnimal Animal(long studyId, int number, string name, int fixes, bool stagger = false)
+    {
+        var delay = stagger ? (number - 1) % 4 * fixes / 8 : 0;
+        var early = stagger && number % 3 == 0 ? fixes / 5 : 0;
+
+        return new(
+            Id: studyId * 1000 + number,
+            TagId: studyId * 1000 + 500 + number,
+            Name: name,
+            TagName: $"TAG-{studyId}-{number:000}",
+            FixCount: fixes - delay - early,
+            StartDelay: delay);
+    }
 }

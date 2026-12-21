@@ -26,7 +26,7 @@ public static class TrackGenerator
                 : study.Route[0];
 
             yield return new Fix(
-                DummyStudy.Start + study.Interval * i,
+                study.StartOf(animal) + study.Interval * i,
                 new GeoPoint(
                     WrapLongitude(anchor.Longitude + longitudeOffset),
                     Math.Clamp(anchor.Latitude + latitudeOffset, -85, 85)));
