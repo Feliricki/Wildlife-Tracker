@@ -55,9 +55,9 @@ export function autoRate(spans: Iterable<{ start: number; end: number }>, option
 
 /** A trail covers a few seconds of watching, so it looks alike at every rate. */
 export const TRAILS = [
-  { id: 'short', label: 'Short trail', seconds: 3 },
-  { id: 'medium', label: 'Medium trail', seconds: 8 },
-  { id: 'long', label: 'Long trail', seconds: 20 },
+  { id: 'short', label: 'Short trail', seconds: 6 },
+  { id: 'medium', label: 'Medium trail', seconds: 16 },
+  { id: 'long', label: 'Long trail', seconds: 40 },
 ] as const;
 export type TrailId = (typeof TRAILS)[number]['id'];
 

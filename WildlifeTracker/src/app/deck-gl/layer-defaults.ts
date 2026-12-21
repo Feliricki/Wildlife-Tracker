@@ -34,7 +34,7 @@ export const LAYER_DEFAULTS: Readonly<Record<LayerType, Readonly<Record<string, 
   [LayerType.Arc]: { numSegments: 8, widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, highlightColor: HIGHLIGHT },
   [LayerType.Line]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, highlightColor: HIGHLIGHT },
   [LayerType.Path]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, widthMaxPixels: 16, jointRounded: false, capRounded: false, highlightColor: HIGHLIGHT },
-  [LayerType.Trips]: { widthUnits: 'pixels', widthScale: 4, widthMinPixels: 0, opacity: 1, jointRounded: true, capRounded: true, fadeTrail: true },
+  [LayerType.Trips]: { widthUnits: 'pixels', widthScale: 3, widthMinPixels: 0, opacity: 1, jointRounded: true, capRounded: true, fadeTrail: true },
   [LayerType.Scatterplot]: {
     radiusUnits: 'meters',
     getRadius: 4,

@@ -8,7 +8,7 @@ import { clearIndividualColors } from './individual-colors';
 import type { ControlChange, LayerOverrides } from './layer-control-change';
 import { ColorBy, ColorOf } from './color-by';
 import { colorsFor } from './individual-colors';
-import { createHeads, createLayers, createPinLayer, HEADS_ID, isGlowLayer, isTripsLayer, LayerColors, TripsPlayback } from './layer-factory';
+import { createHeads, createLayers, createPinLayer, HEADS_ID, isTripsLayer, LayerColors, TripsPlayback } from './layer-factory';
 import { Pinned, pinFor } from './pin';
 import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
 import type { TimeWindow } from './time-filter';
@@ -200,7 +200,7 @@ export class DeckOverlayController {
     }
     this.overrides[change.category][change.field] = change.value;
     if (layerCategory(this.layerType) !== change.category) return;
-    this.layers = this.layers.map(layer => (isGlowLayer(layer) ? layer : layer.clone({ [change.field]: change.value })));
+    this.layers = this.layers.map(layer => layer.clone({ [change.field]: change.value }));
     this.apply();
   }
 

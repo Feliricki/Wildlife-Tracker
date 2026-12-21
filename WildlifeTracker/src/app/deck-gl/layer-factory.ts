@@ -97,14 +97,6 @@ export function createLayers(type: LayerType, input: LayerInput, overrides: Laye
 
 const TRIPS_ID = 'TripsLayer';
 const GHOST_ID = 'ghost';
-const GLOW = 'glow';
-/** Above this many segments the trail's glow is left out to spare the GPU memory. */
-const GLOW_SEGMENT_LIMIT = 400_000;
-
-/** The glow under a trail is made once from the trail's own settings, so panel edits skip it. */
-export function isGlowLayer(layer: { id: string }): boolean {
-  return layer.id.includes(`-${GLOW}-`);
-}
 export const HEADS_ID = 'trip-heads';
 export const PIN_ID = 'pinned';
 
@@ -113,7 +105,20 @@ export function isTripsLayer(layer: { id: string }): boolean {
   return layer.id.startsWith(`${TRIPS_ID}-`);
 }
 
-const ghostAlpha = 45;
+const ghostAlpha = 28;
+
+/**
+ * A trips layer whose trail dies away slowly: the layer fades the tail linearly, and this multiplies the fade in once more,
+ * so the head stays bright and the rest thins out smoothly into nothing.
+ */
+class FadingTripsLayer extends TripsLayer {
+  static override layerName = 'FadingTripsLayer';
+
+  override getShaders() {
+    const shaders = super.getShaders();
+    return { ...shaders, inject: { ...(shaders.inject ?? {}), 'fs:#main-end': 'fragColor.a *= vTime;' } };
+  }
+}
 const tripData = new WeakMap<Float32Array, object>();
 
 /**
@@ -142,7 +147,6 @@ function createTripLayers(input: LayerInput, hidden: ReadonlySet<string>, userOp
   });
 
   if (playback) {
-    const glows = input.chunks.reduce((sum, chunk) => sum + chunk.length, 0) <= GLOW_SEGMENT_LIMIT;
     input.chunks.forEach((chunk, index) => {
       const times = playback.times(index);
       if (times === undefined) return;
@@ -154,24 +158,7 @@ function createTripLayers(input: LayerInput, hidden: ReadonlySet<string>, userOp
         const path = pathOf(chunk, MAX_LOD_LEVEL);
         tripData.set(times, (data = { ...path, attributes: { ...path.attributes, getTimestamps: { value: times, size: 1 } } }));
       }
-      // A wide, faint copy underneath gives the trail a glow. It doubles the trail's buffers, so big tracks go without.
-      if (glows) {
-        layers.push(new TripsLayer({
-          id: `${TRIPS_ID}-${GLOW}-${index}`,
-          data: data as never,
-          getColor: color,
-          colorFormat: 'RGBA',
-          currentTime: playback.time,
-          trailLength: playback.trail,
-          pickable: false,
-          _pathType: 'open',
-          ...LAYER_DEFAULTS[LayerType.Trips],
-          widthScale: 11,
-          opacity: 0.2,
-          visible: !hidden.has(chunk.individualLocalIdentifier),
-        }));
-      }
-      layers.push(new TripsLayer({
+      layers.push(new FadingTripsLayer({
         id: layerId(LayerType.Trips, index),
         data: withColors(data as ReturnType<typeof path>, perSegment, ['getColor']),
         getColor: color,

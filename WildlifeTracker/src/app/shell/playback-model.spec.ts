@@ -50,7 +50,7 @@ describe('playback model', () => {
   });
 
   it('makes a trail cover a few seconds of watching at whatever rate', () => {
-    expect(trailLength('medium', rate('1d'))).toBe(8 * DAY);
+    expect(trailLength('medium', rate('1d'))).toBe(16 * DAY);
     expect(trailLength('short', rate('1w'))).toBeLessThan(trailLength('long', rate('1w')));
   });
 });
