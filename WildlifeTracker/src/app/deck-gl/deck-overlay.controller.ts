@@ -10,6 +10,7 @@ import { ColorBy, ColorOf } from './color-by';
 import { colorsFor } from './individual-colors';
 import { createHeads, createLayers, createPinLayer, HEADS_ID, isTripsLayer, LayerColors, TripsPlayback } from './layer-factory';
 import { Pinned, pinFor } from './pin';
+import { computeMarkers, createMarkerLayers, Marker, Mortality } from './markers';
 import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
 import type { TimeWindow } from './time-filter';
 import { lodCeiling } from './point-lod';
@@ -59,6 +60,9 @@ export class DeckOverlayController {
   private overrides: LayerOverrides = { path: {}, point: {}, aggregation: {} };
   private tooltipEnabled = true;
   private pinned: Pinned | null = null;
+  private endMarkers = true;
+  private mortality: ReadonlyMap<string, Mortality> = new Map();
+  private markers: Marker[] = [];
   /** Called with what a click pinned, or null when the pin is dropped. */
   onPin: (pinned: Pinned | null) => void = () => undefined;
   private hidden: ReadonlySet<string> = new Set();
@@ -97,6 +101,7 @@ export class DeckOverlayController {
         case 'StreamEnded':
           this.flushSummary();
           this._streamStatus.set('standby');
+          this.render(); // The markers wait for the whole track.
           break;
         case 'StreamError':
           this._failure.set({ reason: data.reason, detail: data.detail });
@@ -220,12 +225,36 @@ export class DeckOverlayController {
       segments: index => (this.colorMode === 'speed' || this.colorMode === 'month' ? this.store.segmentColors(index, this.colorMode) : undefined),
     };
     this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.window, lod: this.lod, playback: this.tripsPlayback() }, this.overrides);
+    this.markers = this.endMarkers && this._streamStatus() !== 'streaming' && !isAggregationLayer(this.layerType) && !this.store.isEmpty
+      ? computeMarkers(this.store.points, this.hidden, this.window, this.mortality)
+      : [];
     this.apply();
   }
 
-  /** Puts the layers on the map, with the ring around the pinned segment on top. */
+  /** Puts the layers on the map, with the markers and the ring around the pinned segment on top. */
   private apply(): void {
-    this.overlay?.setProps({ layers: this.pinned === null ? this.layers : [...this.layers, createPinLayer(this.pinned)] });
+    const layers = [...this.layers, ...createMarkerLayers(this.visibleMarkers(), this.colorOf)];
+    if (this.pinned !== null) layers.push(createPinLayer(this.pinned));
+    this.overlay?.setProps({ layers });
+  }
+
+  /** While playing, a marker appears when the clock reaches it. */
+  private visibleMarkers(): Marker[] {
+    if (this.layerType !== LayerType.Trips || this.playback === null) return this.markers;
+    const now = this.playback.time;
+    return this.markers.filter(marker => marker.timestamp <= now);
+  }
+
+  setEndMarkers(on: boolean): void {
+    if (on === this.endMarkers) return;
+    this.endMarkers = on;
+    this.render();
+  }
+
+  /** When each animal died, so a cross can mark the place. */
+  setMortality(mortality: ReadonlyMap<string, Mortality>): void {
+    this.mortality = mortality;
+    this.render();
   }
 
   /** Shows (or removes) the rings around what the card describes. */

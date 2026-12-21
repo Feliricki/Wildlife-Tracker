@@ -54,6 +54,11 @@ public class FakeMoveBankHandler : HttpMessageHandler
                     TimeStampStart = study.StartOf(animal).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
                     TimeStampEnd = study.EndOf(animal).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
                     NumberOfEvents = animal.FixCount,
+                    // A few animals die: some on their last day, some midway while the tag keeps reporting.
+                    MortalityDate = animal.Id % 5 == 0 ? study.EndOf(animal).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
+                        : animal.Id % 7 == 0 ? (study.StartOf(animal) + (study.EndOf(animal) - study.StartOf(animal)) * 0.6).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
+                        : null,
+                    MortalityType = animal.Id % 5 == 0 ? "predation" : animal.Id % 7 == 0 ? "disease" : null,
                 })
                 .ToArray<object>() ?? [],
             "tag" => study?.Animals

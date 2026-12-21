@@ -31,6 +31,7 @@ export class MapStateService {
   private readonly _streamProgress = signal<number | null>(null);
   private readonly _mapLoaded = signal(false);
   private readonly _pointsVisible = signal(readStored<{ markers: boolean }>(STORAGE_KEY).markers ?? true);
+  private readonly _endMarkers = signal(readStored<{ endMarkers: boolean }>(STORAGE_KEY).endMarkers ?? true);
   private readonly _catalog = signal<ReadonlyMap<bigint, StudyDTO>>(new Map());
   private readonly _hiddenIndividuals = signal<ReadonlySet<string>>(new Set());
   private readonly _revealedStudy = signal<StudyDTO | null>(null);
@@ -57,6 +58,8 @@ export class MapStateService {
   readonly streamProgress = this._streamProgress.asReadonly();
   readonly mapLoaded = this._mapLoaded.asReadonly();
   readonly pointsVisible = this._pointsVisible.asReadonly();
+  /** Mark where each animal starts, ends and dies on its track. */
+  readonly endMarkers = this._endMarkers.asReadonly();
   /** Animals the user switched off in the legend. They stay loaded, they just aren't drawn. */
   readonly hiddenIndividuals = this._hiddenIndividuals.asReadonly();
   /** The stretch of time the layers are limited to, or null for all of it. */
@@ -73,7 +76,8 @@ export class MapStateService {
   constructor() {
     effect(() => {
       const markers = this._pointsVisible();
-      untracked(() => writeStored(STORAGE_KEY, { markers }));
+      const endMarkers = this._endMarkers();
+      untracked(() => writeStored(STORAGE_KEY, { markers, endMarkers }));
     });
   }
 
@@ -174,6 +178,10 @@ export class MapStateService {
 
   setMapLoaded(loaded: boolean): void {
     this._mapLoaded.set(loaded);
+  }
+
+  setEndMarkers(on: boolean): void {
+    this._endMarkers.set(on);
   }
 
   togglePointsVisibility(): void {

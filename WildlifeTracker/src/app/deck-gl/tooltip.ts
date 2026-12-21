@@ -1,5 +1,6 @@
 import type { PickingInfo } from '@deck.gl/core';
 import { LayerType } from './layer-type';
+import type { Marker } from './markers';
 import { parseLayerId } from './layer-factory';
 import type { SegmentInfo, TrackStore, TrailInfo } from './track-store';
 
@@ -26,6 +27,7 @@ const STYLE: Record<string, string> = {
 /** Returns the tooltip for whatever is under the cursor, or null for nothing. */
 export function renderTooltip(info: PickingInfo, store: TrackStore): Tooltip | null {
   if (!info.layer || info.index === -1) return null;
+  if (info.layer.id.startsWith('marker-')) return { html: markerHtml(info.object as Marker), className: 'wt-tooltip', style: STYLE };
 
   const { type, index: chunkIndex } = parseLayerId(info.layer.id);
   const html = tooltipHtml(type, info, chunkIndex, store);
@@ -52,6 +54,12 @@ function tooltipHtml(layerType: string, info: PickingInfo, chunkIndex: number, s
       return segment === undefined ? undefined : segmentHtml(segment);
     }
   }
+}
+
+function markerHtml(marker: Marker): string {
+  const what = { start: 'First event', end: 'Last event', death: marker.detail ? `Died (${marker.detail})` : 'Died' }[marker.kind];
+  return [title(marker.individual), `<div>${escapeHtml(what)}</div>`, `<div style="opacity:.65">${formatTime(marker.timestamp)}</div>`,
+    `<div style="margin-top:4px">${coordinates(marker.position[0], marker.position[1])}</div>`].join('');
 }
 
 function trailHtml(trail: TrailInfo): string {
