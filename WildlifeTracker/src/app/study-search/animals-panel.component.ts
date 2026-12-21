@@ -4,7 +4,7 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBird, lucideInfo, lucideTriangleAlert, lucideX } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { catchError, map, of, startWith, switchMap } from 'rxjs';
+import { catchError, map, of, startWith, switchMap, tap } from 'rxjs';
 import { IndividualSelectionFormComponent, TrackSelection } from '../events/components';
 import { LayoutStateService } from '../services/layout-state.service';
 import { PanelComponent } from '../shell/panel.component';
@@ -14,11 +14,14 @@ import { MapStateService } from '../services/map-state.service';
 import { OverlayStateService } from '../services/overlay-state.service';
 import { Animal } from '../studies/animal';
 import { filterForLocationsSensors } from '../studies/location-sensors';
+import { cacheAnimals, readCachedAnimals } from '../studies/study-cache';
 import { StudyService } from '../studies/study.service';
 import { TrackRequest } from '../studies/track-request';
 
 /** The animals of the selected study, and how far loading them has got. */
 interface AnimalList {
+  /** The study the animals belong to, so what is ticked is never kept under another study. */
+  studyId?: string;
   state: LoadState;
   animals: readonly Animal[];
 }
@@ -68,9 +71,10 @@ const NONE: ReadonlySet<string> = new Set();
           </p>
         }
 
-        <app-individual-selection-form [animals]="animals()" [loadState]="loadState()" [sensors]="sensors()"
+        <app-individual-selection-form [animals]="animals()" [studyId]="animalList().studyId" [shownKey]="mapState.shownRequestKey()"
+          [loadState]="loadState()" [sensors]="sensors()"
           [firstDate]="study.timestampFirstDeployedLocation" [lastDate]="study.timestampLastDeployedLocation"
-          [onMap]="onMapIdentifiers()" (submitted)="submit($event)" (retry)="retry.update(n => n + 1)" />
+          [onMap]="onMapIdentifiers()" (submitted)="submit($event)" (retry)="retry.update(n => n + 1)" (refresh)="retry.update(n => n + 1)" />
       } @else {
         <div class="flex flex-col items-center gap-3 py-8 text-center">
           <ng-icon name="lucideBird" class="text-3xl text-muted-foreground" />
@@ -87,7 +91,7 @@ export class AnimalsPanelComponent {
   protected readonly layout = inject(LayoutStateService);
   private readonly studyService = inject(StudyService);
   private readonly overlayState = inject(OverlayStateService);
-  private readonly mapState = inject(MapStateService);
+  protected readonly mapState = inject(MapStateService);
 
   protected readonly study = this.mapState.currentStudy;
   /** What is drawn now, when it belongs to the selected study's animals. */
@@ -103,9 +107,16 @@ export class AnimalsPanelComponent {
   // switchMap is what makes this safe: it maps each study id to a request and unsubscribes from the previous
   // request when a new id arrives. Clicking through studies quickly therefore never lets a slow answer for
   // an earlier study overwrite the list of the current one, and the cancelled requests are abandoned.
-  private readonly animalList = toSignal(
+  //
+  // The animals of a study are kept in the browser for a few days, so reopening the page or coming back to a study
+  // asks for nothing. "Refresh" and "Try again" ask the server regardless.
+  protected readonly animalList = toSignal(
     toObservable(computed(() => ({ id: this.studyId(), attempt: this.retry() }))).pipe(
-      switchMap(({ id }) => (id === undefined ? of(NO_STUDY) : this.loadAnimals(id))),
+      switchMap(({ id, attempt }) => {
+        const forced = attempt !== this.handledAttempt;
+        this.handledAttempt = attempt;
+        return id === undefined ? of(NO_STUDY) : this.loadAnimals(id, forced);
+      }),
     ),
     { initialValue: NO_STUDY },
   );
@@ -115,13 +126,19 @@ export class AnimalsPanelComponent {
   protected readonly sensors = computed(() => filterForLocationsSensors(this.study()?.sensorTypeIds));
 
   private isSubmitting = false;
+  private handledAttempt = 0;
 
   /** Emits "loading" at once, then the animals, or "error" if the request fails. */
-  private loadAnimals(studyId: bigint) {
+  private loadAnimals(studyId: bigint, forced: boolean) {
+    const id = String(studyId);
+    const cached = forced ? null : readCachedAnimals(id);
+    if (cached !== null) return of<AnimalList>({ studyId: id, state: 'loaded', animals: cached });
+
     return this.studyService.loadAnimals(studyId).pipe(
-      map((animals): AnimalList => ({ state: 'loaded', animals })),
-      catchError(() => of<AnimalList>({ state: 'error', animals: NO_ANIMALS })),
-      startWith<AnimalList>({ state: 'loading', animals: NO_ANIMALS }),
+      tap(animals => cacheAnimals(id, animals)),
+      map((animals): AnimalList => ({ studyId: id, state: 'loaded', animals })),
+      catchError(() => of<AnimalList>({ studyId: id, state: 'error', animals: NO_ANIMALS })),
+      startWith<AnimalList>({ studyId: id, state: 'loading', animals: NO_ANIMALS }),
     );
   }
 

@@ -11,7 +11,7 @@ import { LayoutStateService } from '../../services/layout-state.service';
 import { MapStateService } from '../../services/map-state.service';
 import { MapStyleService } from '../../services/map-style.service';
 import { OverlayStateService } from '../../services/overlay-state.service';
-import { TrackRequest } from '../../studies/track-request';
+import { requestKey, TrackRequest } from '../../studies/track-request';
 import { StudyDTO } from '../../studies/study';
 import { StudyService } from '../../studies/study.service';
 import { InfoWindowComponent } from '../info-window/info-window.component';
@@ -278,6 +278,7 @@ export class MapboxComponent implements OnInit {
       if (status === 'error') {
         const message = describeFailure(untracked(() => deck.failure()) ?? { reason: 'server' });
         this.mapState.setStreamIssue({ kind: 'error', message });
+        this.mapState.setShownRequestKey(null);
         untracked(() => toast.error(message));
       }
       if (status === 'standby') this.announceResult(deck.summary().numberOfIndividuals);
@@ -304,6 +305,10 @@ export class MapboxComponent implements OnInit {
     if (!this.deck) {
       return;
     }
+    // The same animals, sensor, profile and dates are already drawn (or on their way): nothing to fetch.
+    const key = requestKey(request);
+    if (key === this.mapState.shownRequestKey() && this.mapState.eventSummary() !== null) return;
+    this.mapState.setShownRequestKey(key);
     this.autoFit = 'first';
     this.lastRequest = request;
     this.mapState.setStreamIssue(null);
