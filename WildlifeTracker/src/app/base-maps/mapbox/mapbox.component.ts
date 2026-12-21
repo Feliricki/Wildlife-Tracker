@@ -252,6 +252,12 @@ export class MapboxComponent implements OnInit {
       deck.setPlayback(this.playback.frame());
     }, { injector: this.injector });
 
+    // What the user clicked is described on a card; closing the card removes the rings from the map.
+    deck.onPin = pinned => this.mapState.setPinned(pinned);
+    effect(() => {
+      deck.setPin(this.mapState.pinned());
+    }, { injector: this.injector });
+
     effect(() => {
       const mode = this.overlayState.colorBy();
       const overrides = this.mapState.colorOverrides();

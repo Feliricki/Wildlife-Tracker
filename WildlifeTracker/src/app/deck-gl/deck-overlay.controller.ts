@@ -8,7 +8,8 @@ import { clearIndividualColors } from './individual-colors';
 import type { ControlChange, LayerOverrides } from './layer-control-change';
 import { ColorBy, ColorOf } from './color-by';
 import { colorsFor } from './individual-colors';
-import { createHeads, createLayers, HEADS_ID, isTripsLayer, LayerColors, TripsPlayback } from './layer-factory';
+import { createHeads, createLayers, createPinLayer, HEADS_ID, isGlowLayer, isTripsLayer, LayerColors, TripsPlayback } from './layer-factory';
+import { Pinned, pinFor } from './pin';
 import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
 import type { TimeWindow } from './time-filter';
 import { lodCeiling } from './point-lod';
@@ -57,6 +58,9 @@ export class DeckOverlayController {
   private layers: Layer[] = [];
   private overrides: LayerOverrides = { path: {}, point: {}, aggregation: {} };
   private tooltipEnabled = true;
+  private pinned: Pinned | null = null;
+  /** Called with what a click pinned, or null when the pin is dropped. */
+  onPin: (pinned: Pinned | null) => void = () => undefined;
   private hidden: ReadonlySet<string> = new Set();
   private window: TimeWindow | null = null;
   private playback: PlaybackFrame | null = null;
@@ -166,7 +170,7 @@ export class DeckOverlayController {
       if (layer.id === HEADS_ID) return createHeads(this.store.headsAt(frame.time, this.hidden), this.colorOf);
       return layer;
     });
-    this.overlay?.setProps({ layers: this.layers });
+    this.apply();
   }
 
   /** How the tracks are colored. `colorOf` gives each animal its color; the segment modes color every segment instead. */
@@ -196,8 +200,8 @@ export class DeckOverlayController {
     }
     this.overrides[change.category][change.field] = change.value;
     if (layerCategory(this.layerType) !== change.category) return;
-    this.layers = this.layers.map(layer => layer.clone({ [change.field]: change.value }));
-    this.overlay?.setProps({ layers: this.layers });
+    this.layers = this.layers.map(layer => (isGlowLayer(layer) ? layer : layer.clone({ [change.field]: change.value })));
+    this.apply();
   }
 
   destroy(): void {
@@ -216,7 +220,19 @@ export class DeckOverlayController {
       segments: index => (this.colorMode === 'speed' || this.colorMode === 'month' ? this.store.segmentColors(index, this.colorMode) : undefined),
     };
     this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.window, lod: this.lod, playback: this.tripsPlayback() }, this.overrides);
-    this.overlay?.setProps({ layers: this.layers });
+    this.apply();
+  }
+
+  /** Puts the layers on the map, with the ring around the pinned segment on top. */
+  private apply(): void {
+    this.overlay?.setProps({ layers: this.pinned === null ? this.layers : [...this.layers, createPinLayer(this.pinned)] });
+  }
+
+  /** Shows (or removes) the rings around what the card describes. */
+  setPin(pinned: Pinned | null): void {
+    if (pinned === this.pinned) return;
+    this.pinned = pinned;
+    this.apply();
   }
 
   /** The summary feeds the legend and the timeline, so while chunks stream in it is published a few times a second, not per chunk. */
@@ -256,6 +272,8 @@ export class DeckOverlayController {
     clearTimeout(this.pendingSummary);
     this.pendingSummary = undefined;
     this.store.clear();
+    this.pinned = null;
+    this.onPin(null);
     this._totalSegments.set(0);
     this.layers = [];
     clearIndividualColors();
@@ -269,6 +287,7 @@ export class DeckOverlayController {
   private createOverlay(): MapboxOverlay {
     return new MapboxOverlay({
       interleaved: false, // Interleaved mode is buggy as of now.
+      onClick: info => this.onPin(pinFor(info, this.store)),
       getTooltip: info => (this.tooltipEnabled ? renderTooltip(info, this.store) : null),
       _typedArrayManagerProps: { overAlloc: 1, poolSize: 0 },
     });

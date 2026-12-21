@@ -97,7 +97,16 @@ export function createLayers(type: LayerType, input: LayerInput, overrides: Laye
 
 const TRIPS_ID = 'TripsLayer';
 const GHOST_ID = 'ghost';
+const GLOW = 'glow';
+/** Above this many segments the trail's glow is left out to spare the GPU memory. */
+const GLOW_SEGMENT_LIMIT = 400_000;
+
+/** The glow under a trail is made once from the trail's own settings, so panel edits skip it. */
+export function isGlowLayer(layer: { id: string }): boolean {
+  return layer.id.includes(`-${GLOW}-`);
+}
 export const HEADS_ID = 'trip-heads';
+export const PIN_ID = 'pinned';
 
 /** Ids of the trips layers start with this; the controller moves the clock by cloning exactly those. */
 export function isTripsLayer(layer: { id: string }): boolean {
@@ -133,6 +142,7 @@ function createTripLayers(input: LayerInput, hidden: ReadonlySet<string>, userOp
   });
 
   if (playback) {
+    const glows = input.chunks.reduce((sum, chunk) => sum + chunk.length, 0) <= GLOW_SEGMENT_LIMIT;
     input.chunks.forEach((chunk, index) => {
       const times = playback.times(index);
       if (times === undefined) return;
@@ -143,6 +153,23 @@ function createTripLayers(input: LayerInput, hidden: ReadonlySet<string>, userOp
       if (data === undefined) {
         const path = pathOf(chunk, MAX_LOD_LEVEL);
         tripData.set(times, (data = { ...path, attributes: { ...path.attributes, getTimestamps: { value: times, size: 1 } } }));
+      }
+      // A wide, faint copy underneath gives the trail a glow. It doubles the trail's buffers, so big tracks go without.
+      if (glows) {
+        layers.push(new TripsLayer({
+          id: `${TRIPS_ID}-${GLOW}-${index}`,
+          data: data as never,
+          getColor: color,
+          colorFormat: 'RGBA',
+          currentTime: playback.time,
+          trailLength: playback.trail,
+          pickable: false,
+          _pathType: 'open',
+          ...LAYER_DEFAULTS[LayerType.Trips],
+          widthScale: 11,
+          opacity: 0.2,
+          visible: !hidden.has(chunk.individualLocalIdentifier),
+        }));
       }
       layers.push(new TripsLayer({
         id: layerId(LayerType.Trips, index),
@@ -162,6 +189,24 @@ function createTripLayers(input: LayerInput, hidden: ReadonlySet<string>, userOp
     layers.push(createHeads(playback.heads, colors?.of ?? colorsFor));
   }
   return layers;
+}
+
+/** White rings on the ends of the pinned segment (or stretch), so it is clear what the card is about. */
+export function createPinLayer(pinned: { kind: 'segment'; segment: { from: [number, number]; to: [number, number] } } | { kind: 'trail'; trail: { from: [number, number]; to: [number, number] } }): Layer {
+  const { from, to } = pinned.kind === 'segment' ? pinned.segment : pinned.trail;
+  return new ScatterplotLayer<[number, number]>({
+    id: PIN_ID,
+    data: [from, to],
+    pickable: false,
+    stroked: true,
+    filled: false,
+    radiusUnits: 'pixels',
+    lineWidthUnits: 'pixels',
+    getPosition: position => position,
+    getRadius: 9,
+    getLineColor: [255, 255, 255, 240],
+    getLineWidth: 2,
+  });
 }
 
 /** A dot for every animal: bright and large while on the move, a faint ring where it waits or rests. */

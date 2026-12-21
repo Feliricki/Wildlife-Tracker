@@ -126,8 +126,8 @@ describe('trips layer', () => {
 
   it('adds a trips layer per animal and a dot for every head once there is a clock', () => {
     const layers = createLayers(LayerType.Trips, { chunks: [lines], points, playback }, none);
-    expect(layers.map(layer => layer.id)).toEqual(['ghost-0', 'TripsLayer-0', 'trip-heads']);
-    const trips = layers.find(isTripsLayer)!;
+    expect(layers.map(layer => layer.id)).toEqual(['ghost-0', 'TripsLayer-glow-0', 'TripsLayer-0', 'trip-heads']);
+    const trips = layers.find(layer => layer.id === 'TripsLayer-0')!;
     const props = trips.props as unknown as { currentTime: number; trailLength: number; data: { attributes: { getTimestamps: { value: Float32Array } } } };
     expect(props.currentTime).toBe(1.5);
     expect(props.trailLength).toBe(2);
@@ -138,6 +138,6 @@ describe('trips layer', () => {
     const times = new Float32Array([0, 1, 2, 3]);
     const first = createLayers(LayerType.Trips, { chunks: [lines], points, playback: { ...playback, times: () => times } }, none);
     const second = createLayers(LayerType.Trips, { chunks: [lines], points, playback: { ...playback, time: 2, times: () => times } }, none);
-    expect(second.find(isTripsLayer)!.props.data).toBe(first.find(isTripsLayer)!.props.data);
+    expect(second.find(layer => layer.id === 'TripsLayer-0')!.props.data).toBe(first.find(layer => layer.id === 'TripsLayer-0')!.props.data);
   });
 });

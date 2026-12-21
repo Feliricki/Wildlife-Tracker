@@ -106,11 +106,11 @@ function coordinates(longitude: number | undefined, latitude: number | undefined
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 // Shown in the viewer's own time zone, which the server cannot know.
-function formatTime(milliseconds: number): string {
+export function formatTime(milliseconds: number): string {
   return Number.isFinite(milliseconds) ? TIME.format(new Date(milliseconds)) : '';
 }
 
-function formatDuration(milliseconds: number): string {
+export function formatDuration(milliseconds: number): string {
   const total = Math.max(0, Math.round(milliseconds / 1000));
   const days = Math.floor(total / 86_400);
   const hours = Math.floor((total % 86_400) / 3_600);
@@ -119,7 +119,7 @@ function formatDuration(milliseconds: number): string {
   return parts.length > 0 ? parts.join(' ') : `${total} s`;
 }
 
-function format(value: number): string {
+export function format(value: number): string {
   return Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : 'n/a';
 }
 

@@ -5,6 +5,7 @@ import { StudyDTO } from '../studies/study';
 import { allHidden, groupToggled, isolated, toggled } from '../deck-gl/individual-visibility';
 import type { Color } from '@deck.gl/core';
 import type { Animal } from '../studies/animal';
+import type { Pinned } from '../deck-gl/pin';
 import type { TimeWindow } from '../deck-gl/time-filter';
 import { readStored, writeStored } from './persistence';
 
@@ -23,6 +24,7 @@ export class MapStateService {
   private readonly _currentStudy = signal<StudyDTO | null>(null);
   private readonly _focusedStudyId = signal<bigint | null>(null);
   private readonly _eventSummary = signal<EventSummary | null>(null);
+  private readonly _pinned = signal<Pinned | null>(null);
   private readonly _shownRequestKey = signal<string | null>(null);
   private readonly _streamStatus = signal<StreamStatus>('standby');
   private readonly _streamIssue = signal<StreamIssue | null>(null);
@@ -44,6 +46,8 @@ export class MapStateService {
   /** The study the map should pan to. */
   readonly focusedStudyId = this._focusedStudyId.asReadonly();
   readonly eventSummary = this._eventSummary.asReadonly();
+  /** The segment the user clicked, described on a card until it is closed. */
+  readonly pinned = this._pinned.asReadonly();
   /** Identifies the request whose events are on the map, so asking for the same thing again can be skipped. */
   readonly shownRequestKey = this._shownRequestKey.asReadonly();
   readonly streamStatus = this._streamStatus.asReadonly();
@@ -146,6 +150,10 @@ export class MapStateService {
 
   setEventSummary(summary: EventSummary | null): void {
     this._eventSummary.set(summary);
+  }
+
+  setPinned(pinned: Pinned | null): void {
+    this._pinned.set(pinned);
   }
 
   setShownRequestKey(key: string | null): void {
