@@ -6,6 +6,7 @@ import { ColorBy, ColorOf, isPerSegment } from './color-by';
 import { colorsFor } from './individual-colors';
 import { LAYER_DEFAULTS } from './layer-defaults';
 import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
+import { MAX_LOD_LEVEL } from './point-lod';
 import { TimeWindow, filterRange } from './time-filter';
 import type { LayerOverrides } from './layer-control-change';
 import type { EventPoint, TrackLines } from './track-types';
@@ -29,6 +30,8 @@ interface LayerInput {
   colors?: LayerColors;
   /** Only what happened inside it is drawn. Null draws everything. */
   window?: TimeWindow | null;
+  /** The highest level of detail the dots are drawn at, from the map's zoom (see point-lod.ts). Everything when absent. */
+  lod?: number;
 }
 
 /** The GPU filter that hides what lies outside the time window. Changing the window only changes a uniform. */
@@ -36,6 +39,14 @@ const TIME_FILTER = new DataFilterExtension({ filterSize: 1 });
 
 // Attaching the extension costs every layer an attribute and shader work, so it waits until a window is first used.
 let filterUsed = false;
+
+/** The dots filter on time and on level of detail, two values each, so they use their own extension. */
+const POINT_FILTER = new DataFilterExtension({ filterSize: 2 });
+
+function pointFilter(window: TimeWindow | null | undefined, lod: number | undefined) {
+  const [from, to] = filterRange(window ?? null);
+  return { extensions: [POINT_FILTER], filterEnabled: true, filterRange: [[from, to], [0, lod ?? MAX_LOD_LEVEL]] };
+}
 
 function timeFilter(window: TimeWindow | null | undefined) {
   if (window == null && !filterUsed) return {};
@@ -65,10 +76,10 @@ export function createLayers(type: LayerType, input: LayerInput, overrides: Laye
   }
   // Hidden animals keep their layers (so picking indexes stay valid); the layers just aren't drawn.
   return input.chunks.map((chunk, index) =>
-    createTrackLayer(type, chunk, index, { visible: !hidden.has(chunk.individualLocalIdentifier), ...timeFilter(input.window), ...userOptions }, input.colors));
+    createTrackLayer(type, chunk, index, { visible: !hidden.has(chunk.individualLocalIdentifier), ...timeFilter(input.window), ...userOptions }, input.colors, input));
 }
 
-function createTrackLayer(type: LayerType, lines: TrackLines, index: number, userOptions: object, colors?: LayerColors): Layer {
+function createTrackLayer(type: LayerType, lines: TrackLines, index: number, userOptions: object, colors?: LayerColors, input?: LayerInput): Layer {
   const id = layerId(type, index);
   const pair = (colors?.of ?? colorsFor)(lines.individualLocalIdentifier);
   // A color for every segment, when the mode has one. These are binary attributes, which deck.gl prefers to the accessors below.
@@ -127,6 +138,7 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
         pickable: true,
         ...LAYER_DEFAULTS[type],
         ...options,
+        ...pointFilter(input?.window, input?.lod),
         getFillColor: pair[0],
       });
     }
@@ -192,7 +204,7 @@ function segmentEndpointsOf(lines: TrackLines) {
 
 function pointsOf(lines: TrackLines) {
   let data = pointData.get(lines);
-  if (data === undefined) pointData.set(lines, (data = { length: lines.length, attributes: { getPosition: interleaved(lines, 0), getFilterValue: { value: lines.times, size: 1 } } }));
+  if (data === undefined) pointData.set(lines, (data = { length: lines.length, attributes: { getPosition: interleaved(lines, 0), getFilterValue: { value: lines.pointFilter, size: 2 } } }));
   return data;
 }
 

@@ -42,6 +42,8 @@ export interface TrackChunkMessage {
   totalSegments: number;
   positions: TransferableAttribute;
   sourceTimestamps: TransferableAttribute;
+  /** The level of detail of each segment's start point (see point-lod.ts). */
+  levels: ArrayBufferLike;
   /** What the tooltip of each segment shows. Every array has two values per segment, one for each vertex. */
   details: SegmentDetailsMessage;
 }
@@ -69,6 +71,8 @@ export interface TrackLines {
   positions: BinaryAttribute;
   /** The day each segment starts on (see time-filter.ts), plus the end of the last one, for the time window. */
   times: Float32Array;
+  /** Time and level of detail of each segment's start point, two numbers per point, for the dots. */
+  pointFilter: Float32Array;
 }
 
 export type WorkerRequest =

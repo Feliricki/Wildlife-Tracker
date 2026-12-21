@@ -11,6 +11,7 @@ import { colorsFor } from './individual-colors';
 import { createLayers, LayerColors } from './layer-factory';
 import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
 import type { TimeWindow } from './time-filter';
+import { lodCeiling } from './point-lod';
 import { renderTooltip } from './tooltip';
 import { TrackStore } from './track-store';
 import type { StreamErrorReason, WorkerRequest, WorkerResponse } from './track-types';
@@ -51,6 +52,14 @@ export class DeckOverlayController {
   private tooltipEnabled = true;
   private hidden: ReadonlySet<string> = new Set();
   private window: TimeWindow | null = null;
+  /** How much detail the dots are drawn with at the map's current zoom. */
+  private lod = 0;
+  private readonly onZoom = (): void => {
+    const lod = lodCeiling(this.map.getZoom());
+    if (lod === this.lod) return;
+    this.lod = lod;
+    if (this.layerType === LayerType.Scatterplot) this.scheduleRender(false);
+  };
   private pendingSummary: ReturnType<typeof setTimeout> | undefined;
   private pendingRender: ReturnType<typeof setTimeout> | number | undefined;
   private colorMode: ColorBy = 'individual';
@@ -60,6 +69,8 @@ export class DeckOverlayController {
     private readonly map: mapboxgl.Map,
     private layerType: LayerType,
   ) {
+    this.lod = lodCeiling(map.getZoom());
+    map.on('zoom', this.onZoom);
     this.worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
       switch (data.type) {
         case 'TrackChunk':
@@ -160,6 +171,7 @@ export class DeckOverlayController {
     clearTimeout(this.pendingRender as number);
     cancelAnimationFrame(this.pendingRender as number);
     clearTimeout(this.pendingSummary);
+    this.map.off('zoom', this.onZoom);
     this.reset();
     this.worker.terminate();
   }
@@ -170,7 +182,7 @@ export class DeckOverlayController {
       of: this.colorOf,
       segments: index => (this.colorMode === 'speed' || this.colorMode === 'month' ? this.store.segmentColors(index, this.colorMode) : undefined),
     };
-    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.window }, this.overrides);
+    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.window, lod: this.lod }, this.overrides);
     this.overlay?.setProps({ layers: this.layers });
   }
 

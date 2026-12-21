@@ -33,11 +33,13 @@ export const LAYER_DEFAULTS: Readonly<Record<LayerType, Readonly<Record<string, 
   // deck.gl draws every arc with 50 segments by default. These join consecutive fixes, so a handful is plenty.
   [LayerType.Arc]: { numSegments: 8, widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, highlightColor: HIGHLIGHT },
   [LayerType.Line]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, highlightColor: HIGHLIGHT },
-  [LayerType.Path]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, jointRounded: false, capRounded: false, highlightColor: HIGHLIGHT },
+  [LayerType.Path]: { widthUnits: 'pixels', widthScale: 2, widthMinPixels: 0, opacity: 1, widthMaxPixels: 16, jointRounded: false, capRounded: false, highlightColor: HIGHLIGHT },
   [LayerType.Scatterplot]: {
     radiusUnits: 'meters',
     getRadius: 4,
     radiusMinPixels: 1,
+    // Dots that bunch up overlap, and every overlap is paid for per pixel, so a dot never grows past this.
+    radiusMaxPixels: 6,
     opacity: 0.8,
     highlightColor: HIGHLIGHT,
   },

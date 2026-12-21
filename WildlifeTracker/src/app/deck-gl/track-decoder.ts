@@ -2,12 +2,20 @@ import { filterTimes } from './time-filter';
 import type { EventPoint, SegmentDetails, TrackChunkMessage, TrackLines } from './track-types';
 
 export function toTrackLines(message: TrackChunkMessage): TrackLines {
+  const times = filterTimes(
+    new Float64Array(message.sourceTimestamps.value), new Float64Array(message.details.destinationTimestamps.value), message.length);
+  const levels = new Uint8Array(message.levels);
+  const pointFilter = new Float32Array(message.length * 2);
+  for (let i = 0; i < message.length; i++) {
+    pointFilter[i * 2] = times[i];
+    pointFilter[i * 2 + 1] = levels[i];
+  }
   return {
     individualLocalIdentifier: message.individualLocalIdentifier,
     length: message.length,
     positions: { size: message.positions.size, value: new Float32Array(message.positions.value) },
-    times: filterTimes(
-      new Float64Array(message.sourceTimestamps.value), new Float64Array(message.details.destinationTimestamps.value), message.length),
+    times,
+    pointFilter,
   };
 }
 

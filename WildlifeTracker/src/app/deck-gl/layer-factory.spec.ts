@@ -9,6 +9,7 @@ const lines: TrackLines = {
   length: 3,
   positions: { size: 2, value: new Float32Array([0, 0, 1, 0, 1, 0, 2, 1, 2, 1, 3, 1]) },
   times: new Float32Array([10, 11, 12, 13]),
+  pointFilter: new Float32Array([10, 0, 11, 0, 12, 0]),
 };
 const DAY = 86_400_000;
 const points: EventPoint[] = [
@@ -62,11 +63,19 @@ describe('time window', () => {
   });
 
   it('gives every track layer the time of each segment to filter on', () => {
-    for (const type of [LayerType.Arc, LayerType.Line, LayerType.Path, LayerType.Scatterplot]) {
+    for (const type of [LayerType.Arc, LayerType.Line, LayerType.Path]) {
       const [layer] = createLayers(type, { chunks: [lines], points }, none);
       const data = props(layer).data as { attributes: { getFilterValue: { value: Float32Array } } };
       expect(data.attributes.getFilterValue.value).toBe(lines.times);
     }
+  });
+
+  it('filters the dots on their time and level of detail', () => {
+    const [layer] = createLayers(LayerType.Scatterplot, { chunks: [lines], points, lod: 3 }, none);
+    const p = props(layer) as unknown as { data: { attributes: { getFilterValue: { value: Float32Array; size: number } } }; filterRange: number[][] };
+    expect(p.data.attributes.getFilterValue.value).toBe(lines.pointFilter);
+    expect(p.data.attributes.getFilterValue.size).toBe(2);
+    expect(p.filterRange[1]).toEqual([0, 3]);
   });
 
   it('feeds the aggregation layers only the points inside the window', () => {
