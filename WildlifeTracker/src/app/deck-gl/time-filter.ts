@@ -12,6 +12,16 @@ export function toFilterDays(ms: number): number {
 /** A stretch of time as Unix milliseconds, both ends included. */
 export type TimeWindow = readonly [start: number, end: number];
 
+/**
+ * The stretch the heat layers show while playing: the last `trailMs` before the clock, kept inside the window the user chose.
+ * Null when the clock lies outside the window.
+ */
+export function slidingWindow(time: number, trailMs: number, window: TimeWindow | null): TimeWindow | null {
+  const start = Math.max(time - trailMs, window?.[0] ?? -Infinity);
+  const end = Math.min(time, window?.[1] ?? Infinity);
+  return start <= end ? [start, end] : null;
+}
+
 /** The range the layers filter on. With no window it is wide open. */
 export function filterRange(window: TimeWindow | null): [number, number] {
   return window === null ? [-1e6, 1e6] : [toFilterDays(window[0]), toFilterDays(window[1])];

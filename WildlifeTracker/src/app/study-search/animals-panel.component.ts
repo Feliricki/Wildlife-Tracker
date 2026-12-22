@@ -9,6 +9,7 @@ import { IndividualSelectionFormComponent, TrackSelection } from '../events/comp
 import { LayoutStateService } from '../services/layout-state.service';
 import { PanelComponent } from '../shell/panel.component';
 import { LoadState } from '../shared/load-state';
+import { LoadFailure, describeLoadError } from '../shared/load-errors';
 import { NonEmptyArray } from '../shared/non-empty-array';
 import { MapStateService } from '../services/map-state.service';
 import { OverlayStateService } from '../services/overlay-state.service';
@@ -24,6 +25,8 @@ interface AnimalList {
   studyId?: string;
   state: LoadState;
   animals: readonly Animal[];
+  /** Why loading failed, when it did. */
+  failure?: LoadFailure;
 }
 
 // One shared empty list, so that switching between states without animals doesn't look like a new list.
@@ -67,12 +70,15 @@ const NONE: ReadonlySet<string> = new Set();
             [class.border-destructive]="problem.kind === 'error'" [class.text-destructive]="problem.kind === 'error'"
             [attr.role]="problem.kind === 'error' ? 'alert' : 'status'">
             <ng-icon [name]="problem.kind === 'error' ? 'lucideTriangleAlert' : 'lucideInfo'" class="mt-px shrink-0" />
-            <span>{{ problem.message }}</span>
+            <span class="flex-1">{{ problem.message }}</span>
+            @if (problem.kind === 'error') {
+              <button hlmBtn variant="outline" size="sm" type="button" class="h-6 shrink-0 px-2 text-xs" (click)="tryAgain()">Try again</button>
+            }
           </p>
         }
 
         <app-individual-selection-form [animals]="animals()" [studyId]="animalList().studyId" [shownKey]="mapState.shownRequestKey()"
-          [loadState]="loadState()" [sensors]="sensors()"
+          [loadState]="loadState()" [errorMessage]="animalList().failure?.message ?? null" [canRetry]="animalList().failure?.retryable ?? true" [sensors]="sensors()"
           [firstDate]="study.timestampFirstDeployedLocation" [lastDate]="study.timestampLastDeployedLocation"
           [onMap]="onMapIdentifiers()" (submitted)="submit($event)" (retry)="retry.update(n => n + 1)" (refresh)="retry.update(n => n + 1)" />
       } @else {
@@ -137,9 +143,14 @@ export class AnimalsPanelComponent {
     return this.studyService.loadAnimals(studyId).pipe(
       tap(animals => cacheAnimals(id, animals)),
       map((animals): AnimalList => ({ studyId: id, state: 'loaded', animals })),
-      catchError(() => of<AnimalList>({ studyId: id, state: 'error', animals: NO_ANIMALS })),
+      catchError(error => of<AnimalList>({ studyId: id, state: 'error', animals: NO_ANIMALS, failure: describeLoadError(error, 'The animals of this study') })),
       startWith<AnimalList>({ studyId: id, state: 'loading', animals: NO_ANIMALS }),
     );
+  }
+
+  protected tryAgain(): void {
+    this.isSubmitting = false;
+    this.overlayState.retryEvents();
   }
 
   protected clear(): void {

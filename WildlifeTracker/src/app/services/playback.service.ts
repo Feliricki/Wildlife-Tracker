@@ -1,6 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { PlaybackFrame } from '../deck-gl/deck-overlay.controller';
-import { LayerType } from '../deck-gl/layer-type';
+import { LayerType, isAggregationLayer } from '../deck-gl/layer-type';
 import { AUTO, Rate, TrailId, advance, autoRate, clampTime, ratesFor, resumeFrom, trailLength } from '../shell/playback-model';
 import { MapStateService } from './map-state.service';
 import { OverlayStateService } from './overlay-state.service';
@@ -17,14 +17,19 @@ export class PlaybackService {
   /** A rate's id, or Auto. */
   readonly rateChoice = signal<string>(AUTO);
   readonly trail = signal<TrailId>('medium');
+  /** When on, the clock starts over at the end instead of stopping. */
+  readonly loop = signal(false);
   private readonly _playing = signal(false);
   readonly playing = this._playing.asReadonly();
   private readonly _time = signal<number | null>(null);
   /** The moment shown, in Unix milliseconds. */
   readonly time = this._time.asReadonly();
 
-  /** The trips layer is the one drawn. */
-  readonly active = computed(() => this.overlay.currentLayer() === LayerType.Trips);
+  /** The trips layer is drawn, or one of the heat layers, which then show where the animals were just before the clock. */
+  readonly active = computed(() => {
+    const layer = this.overlay.currentLayer();
+    return layer === LayerType.Trips || isAggregationLayer(layer);
+  });
   /** Every event has arrived, so the replay is complete. */
   readonly ready = computed(() => this.map.streamStatus() === 'standby' && (this.map.eventSummary()?.numberOfEvents ?? 0) > 0);
   /** What playback runs through: the time window, or everything. */
@@ -100,6 +105,14 @@ export class PlaybackService {
     if (range !== null) this._time.set(range[0]);
   }
 
+  /** Moves the clock by a share of the range (negative goes back), and pauses nothing. */
+  step(share: number): void {
+    const range = this.range();
+    const time = this._time();
+    if (range === null || time === null) return;
+    this._time.set(clampTime(time + (range[1] - range[0]) * share, range));
+  }
+
   seek(time: number): void {
     const range = this.range();
     if (range !== null) this._time.set(clampTime(time, range));
@@ -114,7 +127,11 @@ export class PlaybackService {
     this.last = now;
     const next = advance(time, seconds, this.rate().msPerSecond, range);
     this._time.set(next.time);
-    if (next.ended) this.pause();
+    if (next.ended && this.loop()) {
+      this._time.set(range[0]);
+      this.last = undefined;
+      this.raf = requestAnimationFrame(this.tick);
+    } else if (next.ended) this.pause();
     else this.raf = requestAnimationFrame(this.tick);
   };
 }

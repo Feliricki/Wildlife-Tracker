@@ -1,6 +1,7 @@
 import { ColorBy, segmentColorBuffer } from './color-by';
 import { toEventPoints, toSegmentDetails, toTrackLines } from './track-decoder';
 import type { TimeSpan } from '../events/event-summary';
+import { summarizeLegs, type AnimalStats, type Leg } from './animal-stats';
 import type { TimeWindow } from './time-filter';
 import { toTripUnits } from './trip-units';
 import type { EventPoint, Head, SegmentDetails, TrackChunkMessage, TrackLines } from './track-types';
@@ -187,6 +188,19 @@ export class TrackStore {
       endMs: last.endMs,
       distanceKm: last.distanceTravelledKm - first.distanceTravelledKm + first.distanceKm,
     };
+  }
+
+  /** Distance, speed and movement over time for one animal, from its legs inside the window. */
+  stats(individual: string, window: TimeWindow | null): AnimalStats | null {
+    const legs: Leg[] = [];
+    this.chunks.forEach((chunk, index) => {
+      const details = this.details[index];
+      if (chunk.individualLocalIdentifier !== individual || !details) return;
+      for (let i = 0; i < chunk.length; i++) {
+        legs.push({ startMs: details.sourceTimestamps[i * 2], endMs: details.destinationTimestamps[i * 2], km: details.distanceKm[i * 2] });
+      }
+    });
+    return summarizeLegs(legs, window);
   }
 
   /** The box around every event of the animals that are not hidden (and inside the time window), as [[west, south], [east, north]], or null when there is nothing to frame. */

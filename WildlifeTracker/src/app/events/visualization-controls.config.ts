@@ -68,6 +68,8 @@ export const isColor = (control: Control): control is ColorControl => control.ki
 const COLOR_RANGE_THEMES: readonly { label: string; colors: Color[] }[] = [
   { label: 'Theme 1', colors: [[255, 255, 178], [254, 217, 118], [254, 178, 76], [253, 141, 60], [240, 59, 32], [189, 0, 38]] },
   { label: 'Theme 2', colors: [[1, 152, 189], [73, 227, 206], [216, 254, 181], [254, 237, 177], [254, 173, 84], [209, 55, 78]] },
+  // Viridis: dark purple to yellow. It stays distinguishable with every common kind of color blindness and in greyscale.
+  { label: 'Color-blind safe', colors: [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [189, 223, 38], [253, 231, 37]] },
   { label: 'Theme 3', colors: [[0, 25, 0, 25], [0, 85, 0, 85], [0, 127, 0, 127], [0, 170, 0, 170], [0, 190, 0, 190], [0, 255, 0, 255]] },
 ];
 
@@ -107,12 +109,17 @@ export const CONTROLS: Readonly<Record<LayerCategory, readonly Control[]>> = {
         { label: 'Min', value: 'MIN', layers: [LayerType.ScreenGrid] },
         { label: 'Max', value: 'MAX', layers: [LayerType.ScreenGrid] },
       ],
+      layers: [LayerType.Heatmap, LayerType.Contour, LayerType.ScreenGrid],
     },
     {
       kind: 'select', field: 'colorRange', label: 'Theme',
       options: COLOR_RANGE_THEMES.map(theme => ({ label: theme.label, value: theme.colors })),
-      layers: [LayerType.Heatmap, LayerType.ScreenGrid],
+      layers: [LayerType.Heatmap, LayerType.ScreenGrid, LayerType.Hexagon],
     },
+    { kind: 'slider', field: 'radius', label: 'Hexagon size', min: 500, max: 50000, step: 500, unit: ' m', layers: [LayerType.Hexagon] },
+    { kind: 'slider', field: 'elevationScale', label: 'Height', min: 1, max: 200, layers: [LayerType.Hexagon] },
+    { kind: 'slider', field: 'coverage', label: 'Coverage', min: 0.1, max: 1, step: 0.05, percent: true, layers: [LayerType.Hexagon] },
+    { kind: 'switch', field: 'extruded', label: '3D columns', defaultValue: true, layers: [LayerType.Hexagon] },
     {
       kind: 'select', field: 'contours', label: 'Lines',
       options: [

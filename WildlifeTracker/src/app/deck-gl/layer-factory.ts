@@ -1,6 +1,6 @@
 import { ArcLayer, LineLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers';
 import { TripsLayer } from '@deck.gl/geo-layers';
-import { ContourLayer, HeatmapLayer, ScreenGridLayer } from '@deck.gl/aggregation-layers';
+import { ContourLayer, HeatmapLayer, HexagonLayer, ScreenGridLayer } from '@deck.gl/aggregation-layers';
 import { DataFilterExtension } from '@deck.gl/extensions';
 import type { Layer } from '@deck.gl/core';
 import { ColorBy, ColorOf, isPerSegment } from './color-by';
@@ -308,6 +308,16 @@ function createAggregationLayer(type: LayerType, data: EventPoint[], rows: RowRa
         getPosition: point => point.location,
         getWeight: 1,
         pickable: false,
+        ...LAYER_DEFAULTS[type],
+        ...userOptions,
+      });
+    case LayerType.Hexagon:
+      return new HexagonLayer<EventPoint>({
+        id,
+        data,
+        getPosition: point => point.location,
+        pickable: false,
+        // The bins are rebuilt from scratch each time, so there is no incremental update to offer.
         ...LAYER_DEFAULTS[type],
         ...userOptions,
       });

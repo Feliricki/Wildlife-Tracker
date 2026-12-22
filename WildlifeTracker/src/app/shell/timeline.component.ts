@@ -1,16 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronDown, lucideChevronUp, lucideClock, lucidePause, lucidePlay, lucideRotateCcw } from '@ng-icons/lucide';
+import { lucideChevronDown, lucideChevronUp, lucideClock, lucidePause, lucidePlay, lucideRepeat, lucideRotateCcw } from '@ng-icons/lucide';
 import { makeColorResolver, isPerSegment } from '../deck-gl/color-by';
 import type { TimeWindow } from '../deck-gl/time-filter';
 import { LayoutStateService } from '../services/layout-state.service';
+import { MapControlService } from '../services/map-control.service';
 import { MapStateService } from '../services/map-state.service';
 import { PlaybackService } from '../services/playback.service';
 import { AUTO, TRAILS, TrailId } from './playback-model';
 import { OverlayStateService } from '../services/overlay-state.service';
 import { dragEnd, dragStart, effectiveWindow, fractionOf, nudge, pan, selectBetween, timeAt } from './timeline-model';
 
-type Grab = 'start' | 'end' | 'body' | 'new';
+type Grab = 'start' | 'end' | 'body' | 'new' | 'playhead';
 
 interface Drag {
   grab: Grab;
@@ -34,7 +35,7 @@ const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 
   selector: 'app-timeline',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgIcon],
-  viewProviders: [provideIcons({ lucideChevronDown, lucideChevronUp, lucideClock, lucidePause, lucidePlay, lucideRotateCcw })],
+  viewProviders: [provideIcons({ lucideChevronDown, lucideChevronUp, lucideClock, lucidePause, lucidePlay, lucideRepeat, lucideRotateCcw })],
   template: `
     @if (extent(); as extent) {
       <section class="w-full rounded-xl border bg-card text-xs shadow-xl shadow-black/25" aria-label="Time window">
@@ -70,6 +71,9 @@ const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 
               -->
               <div class="flex items-center gap-2">
                 <span class="min-w-0 flex-1 truncate text-[11px] tabular-nums text-muted-foreground" aria-hidden="true">{{ playback.time() === null ? '' : moment(playback.time()!) }}</span>
+                <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-muted"
+                  [class.bg-highlight]="playback.loop()" [class.text-background]="playback.loop()" [attr.aria-pressed]="playback.loop()"
+                  aria-label="Loop" title="Loop" (click)="playback.loop.set(!playback.loop())"><ng-icon name="lucideRepeat" /></button>
                 <select class="h-7 w-32 shrink-0 rounded-md border bg-background px-1 text-xs" aria-label="Playback speed" (change)="onSpeed($event)">
                   <option [value]="auto" [selected]="playback.rateChoice() === auto">Auto ({{ playback.autoRate().label }})</option>
                   @for (rate of playback.rates(); track rate.id) {
@@ -101,8 +105,11 @@ const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 
                   class="absolute inset-y-0 w-2.5 -translate-x-1/2 cursor-ew-resize rounded-sm bg-highlight outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   [style.left.%]="left()" (keydown)="onKey($event, 'start')"></div>
                 @if (playhead() !== null) {
-                  <div class="pointer-events-none absolute inset-y-[-2px] w-0.5 -translate-x-1/2 rounded bg-foreground" aria-hidden="true"
-                    [style.left.%]="playhead()"></div>
+                  <!-- A thin line with a wide, invisible grip around it, so it can be dragged along the strip. -->
+                  <div data-grab="playhead" class="absolute inset-y-[-3px] z-10 w-3 -translate-x-1/2 cursor-ew-resize" [style.left.%]="playhead()"
+                    title="Drag to move the playback clock">
+                    <div class="pointer-events-none mx-auto h-full w-0.5 rounded bg-foreground"></div>
+                  </div>
                 }
                 <div data-grab="end" role="slider" tabindex="0" aria-label="End of the time window" [attr.aria-valuemin]="extent.start"
                   [attr.aria-valuemax]="extent.end" [attr.aria-valuenow]="shown()[1]" [attr.aria-valuetext]="date(shown()[1])"
@@ -124,8 +131,9 @@ const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 
               </div>
               <ul class="flex max-h-24 flex-col gap-1 overflow-y-auto" aria-label="When each animal was tracked">
                 @for (row of rows(); track row.id) {
-                  <li class="flex items-center gap-2" [class.opacity-35]="row.hidden">
-                    <span class="w-20 shrink-0 truncate text-[11px] text-muted-foreground" [title]="row.id">{{ row.id }}</span>
+                  <li class="flex items-center gap-2" [class.opacity-35]="row.hidden" (mouseenter)="state.setFocused(row.id)" (mouseleave)="state.setFocused(null)">
+                    <button type="button" class="w-20 shrink-0 truncate text-left text-[11px] text-muted-foreground hover:text-foreground hover:underline"
+                      [title]="'Zoom to ' + row.id" [attr.aria-label]="'Zoom to ' + row.id" (click)="zoomTo(row.id)">{{ row.id }}</button>
                     <span class="relative h-2 flex-1 rounded-full bg-muted/60">
                       <span class="absolute inset-y-0 rounded-full" [style.left.%]="row.left" [style.width.%]="row.width"
                         [style.backgroundColor]="row.color" [title]="row.id + ': ' + row.text"></span>
@@ -146,6 +154,7 @@ export class TimelineComponent {
   protected readonly auto = AUTO;
   protected readonly trails = TRAILS;
   private readonly overlay = inject(OverlayStateService);
+  private readonly mapControl = inject(MapControlService);
   private readonly layout = inject(LayoutStateService);
   private readonly track = viewChild<ElementRef<HTMLElement>>('track');
 
@@ -201,6 +210,11 @@ export class TimelineComponent {
     return CLOCK.format(ms);
   }
 
+  protected zoomTo(animal: string): void {
+    if (this.state.hiddenIndividuals().has(animal)) this.state.toggleIndividual(animal);
+    this.mapControl.fitAnimal(animal);
+  }
+
   protected onSeek(event: Event): void {
     this.playback.seek(Number((event.target as HTMLInputElement).value));
   }
@@ -237,6 +251,10 @@ export class TimelineComponent {
     const time = this.timeUnder(event);
     const { grab, anchor, window } = this.drag;
 
+    if (grab === 'playhead') {
+      this.playback.seek(time);
+      return;
+    }
     let next: TimeWindow | null;
     if (grab === 'start') next = dragStart(extent, window, time);
     else if (grab === 'end') next = dragEnd(extent, window, time);

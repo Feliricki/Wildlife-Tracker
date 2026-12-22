@@ -79,7 +79,15 @@ export class OverlayStateService {
     this.controlChanges.next(change);
   }
 
+  private lastRequest: TrackRequest | null = null;
+
+  /** Asks again for the events that failed to load. */
+  retryEvents(): void {
+    if (this.lastRequest !== null) this.eventRequests.next(this.lastRequest);
+  }
+
   requestEvents(request: TrackRequest): void {
+    this.lastRequest = request;
     this.eventRequests.next(request);
   }
 }

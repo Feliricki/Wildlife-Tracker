@@ -37,8 +37,14 @@ export class MapStateService {
   private readonly _revealedStudy = signal<StudyDTO | null>(null);
   private readonly _timeWindow = signal<TimeWindow | null>(null);
   private readonly _animalDetails = signal<ReadonlyMap<string, Animal>>(new Map());
+  private readonly _focused = signal<string | null>(null);
+  private readonly _followed = signal<string | null>(null);
   private readonly _colorOverrides = signal<ReadonlyMap<string, Color>>(new Map());
 
+  /** The animal being pointed at in the legend or timeline: the others are drawn faintly. */
+  readonly focused = this._focused.asReadonly();
+  /** The animal the camera follows during playback. */
+  readonly followed = this._followed.asReadonly();
   readonly studies = this._studies.asReadonly();
   /** Every study that has a marker on the map (not just the page the list shows). */
   readonly catalog = this._catalog.asReadonly();
@@ -79,6 +85,14 @@ export class MapStateService {
       const endMarkers = this._endMarkers();
       untracked(() => writeStored(STORAGE_KEY, { markers, endMarkers }));
     });
+  }
+
+  setFocused(individual: string | null): void {
+    this._focused.set(individual);
+  }
+
+  setFollowed(individual: string | null): void {
+    this._followed.set(individual);
   }
 
   toggleIndividual(individual: string): void {

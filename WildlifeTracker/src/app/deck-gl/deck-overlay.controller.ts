@@ -12,7 +12,8 @@ import { createHeads, createLayers, createPinLayer, HEADS_ID, isTripsLayer, Laye
 import { Pinned, pinFor } from './pin';
 import { computeMarkers, createMarkerLayers, Marker, Mortality } from './markers';
 import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
-import type { TimeWindow } from './time-filter';
+import { slidingWindow, type TimeWindow } from './time-filter';
+import { type AnimalStats } from './animal-stats';
 import { lodCeiling } from './point-lod';
 import { TRIP_UNIT_MS, toTripUnits } from './trip-units';
 import { renderTooltip } from './tooltip';
@@ -68,6 +69,12 @@ export class DeckOverlayController {
   private hidden: ReadonlySet<string> = new Set();
   private window: TimeWindow | null = null;
   private playback: PlaybackFrame | null = null;
+  /** The animal to bring forward: the others are drawn faintly. Null draws everyone alike. */
+  private focus: string | null = null;
+  /** The animal the camera keeps in view while the clock runs. */
+  private following: string | null = null;
+  /** Called when the user takes the camera back from the animal being followed. */
+  onFollowEnded: () => void = () => undefined;
   /** How much detail the dots are drawn with at the map's current zoom. */
   private lod = 0;
   private readonly onZoom = (): void => {
@@ -75,6 +82,13 @@ export class DeckOverlayController {
     if (lod === this.lod) return;
     this.lod = lod;
     if (this.layerType === LayerType.Scatterplot || this.layerType === LayerType.Path || this.layerType === LayerType.Trips) this.scheduleRender(false);
+  };
+  /** A drag, a turn or the wheel means the user wants the camera back. Moves made by this class carry no original event. */
+  private readonly onUserMove = (event?: { originalEvent?: unknown }): void => {
+    if (this.following !== null && (event === undefined || event.originalEvent !== undefined)) {
+      this.following = null;
+      this.onFollowEnded();
+    }
   };
   private pendingSummary: ReturnType<typeof setTimeout> | undefined;
   private pendingRender: ReturnType<typeof setTimeout> | number | undefined;
@@ -87,6 +101,9 @@ export class DeckOverlayController {
   ) {
     this.lod = lodCeiling(map.getZoom());
     map.on('zoom', this.onZoom);
+    map.on('dragstart', this.onUserMove);
+    map.on('rotatestart', this.onUserMove);
+    map.on('wheel', this.onUserMove);
     this.worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
       switch (data.type) {
         case 'TrackChunk':
@@ -160,6 +177,11 @@ export class DeckOverlayController {
   setPlayback(frame: PlaybackFrame | null): void {
     const before = this.playback;
     this.playback = frame;
+    // The heat layers show the stretch of time just before the clock. They are costly to rebuild, so they follow it a few times a second.
+    if (isAggregationLayer(this.layerType)) {
+      if (frame !== null || before !== null) this.scheduleRender(true);
+      return;
+    }
     if (this.layerType !== LayerType.Trips) return;
     if (frame === null || before === null || before.trailMs !== frame.trailMs) this.render();
     else this.moveClock(frame);
@@ -169,6 +191,7 @@ export class DeckOverlayController {
     const origin = this.store.extent?.start;
     if (origin === undefined || !this.layers.some(isTripsLayer)) return this.render();
 
+    this.follow(frame.time);
     const currentTime = toTripUnits(frame.time, origin);
     this.layers = this.layers.map(layer => {
       if (isTripsLayer(layer)) return layer.clone({ currentTime } as object);
@@ -176,6 +199,31 @@ export class DeckOverlayController {
       return layer;
     });
     this.apply();
+  }
+
+  /** Brings one animal forward by drawing the others faintly (null puts everyone back). */
+  setFocus(individual: string | null): void {
+    if (individual === this.focus) return;
+    this.focus = individual;
+    this.apply();
+  }
+
+  /** Keeps the camera on an animal while the clock runs (trips layer), or lets go with null. */
+  setFollow(individual: string | null): void {
+    this.following = individual;
+    if (individual !== null && this.playback !== null) this.follow(this.playback.time);
+  }
+
+  /** Moves the camera to where the followed animal is at a moment. */
+  private follow(time: number): void {
+    if (this.following === null) return;
+    const head = this.store.headsAt(time).find(candidate => candidate.individual === this.following);
+    if (head) this.map.jumpTo({ center: head.position });
+  }
+
+  /** Distance, speed and a picture of how far the animal moved over time, for the animal's card. */
+  animalStats(individual: string): AnimalStats | null {
+    return this.store.stats(individual, this.window);
   }
 
   /** How the tracks are colored. `colorOf` gives each animal its color; the segment modes color every segment instead. */
@@ -188,6 +236,8 @@ export class DeckOverlayController {
   changeLayer(layerType: LayerType): void {
     if (this.layerType === layerType) return;
     this.layerType = layerType;
+    // Columns are meant to be seen from the side.
+    if (layerType === LayerType.Hexagon && this.map.getPitch() < 20) this.map.easeTo({ pitch: 50, duration: 600 });
     this.render();
   }
 
@@ -214,6 +264,9 @@ export class DeckOverlayController {
     cancelAnimationFrame(this.pendingRender as number);
     clearTimeout(this.pendingSummary);
     this.map.off('zoom', this.onZoom);
+    this.map.off('dragstart', this.onUserMove);
+    this.map.off('rotatestart', this.onUserMove);
+    this.map.off('wheel', this.onUserMove);
     this.reset();
     this.worker.terminate();
   }
@@ -224,18 +277,37 @@ export class DeckOverlayController {
       of: this.colorOf,
       segments: index => (this.colorMode === 'speed' || this.colorMode === 'month' ? this.store.segmentColors(index, this.colorMode) : undefined),
     };
-    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.window, lod: this.lod, playback: this.tripsPlayback() }, this.overrides);
+    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.renderWindow(), lod: this.lod, playback: this.tripsPlayback() }, this.overrides);
     this.markers = this.endMarkers && this._streamStatus() !== 'streaming' && !isAggregationLayer(this.layerType) && !this.store.isEmpty
       ? computeMarkers(this.store.points, this.hidden, this.window, this.mortality)
       : [];
     this.apply();
   }
 
+  /** What the layers are limited to: the user's window, and for the heat layers during playback, only the moments just before the clock. */
+  private renderWindow(): TimeWindow | null {
+    if (isAggregationLayer(this.layerType) && this.playback !== null) {
+      return slidingWindow(this.playback.time, this.playback.trailMs, this.window) ?? [Infinity, Infinity];
+    }
+    return this.window;
+  }
+
   /** Puts the layers on the map, with the markers and the ring around the pinned segment on top. */
   private apply(): void {
-    const layers = [...this.layers, ...createMarkerLayers(this.visibleMarkers(), this.colorOf)];
+    const layers = [...this.dimmed(), ...createMarkerLayers(this.visibleMarkers(), this.colorOf)];
     if (this.pinned !== null) layers.push(createPinLayer(this.pinned));
     this.overlay?.setProps({ layers });
+  }
+
+  /** The layers, with those of every animal but the focused one drawn faintly. */
+  private dimmed(): Layer[] {
+    const focus = this.focus;
+    if (focus === null) return this.layers;
+    return this.layers.map(layer => {
+      const match = /^(?:ArcLayer|LineLayer|PathLayer|ScatterplotLayer|TripsLayer|ghost)-(\d+)$/.exec(layer.id);
+      const chunk = match ? this.store.chunks[Number(match[1])] : undefined;
+      return chunk && chunk.individualLocalIdentifier !== focus ? layer.clone({ opacity: 0.08 }) : layer;
+    });
   }
 
   /** While playing, a marker appears when the clock reaches it. */

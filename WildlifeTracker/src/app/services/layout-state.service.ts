@@ -12,6 +12,9 @@ export const TWO_PANEL_MIN_WIDTH = 1100;
 /** Below this width the rail becomes a bottom bar and panels become sheets. */
 export const MOBILE_MAX_WIDTH = 767;
 
+/** How tall the phone's bottom sheet is, as a share of the screen: just its header, half, or nearly all. */
+export const SHEET_SNAPS = [0.16, 0.5, 0.88] as const;
+
 const STORAGE_KEY = 'wt.layout';
 
 /**
@@ -28,6 +31,10 @@ export class LayoutStateService {
 
   /** True while the interface is tucked away to leave only the map. Not remembered between visits. */
   private readonly _cleanView = signal(false);
+
+  private readonly _sheetSnap = signal<number>(1);
+  /** Which of SHEET_SNAPS the sheet rests at. */
+  readonly sheetFraction = computed(() => SHEET_SNAPS[this._sheetSnap()]);
 
   readonly openPanels = this._openPanels.asReadonly();
   readonly cleanView = this._cleanView.asReadonly();
@@ -71,7 +78,29 @@ export class LayoutStateService {
   }
 
   open(panel: PanelId): void {
+    if (!this.isOpen(panel) && this.visiblePanels().length === 0) this._sheetSnap.set(1);
     this._openPanels.update(open => [...open.filter(id => id !== panel), panel].slice(-this.maxPanels()));
+  }
+
+  /** Moves the sheet one size up or down; a tap (`wrap`) goes round, from the largest back to the smallest. */
+  stepSheet(direction: 1 | -1, wrap = false): void {
+    const next = this._sheetSnap() + direction;
+    if (next >= SHEET_SNAPS.length) this._sheetSnap.set(wrap ? 0 : SHEET_SNAPS.length - 1);
+    else this._sheetSnap.set(Math.max(0, next));
+  }
+
+  /** Rests the sheet at the size nearest to what the finger left it at; let go below the smallest and the panel closes. */
+  snapSheetTo(fraction: number): void {
+    if (fraction < SHEET_SNAPS[0] * 0.6) {
+      this.closeAll();
+      this._sheetSnap.set(1);
+      return;
+    }
+    let best = 0;
+    SHEET_SNAPS.forEach((snap, i) => {
+      if (Math.abs(snap - fraction) < Math.abs(SHEET_SNAPS[best] - fraction)) best = i;
+    });
+    this._sheetSnap.set(best);
   }
 
   closeAll(): void {

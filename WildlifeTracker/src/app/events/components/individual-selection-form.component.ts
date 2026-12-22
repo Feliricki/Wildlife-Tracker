@@ -96,8 +96,10 @@ export interface TrackSelection {
             <div class="flex items-center gap-2 p-3 text-xs text-muted-foreground"><hlm-spinner class="size-4" /> Loading animals</div>
           } @else if (loadState() === 'error') {
             <div class="flex flex-col items-start gap-2 p-3 text-xs text-destructive" role="alert">
-              <p>The animals of this study could not be loaded. Check your connection, or you may not have access to this study.</p>
-              <button hlmBtn type="button" variant="outline" size="sm" class="h-7" (click)="retry.emit()">Try again</button>
+              <p>{{ errorMessage() ?? 'The animals of this study could not be loaded. Try again.' }}</p>
+              @if (canRetry()) {
+                <button hlmBtn type="button" variant="outline" size="sm" class="h-7" (click)="retry.emit()">Try again</button>
+              }
             </div>
           } @else if (animals().length === 0) {
             <p class="p-3 text-xs text-muted-foreground">No animals to show.</p>
@@ -129,6 +131,10 @@ export interface TrackSelection {
 export class IndividualSelectionFormComponent {
   readonly animals = input.required<readonly Animal[]>();
   readonly loadState = input.required<LoadState>();
+  /** Why the animals could not be loaded, when they could not. */
+  readonly errorMessage = input<string | null>(null);
+  /** False when trying again is pointless (no access). */
+  readonly canRetry = input(true);
   /** The location sensors of the study. The first one is chosen whenever this changes. */
   readonly sensors = input.required<readonly string[]>();
   /** The study the animals belong to. What is ticked is remembered under it. */

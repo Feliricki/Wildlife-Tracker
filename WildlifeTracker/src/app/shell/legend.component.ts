@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronDown, lucideChevronRight, lucideChevronUp, lucideCrosshair, lucideEye, lucideEyeOff, lucideRotateCcw } from '@ng-icons/lucide';
+import { AnimalSummaryComponent } from './animal-summary.component';
+import { lucideChevronDown, lucideChevronRight, lucideChevronUp, lucideCrosshair, lucideEye, lucideEyeOff, lucideRotateCcw, lucideSearch, lucideVideo } from '@ng-icons/lucide';
 import {
   COLOR_BY_OPTIONS, ColorBy, MONTH_NAMES, SPEED_STOPS, groupKey, isPerSegment, makeColorResolver, monthColor, sexColor,
 } from '../deck-gl/color-by';
@@ -9,6 +10,7 @@ import { LayerType } from '../deck-gl/layer-type';
 import { LayoutStateService } from '../services/layout-state.service';
 import { MapControlService } from '../services/map-control.service';
 import { MapStateService } from '../services/map-state.service';
+import { PlaybackService } from '../services/playback.service';
 import { OverlayStateService } from '../services/overlay-state.service';
 import { readStored, writeStored } from '../services/persistence';
 import { Animal, normalizeSex } from '../studies/animal';
@@ -27,8 +29,8 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
 @Component({
   selector: 'app-legend',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgIcon],
-  viewProviders: [provideIcons({ lucideChevronDown, lucideChevronRight, lucideChevronUp, lucideCrosshair, lucideEye, lucideEyeOff, lucideRotateCcw })],
+  imports: [NgIcon, AnimalSummaryComponent],
+  viewProviders: [provideIcons({ lucideSearch, lucideVideo, lucideChevronDown, lucideChevronRight, lucideChevronUp, lucideCrosshair, lucideEye, lucideEyeOff, lucideRotateCcw })],
   template: `
     @if (animals().length > 0) {
       <section class="w-64 rounded-xl border bg-card text-xs shadow-xl shadow-black/25" aria-label="Animals on the map">
@@ -114,7 +116,14 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
             }
           }
 
-          <div class="max-h-[38vh] overflow-y-auto border-t px-1 py-1">
+          @if (animals().length > 6) {
+            <div class="relative border-t px-2.5 py-1.5">
+              <ng-icon name="lucideSearch" class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted-foreground" />
+              <input type="search" class="wt-select !h-7 !pl-7 !text-xs" placeholder="Find an animal" aria-label="Find an animal"
+                [value]="query()" (input)="query.set($any($event.target).value)" (keydown.enter)="flyToFirstMatch()" />
+            </div>
+          }
+          <div class="max-h-[38vh] overflow-y-auto border-t px-1 py-1" (mouseleave)="state.setFocused(null)">
             @for (group of groups(); track group.key) {
               @if (group.label) {
                 <div class="flex items-center justify-between px-1.5 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">
@@ -127,7 +136,7 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
               }
               <ul>
                 @for (animal of group.animals; track animal) {
-                  <li class="group rounded-md" [class.bg-accent]="expanded() === animal">
+                  <li class="group rounded-md" [class.bg-accent]="expanded() === animal" (mouseenter)="state.setFocused(animal)">
                     <div class="flex items-center gap-0.5 rounded-md hover:bg-accent">
                       <button type="button" class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left"
                         [attr.aria-pressed]="!isHidden(animal)" (click)="state.toggleIndividual(animal)">
@@ -147,6 +156,7 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
                       @let info = details().get(animal);
                       <div class="flex flex-col gap-2 px-2 pt-1 pb-2">
                         @if (info) {
+                          <app-animal-summary [stats]="expandedStats()" />
                           <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
                             @if (info.nickName) { <dt class="text-muted-foreground">Nickname</dt><dd>{{ info.nickName }}</dd> }
                             @if (info.taxon) { <dt class="text-muted-foreground">Species</dt><dd><i>{{ info.taxon }}</i></dd> }
@@ -156,6 +166,7 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
                             @if (info.mortalityMs !== undefined) { <dt class="text-muted-foreground">Died</dt><dd>{{ date(info.mortalityMs) }}{{ info.mortalityType ? ' (' + info.mortalityType + ')' : '' }}</dd> }
                           </dl>
                         } @else {
+                          <app-animal-summary [stats]="expandedStats()" />
                           <p class="text-muted-foreground">Movebank has no more details about this animal.</p>
                         }
                         <div class="flex items-center gap-2">
@@ -171,6 +182,13 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
                             [attr.aria-label]="'Zoom to ' + animal" (click)="zoomTo(animal)">
                             <ng-icon name="lucideCrosshair" /> Zoom to
                           </button>
+                          @if (canFollow()) {
+                            <button type="button" class="flex items-center gap-1 rounded-md px-1.5 py-1 hover:bg-background hover:text-foreground"
+                              [class]="state.followed() === animal ? 'text-highlight' : 'text-muted-foreground'" [attr.aria-pressed]="state.followed() === animal"
+                              [attr.aria-label]="'Follow ' + animal + ' during playback'" (click)="toggleFollow(animal)">
+                              <ng-icon name="lucideVideo" /> Follow
+                            </button>
+                          }
                         </div>
                       </div>
                     }
@@ -193,6 +211,7 @@ export class LegendComponent {
   private readonly overlay = inject(OverlayStateService);
   private readonly layout = inject(LayoutStateService);
   private readonly mapControl = inject(MapControlService);
+  private readonly playback = inject(PlaybackService);
 
   protected readonly colorByOptions = COLOR_BY_OPTIONS;
   protected readonly groupOptions = GROUP_OPTIONS;
@@ -212,7 +231,12 @@ export class LegendComponent {
   protected readonly colorBy = this.overlay.colorBy;
   protected readonly details = this.state.animalDetails;
   protected readonly animals = computed(() => [...(this.state.eventSummary()?.currentIndividuals ?? [])]);
-  protected readonly groups = computed(() => buildLegend(this.animals(), this.details(), this.groupBy(), this.sortBy()));
+  protected readonly query = signal('');
+  protected readonly groups = computed(() => {
+    const needle = this.query().trim().toLowerCase();
+    const matches = needle === '' ? this.animals() : this.animals().filter(animal => this.label(animal).toLowerCase().includes(needle));
+    return buildLegend(matches, this.details(), this.groupBy(), this.sortBy());
+  });
   protected readonly visibleCount = computed(() => this.animals().filter(animal => !this.isHidden(animal)).length);
   protected readonly allHidden = computed(() => this.animals().length > 0 && everyoneHidden(this.animals(), this.state.hiddenIndividuals()));
   /** Only the layers that draw tracks and dots take colors. */
@@ -284,6 +308,36 @@ export class LegendComponent {
 
   protected toggleExpanded(animal: string): void {
     this.expanded.set(this.expanded() === animal ? null : animal);
+  }
+
+  /** Only the playing layers have a moving animal to follow. */
+  protected canFollow(): boolean {
+    return this.overlay.currentLayer() === LayerType.Trips;
+  }
+
+  protected toggleFollow(animal: string): void {
+    const on = this.state.followed() !== animal;
+    this.state.setFollowed(on ? animal : null);
+    if (on) {
+      if (this.isHidden(animal)) this.state.toggleIndividual(animal);
+      this.playback.play();
+    }
+  }
+
+  /** What the open animal did in the window; worked out again only when the animal, the window or the events change. */
+  protected readonly expandedStats = computed(() => {
+    const animal = this.expanded();
+    this.state.timeWindow();
+    this.state.eventSummary();
+    return animal === null ? null : this.mapControl.statsFor(animal);
+  });
+
+  /** Enter in the search box goes to the first animal that matches. */
+  protected flyToFirstMatch(): void {
+    const first = this.groups()[0]?.animals[0];
+    if (first === undefined) return;
+    this.expanded.set(first);
+    this.zoomTo(first);
   }
 
   protected zoomTo(animal: string): void {

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { LoadFailure, describeLoadError } from '../shared/load-errors';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -93,8 +94,10 @@ interface Stored {
         } @empty {
           @if (loadFailed()) {
             <li class="flex flex-col items-center gap-2 py-6 text-center text-xs text-destructive" role="alert">
-              Studies could not be loaded. Check your connection and try again.
-              <button hlmBtn variant="outline" size="sm" type="button" class="h-7" (click)="search()">Try again</button>
+              <span>{{ failure()?.message }}</span>
+              @if (failure()?.retryable) {
+                <button hlmBtn variant="outline" size="sm" type="button" class="h-7" (click)="search()">Try again</button>
+              }
             </li>
           } @else {
             <li class="py-6 text-center text-xs text-muted-foreground">
@@ -140,6 +143,8 @@ export class StudySearchComponent {
   readonly totalCount = signal(0);
   /** The last request for studies failed, so an empty list means "unknown", not "none". */
   readonly loadFailed = signal(false);
+  /** Why the list could not be loaded. */
+  readonly failure = signal<LoadFailure | null>(null);
   readonly pageIndex = signal(0);
   private readonly stored = readStored<Stored>(STORAGE_KEY);
   readonly pageSize = signal(PAGE_SIZE_OPTIONS.find(size => size === this.stored.pageSize) ?? PAGE_SIZE_OPTIONS[0]);
@@ -192,8 +197,11 @@ export class StudySearchComponent {
         // A newer request replaces an older one still in flight, so a slow response can't overwrite a fast one.
         switchMap(({ pageIndex, pageSize }) =>
           this.studyService.getStudies(pageIndex, pageSize, 'name', this.sortOrder(), 'name', this.query.value).pipe(
-            catchError(() => {
-              toast.error('Could not load the studies. Check your connection and try again.');
+            catchError(error => {
+              const failure = describeLoadError(error, 'The studies');
+              this.failure.set(failure);
+              // A list that is already on screen stays, so the reason comes as a message; an empty one says it in place.
+              if ((this.studies() ?? []).length > 0) toast.error(failure.message);
               this.loadFailed.set(true);
               this.studies.update(current => current ?? []);
               return EMPTY;

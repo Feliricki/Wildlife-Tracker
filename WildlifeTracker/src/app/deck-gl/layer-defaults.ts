@@ -46,5 +46,7 @@ export const LAYER_DEFAULTS: Readonly<Record<LayerType, Readonly<Record<string, 
   },
   [LayerType.Heatmap]: { aggregation: 'SUM', radiusPixels: 30, intensity: 1, threshold: 0.3 },
   [LayerType.Contour]: { aggregation: 'SUM', cellSize: 5000, contours: CONTOUR_PRESETS.medium },
+  // Columns standing on hexagonal bins: how tall and how colored depends on how many events fall in each. They are 3D, so the map tilts when it is chosen.
+  [LayerType.Hexagon]: { radius: 5000, coverage: 0.9, extruded: true, elevationScale: 40, colorAggregation: 'SUM', elevationAggregation: 'SUM', opacity: 0.85 },
   [LayerType.ScreenGrid]: { aggregation: 'SUM', cellSizePixels: 20, opacity: 0.8 },
 };
