@@ -4,11 +4,11 @@ import { MapPanelComponent } from '../base-maps/map-panel.component';
 import { MapboxComponent } from '../base-maps/mapbox/mapbox.component';
 import { DisplayPanelComponent } from '../events/display-panel.component';
 import { MapControlService } from '../services/map-control.service';
-import { LayoutStateService, PANEL_IDS, PanelId } from '../services/layout-state.service';
+import { DOCK_IDS, LayoutStateService, PanelId } from '../services/layout-state.service';
 import { PlaybackService } from '../services/playback.service';
 import { StudyUrlService } from '../services/study-url.service';
 import { MapStateService } from '../services/map-state.service';
-import { AnimalsPanelComponent } from '../study-search/animals-panel.component';
+import { ExplorePanelComponent } from '../study-search/explore-panel.component';
 import { HintComponent } from '../shell/hint.component';
 import { LegendComponent } from '../shell/legend.component';
 import { PinnedCardComponent } from '../shell/pinned-card.component';
@@ -16,7 +16,6 @@ import { LoadProgressComponent } from '../shell/load-progress.component';
 import { MapControlsComponent } from '../shell/map-controls.component';
 import { RailComponent } from '../shell/rail.component';
 import { TimelineComponent } from '../shell/timeline.component';
-import { StudiesPanelComponent } from '../study-search/studies-panel.component';
 
 const SHEET_MAX = 0.9;
 
@@ -27,7 +26,7 @@ const SHEET_MAX = 0.9;
 @Component({
   selector: 'app-tracker-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, HintComponent, LegendComponent, LoadProgressComponent, MapboxComponent, PinnedCardComponent, RailComponent, MapControlsComponent, StudiesPanelComponent, AnimalsPanelComponent, DisplayPanelComponent, MapPanelComponent, TimelineComponent],
+  imports: [NgTemplateOutlet, HintComponent, LegendComponent, LoadProgressComponent, MapboxComponent, PinnedCardComponent, RailComponent, MapControlsComponent, ExplorePanelComponent, DisplayPanelComponent, MapPanelComponent, TimelineComponent],
   template: `
     <main class="fixed inset-0 overflow-hidden bg-background">
       <app-mapbox />
@@ -80,7 +79,7 @@ const SHEET_MAX = 0.9;
           <div class="pointer-events-none flex h-full w-[340px] shrink-0 flex-col gap-2" [class.hidden]="layout.visiblePanels().length === 0 || layout.cleanView()">
             @for (panel of panelIds; track panel) {
               <div class="pointer-events-auto min-h-0" [class.hidden]="!layout.isOpen(panel)" [style.order]="layout.slot(panel)"
-                [class]="panel === 'studies' ? 'min-h-48 flex-[1_1_0]' : 'flex-[0_1_auto]'">
+                [class]="panel === 'explore' ? 'min-h-48 flex-[1_1_0]' : 'flex-[0_1_auto]'">
                 <ng-container *ngTemplateOutlet="content; context: { $implicit: panel }" />
               </div>
             }
@@ -104,8 +103,7 @@ const SHEET_MAX = 0.9;
 
       <ng-template #content let-panel>
         @switch (panel) {
-          @case ('studies') { <app-studies-panel /> }
-          @case ('animals') { <app-animals-panel /> }
+          @case ('explore') { <app-explore-panel /> }
           @case ('display') { <app-display-panel /> }
           @case ('map') { <app-map-panel /> }
         }
@@ -115,7 +113,7 @@ const SHEET_MAX = 0.9;
 })
 export class TrackerViewComponent {
   protected readonly layout = inject(LayoutStateService);
-  protected readonly panelIds = PANEL_IDS;
+  protected readonly panelIds = DOCK_IDS;
 
   protected readonly dragging = signal(false);
   private dragPx = signal<number | null>(null);

@@ -18,9 +18,10 @@ import { MapStateService } from '../services/map-state.service';
 import { StudyDTO } from '../studies/study';
 import { StudyService } from '../studies/study.service';
 import { StudyDetailsComponent } from './study-details.component';
+import { Suggestion, buildSuggestionIndex, suggest } from './study-suggestions';
 
 const PAGE_SIZE_OPTIONS = [20, 30, 50];
-const MAX_SUGGESTIONS = 5;
+const MAX_SUGGESTIONS = 6;
 
 type SortOrder = 'asc' | 'desc';
 
@@ -43,20 +44,22 @@ interface Stored {
     <form class="flex items-center gap-1.5" role="search" (ngSubmit)="search()">
       <div class="relative flex-1">
         <ng-icon name="lucideSearch" class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
-        <input hlmInput class="h-8 pr-8 pl-8 text-[13px]" type="search" autocomplete="on" placeholder="Search studies"
-          aria-label="Search studies" [formControl]="query" (focus)="focused.set(true)" (blur)="closeSuggestions()" />
+        <input hlmInput class="h-8 pr-8 pl-8 text-[13px] [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-cancel-button]:appearance-none" type="search" autocomplete="on" placeholder="Search studies"
+          aria-label="Search studies" role="combobox" aria-autocomplete="list" [attr.aria-expanded]="open()" aria-controls="study-suggestions"
+          [attr.aria-activedescendant]="active() >= 0 ? 'study-suggestion-' + active() : null"
+          [formControl]="query" (focus)="focused.set(true)" (blur)="closeSuggestions()" (keydown)="onKey($event)" />
         @if (query.value) {
           <button hlmBtn variant="ghost" size="icon-xs" type="button" class="absolute top-1/2 right-1 -translate-y-1/2"
             aria-label="Clear search" (mousedown)="$event.preventDefault()" (click)="clear()">
             <ng-icon name="lucideX" />
           </button>
         }
-        @if (focused() && suggestions().length > 0) {
-          <ul class="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-lg border bg-popover p-1 shadow-lg" aria-label="Suggestions">
-            @for (name of suggestions(); track name) {
-              <li>
-                <button type="button" class="w-full truncate rounded-md px-2 py-1.5 text-left hover:bg-accent"
-                  (mousedown)="$event.preventDefault()" (click)="selectSuggestion(name)">{{ name }}</button>
+        @if (open()) {
+          <ul id="study-suggestions" role="listbox" class="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-lg border bg-popover p-1 shadow-lg" aria-label="Suggestions">
+            @for (item of suggestions(); track item.name; let i = $index) {
+              <li role="option" [id]="'study-suggestion-' + i" [attr.aria-selected]="i === active()">
+                <button type="button" class="w-full truncate rounded-md px-2 py-1.5 text-left hover:bg-accent" [class.bg-accent]="i === active()"
+                  tabindex="-1" (mousedown)="$event.preventDefault()" (mouseenter)="active.set(i)" (click)="selectSuggestion(item.name)">{{ item.name.slice(0, item.start) }}<mark class="rounded-sm bg-primary/25 text-inherit">{{ item.name.slice(item.start, item.start + item.length) }}</mark>{{ item.name.slice(item.start + item.length) }}</button>
               </li>
             }
           </ul>
@@ -159,15 +162,21 @@ export class StudySearchComponent {
 
   private readonly typedText = toSignal(this.query.valueChanges.pipe(debounceTime(100)), { initialValue: '' });
 
-  /** Names on the current page that start with what has been typed. */
-  readonly suggestions = computed(() => {
-    const prefix = this.typedText().trim().toLowerCase();
-    if (!prefix) return [];
-    return (this.studies() ?? [])
-      .map(study => study.name)
-      .filter(name => name.toLowerCase().startsWith(prefix) && name.toLowerCase() !== prefix)
-      .slice(0, MAX_SUGGESTIONS);
+  /**
+   * Every study name the map knows, so a suggestion can come from any page of the list. If the map's markers could not be loaded,
+   * the names on the current page stand in. Built once per catalog, not per keystroke.
+   */
+  private readonly nameIndex = computed(() => {
+    const catalog = this.mapState.catalog();
+    const names = catalog.size > 0 ? [...catalog.values()].map(study => study.name) : (this.studies() ?? []).map(study => study.name);
+    return buildSuggestionIndex(names);
   });
+
+  /** Names that contain what has been typed, the closest matches first (see study-suggestions.ts). */
+  readonly suggestions = computed<Suggestion[]>(() => suggest(this.nameIndex(), this.typedText(), MAX_SUGGESTIONS));
+  /** The suggestion the arrow keys are on, or -1. */
+  readonly active = signal(-1);
+  readonly open = computed(() => this.focused() && this.suggestions().length > 0);
 
   private readonly pageRequests = new Subject<{ pageIndex: number; pageSize: number }>();
 
@@ -175,6 +184,12 @@ export class StudySearchComponent {
   private pendingReveal: StudyDTO | null = null;
 
   constructor() {
+    // A new list of suggestions starts with none chosen.
+    effect(() => {
+      this.suggestions();
+      untracked(() => this.active.set(-1));
+    });
+
     effect(() => {
       const value: Stored = { pageSize: this.pageSize(), sortOrder: this.sortOrder() };
       untracked(() => writeStored(STORAGE_KEY, value));
@@ -257,6 +272,31 @@ export class StudySearchComponent {
   selectSuggestion(name: string): void {
     this.query.setValue(name);
     this.search();
+  }
+
+  onKey(event: KeyboardEvent): void {
+    const count = this.suggestions().length;
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+        if (!this.open()) return;
+        event.preventDefault();
+        this.active.update(at => (event.key === 'ArrowDown' ? (at + 1) % count : (at <= 0 ? count : at) - 1));
+        break;
+      case 'Enter':
+        // With a suggestion chosen, Enter takes it; otherwise it submits the typed text as before.
+        if (this.open() && this.active() >= 0) {
+          event.preventDefault();
+          this.selectSuggestion(this.suggestions()[this.active()].name);
+        }
+        break;
+      case 'Escape':
+        if (this.open()) {
+          event.preventDefault();
+          this.focused.set(false);
+        }
+        break;
+    }
   }
 
   closeSuggestions(): void {

@@ -7,7 +7,6 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { catchError, map, of, startWith, switchMap, tap } from 'rxjs';
 import { IndividualSelectionFormComponent, TrackSelection } from '../events/components';
 import { LayoutStateService } from '../services/layout-state.service';
-import { PanelComponent } from '../shell/panel.component';
 import { LoadState } from '../shared/load-state';
 import { LoadFailure, describeLoadError } from '../shared/load-errors';
 import { NonEmptyArray } from '../shared/non-empty-array';
@@ -41,11 +40,10 @@ const NONE: ReadonlySet<string> = new Set();
 @Component({
   selector: 'app-animals-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, NgIcon, HlmButton, PanelComponent, IndividualSelectionFormComponent],
+  imports: [DecimalPipe, NgIcon, HlmButton, IndividualSelectionFormComponent],
   viewProviders: [provideIcons({ lucideBird, lucideInfo, lucideTriangleAlert, lucideX })],
-  host: { class: 'block h-full min-h-0' },
+  host: { class: 'block' },
   template: `
-    <app-panel title="Animals" panel="animals" (closed)="layout.close('animals')">
       @if (study(); as study) {
         <div class="mb-3 flex items-start justify-between gap-2">
           <div class="min-w-0">
@@ -90,7 +88,6 @@ const NONE: ReadonlySet<string> = new Set();
           <button hlmBtn variant="outline" size="sm" type="button" (click)="layout.open('studies')">Browse studies</button>
         </div>
       }
-    </app-panel>
   `,
 })
 export class AnimalsPanelComponent {
