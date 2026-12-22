@@ -134,7 +134,7 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
                 [value]="query()" (input)="query.set($any($event.target).value)" (keydown.enter)="flyToFirstMatch()" />
             </div>
           }
-          <div class="max-h-[38vh] overflow-y-auto border-t px-1 py-1" (mouseleave)="state.setFocused(null)">
+          <div class="max-h-[max(8rem,min(38vh,calc(100vh-42rem)))] overflow-y-auto border-t px-1 py-1" (mouseleave)="state.setFocused(null)">
             @for (group of groups(); track group.key) {
               @if (group.label) {
                 <div class="flex items-center justify-between px-1.5 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">

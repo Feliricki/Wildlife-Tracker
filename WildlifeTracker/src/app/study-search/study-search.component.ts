@@ -272,6 +272,8 @@ export class StudySearchComponent {
     this.mapState.setCurrentStudy(study);
     this.mapState.setFocusedStudy(study.id);
     this.layout.open('animals');
+    // The Animals panel now carries the study's name, so fold the details away and give it the room.
+    this.expandedId.set(null);
   }
 
   /** Moves the map to a study. On a phone the sheet closes so the map shows. */

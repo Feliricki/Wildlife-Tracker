@@ -82,7 +82,7 @@ const NONE: ReadonlySet<string> = new Set();
           [firstDate]="study.timestampFirstDeployedLocation" [lastDate]="study.timestampLastDeployedLocation"
           [onMap]="onMapIdentifiers()" (submitted)="submit($event)" (retry)="retry.update(n => n + 1)" (refresh)="retry.update(n => n + 1)" />
       } @else {
-        <div class="flex flex-col items-center gap-3 py-8 text-center">
+        <div class="flex flex-col items-center gap-2 py-4 text-center">
           <ng-icon name="lucideBird" class="text-3xl text-muted-foreground" />
           <p class="max-w-[16rem] text-xs text-muted-foreground">
             Pick a study, from the list or by clicking a marker on the map, then choose its animals here.
