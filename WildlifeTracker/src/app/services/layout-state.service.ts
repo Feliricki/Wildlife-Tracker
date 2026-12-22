@@ -50,6 +50,9 @@ export class LayoutStateService {
   /** True while the interface is tucked away to leave only the map. Not remembered between visits. */
   private readonly _cleanView = signal(false);
 
+  /** True while the map is shown full screen: the browser's own full screen where it has one, and the panels tucked away either way. */
+  private readonly _fullscreen = signal(false);
+
   private readonly _sheetSnap = signal<number>(1);
   /** Which of SHEET_SNAPS the sheet rests at. */
   readonly sheetFraction = computed(() => SHEET_SNAPS[this._sheetSnap()]);
@@ -57,6 +60,9 @@ export class LayoutStateService {
   readonly openPanels = this._openPanels.asReadonly();
   readonly section = this._section.asReadonly();
   readonly cleanView = this._cleanView.asReadonly();
+  readonly fullscreen = this._fullscreen.asReadonly();
+  /** The rail, the panels and the hints are out of the way (in clean view, or full screen). The legend stays in full screen. */
+  readonly chromeHidden = computed(() => this._cleanView() || this._fullscreen());
   readonly isMobile = computed(() => this._width() <= MOBILE_MAX_WIDTH);
   /** A phone shows one panel as a sheet; anything wider stacks up to two in the dock. */
   readonly maxPanels = computed(() => (this.isMobile() ? 1 : MAX_PANELS));
@@ -65,6 +71,10 @@ export class LayoutStateService {
   readonly visiblePanels = this._openPanels;
 
   constructor() {
+    // Leaving the browser's full screen with Escape (or its own button) leaves ours too.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('fullscreenchange', () => this._fullscreen.set(document.fullscreenElement !== null));
+    }
     // Only as many panels stay open as fit, so closing one never uncovers another that was waiting underneath.
     effect(() => {
       const max = this.maxPanels();
@@ -152,6 +162,21 @@ export class LayoutStateService {
   /** Hides or brings back the rail, the panels and the legend, leaving the map and its own controls. */
   toggleCleanView(): void {
     this._cleanView.update(clean => !clean);
+  }
+
+  /**
+   * Shows only the map and what is drawn over it (legend, time line, controls). Asks the browser for full screen; where it
+   * cannot give it (iPhone Safari, an embedding page), the panels are still tucked away.
+   */
+  async toggleFullscreen(): Promise<void> {
+    if (this._fullscreen()) {
+      this._fullscreen.set(false);
+      if (typeof document !== 'undefined' && document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    this._fullscreen.set(true);
+    const root = typeof document === 'undefined' ? null : document.documentElement;
+    if (root?.requestFullscreen) await root.requestFullscreen().catch(() => undefined);
   }
 
   /** Closes a panel. Studies and Animals are one panel, so closing either closes both halves. */

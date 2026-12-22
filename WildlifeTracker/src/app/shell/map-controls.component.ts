@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, HostListener, inject, input, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCompass, lucideDownload, lucideEye, lucideEyeOff, lucideImage, lucideLink, lucideMapPin, lucideMinus, lucidePlus, lucideScan, lucideShare2, lucideSheet } from '@ng-icons/lucide';
+import { lucideCompass, lucideDownload, lucideEye, lucideEyeOff, lucideImage, lucideLink, lucideMaximize, lucideMinimize, lucideMapPin, lucideMinus, lucidePlus, lucideScan, lucideShare2, lucideSheet } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { LayoutStateService } from '../services/layout-state.service';
@@ -15,7 +15,7 @@ import { toCsv, toGeoJson, exportFileName } from '../studies/track-export';
   selector: 'app-map-controls',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgIcon, HlmButton, HlmTooltip],
-  viewProviders: [provideIcons({ lucideCompass, lucideDownload, lucideEye, lucideEyeOff, lucideImage, lucideLink, lucideMapPin, lucideMinus, lucidePlus, lucideScan, lucideShare2, lucideSheet })],
+  viewProviders: [provideIcons({ lucideCompass, lucideDownload, lucideEye, lucideEyeOff, lucideImage, lucideLink, lucideMaximize, lucideMinimize, lucideMapPin, lucideMinus, lucidePlus, lucideScan, lucideShare2, lucideSheet })],
   template: `
     <div class="flex items-end gap-2" [class.flex-col]="!row()">
     <div class="flex rounded-xl border bg-card p-0.5 shadow-xl shadow-black/25" [class.flex-col]="!row()">
@@ -44,6 +44,11 @@ import { toCsv, toGeoJson, exportFileName } from '../studies/track-export';
         [position]="tip()" [attr.aria-label]="layout.cleanView() ? 'Show panels and legend' : 'Hide panels and legend'" aria-keyshortcuts="H"
         [attr.aria-pressed]="layout.cleanView()" (click)="layout.toggleCleanView()">
         <ng-icon [name]="layout.cleanView() ? 'lucideEye' : 'lucideEyeOff'" />
+      </button>
+      <button hlmBtn variant="ghost" size="icon-sm" type="button" [hlmTooltip]="layout.fullscreen() ? 'Leave full screen (V)' : 'Full screen map (V)'"
+        [position]="tip()" [attr.aria-label]="layout.fullscreen() ? 'Leave full screen' : 'Full screen map'" aria-keyshortcuts="V"
+        [attr.aria-pressed]="layout.fullscreen()" (click)="layout.toggleFullscreen()">
+        <ng-icon [name]="layout.fullscreen() ? 'lucideMinimize' : 'lucideMaximize'" />
       </button>
       <div class="relative">
         <button hlmBtn variant="ghost" size="icon-sm" type="button" hlmTooltip="Share and export" [position]="tip()" aria-label="Share and export"

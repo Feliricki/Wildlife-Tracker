@@ -15,7 +15,7 @@ import { ShareViewService } from '../services/share-view.service';
 import { OverlayStateService } from '../services/overlay-state.service';
 import { Animal } from '../studies/animal';
 import { filterForLocationsSensors } from '../studies/location-sensors';
-import { cacheAnimals, readCachedAnimals } from '../studies/study-cache';
+import { cacheAnimals, readCachedAnimals, writeSelection } from '../studies/study-cache';
 import { EventAttributes, StudyService } from '../studies/study.service';
 import { TrackRequest, selectsEvery } from '../studies/track-request';
 
@@ -175,6 +175,8 @@ export class AnimalsPanelComponent {
         const wanted = pending.animals === 'all' ? names : names.filter(name => (pending.animals as readonly string[]).includes(name));
         const sensor = pending.sensor ?? this.sensors()[0];
         if (wanted.length > 0 && sensor !== undefined) {
+          // Remembered before the form reads it, so the boxes show what the link loaded.
+          writeSelection(study.id, { identifiers: wanted, sensor });
           this.submit({ profile: (pending.profile ?? 'EURING_01') as TrackSelection['profile'], sensor, identifiers: wanted, start: pending.from, end: pending.to });
         }
         this.share.animalsHandled();

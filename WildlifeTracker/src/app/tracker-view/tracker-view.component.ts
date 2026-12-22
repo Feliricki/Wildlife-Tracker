@@ -45,7 +45,7 @@ const SHEET_MAX = 0.9;
             <div class="pointer-events-auto ml-auto"><app-map-controls orientation="horizontal" /></div>
           </div>
           <div class="pointer-events-auto mb-2 flex flex-col overflow-hidden rounded-xl border bg-card shadow-xl shadow-black/25"
-            [class.hidden]="layout.visiblePanels().length === 0 || layout.cleanView()"
+            [class.hidden]="layout.visiblePanels().length === 0 || layout.chromeHidden()"
             [class.transition-[height]]="!dragging()" [class.duration-200]="!dragging()"
             [style.height]="sheetHeight()">
             <!-- The handle: drag it to resize the sheet, tap it to step through its sizes, pull it down from the smallest size to close. -->
@@ -63,24 +63,24 @@ const SHEET_MAX = 0.9;
               }
             </div>
           </div>
-          <div class="pointer-events-auto" [class.hidden]="layout.cleanView()"><app-rail /></div>
+          <div class="pointer-events-auto" [class.hidden]="layout.chromeHidden()"><app-rail /></div>
         </div>
         <div class="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-center gap-2">
           <div class="pointer-events-auto"><app-load-progress /></div>
           <div class="pointer-events-auto"><app-pinned-card /></div>
           <div class="pointer-events-auto w-full max-w-md"><app-timeline /></div>
-          @if (layout.visiblePanels().length === 0 && !layout.cleanView()) {
+          @if (layout.visiblePanels().length === 0 && !layout.chromeHidden()) {
             <div class="pointer-events-auto"><app-hint /></div>
           }
         </div>
       } @else {
         <div class="pointer-events-none absolute inset-0 z-10 flex gap-2 p-2.5">
-          <div class="pointer-events-auto h-full" [class.hidden]="layout.cleanView()"><app-rail /></div>
+          <div class="pointer-events-auto h-full" [class.hidden]="layout.chromeHidden()"><app-rail /></div>
           <!--
             The dock: one column that always sits in the same place beside the rail. Panels stack in it in the order they were opened, and
             a panel keeps its place until it is closed. Studies takes whatever height the others leave; the rest are as tall as their content.
           -->
-          <div class="pointer-events-none flex h-full w-[340px] shrink-0 flex-col gap-2" [class.hidden]="layout.visiblePanels().length === 0 || layout.cleanView()">
+          <div class="pointer-events-none flex h-full w-[340px] shrink-0 flex-col gap-2" [class.hidden]="layout.visiblePanels().length === 0 || layout.chromeHidden()">
             @for (panel of panelIds; track panel) {
               <div class="pointer-events-auto min-h-0" [class.hidden]="!layout.isOpen(panel)" [style.order]="layout.slot(panel)"
                 [class]="panel === 'explore' ? 'min-h-48 flex-[1_1_0]' : 'flex-[0_1_auto]'">
@@ -93,11 +93,11 @@ const SHEET_MAX = 0.9;
           </div>
           <div class="pointer-events-none flex flex-col items-end justify-between gap-2">
             <div class="pointer-events-auto"><app-load-progress /></div>
-            <div class="flex flex-col items-end gap-3 pb-9">
+            <div class="flex flex-col items-end gap-3 pb-[4.5rem]">
               <div class="pointer-events-auto"><app-pinned-card /></div>
               <div class="pointer-events-auto" [class.hidden]="layout.cleanView()"><app-legend /></div>
               <div class="flex items-end gap-3">
-                <div class="pointer-events-auto" [class.hidden]="layout.cleanView()"><app-hint /></div>
+                <div class="pointer-events-auto" [class.hidden]="layout.chromeHidden()"><app-hint /></div>
                 <div class="pointer-events-auto"><app-map-controls /></div>
               </div>
             </div>
@@ -160,7 +160,7 @@ export class TrackerViewComponent {
   private readonly mapControl = inject(MapControlService);
   private readonly playback = inject(PlaybackService);
 
-  /** One-key shortcuts: S, A, T and M toggle the panels, F frames the events and H tucks the interface away. They stay out of the way while typing. */
+  /** One-key shortcuts: S, A, T and M toggle the panels, F frames the events and H tucks the interface away and V shows the map full screen. They stay out of the way while typing. */
   @HostListener('document:keydown', ['$event'])
   protected onKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
@@ -195,6 +195,7 @@ export class TrackerViewComponent {
     const key = event.key.toLowerCase();
     if (key === 'f') this.mapControl.fit();
     else if (key === 'h') this.layout.toggleCleanView();
+    else if (key === 'v') void this.layout.toggleFullscreen();
     else if (panels[key]) this.layout.toggle(panels[key]);
     else return;
     event.preventDefault();

@@ -81,4 +81,15 @@ describe('LayoutStateService dock', () => {
     expect(restored.visiblePanels()).toEqual(['explore', 'display']);
     expect(restored.section()).toBe('animals');
   });
+
+  it('full screen hides the panels but not the legend, and toggles back', async () => {
+    expect(layout.chromeHidden()).toBe(false);
+    await layout.toggleFullscreen();
+    expect(layout.fullscreen()).toBe(true);
+    expect(layout.chromeHidden()).toBe(true);
+    expect(layout.cleanView()).toBe(false);
+    await layout.toggleFullscreen();
+    expect(layout.fullscreen()).toBe(false);
+    expect(layout.chromeHidden()).toBe(false);
+  });
 });

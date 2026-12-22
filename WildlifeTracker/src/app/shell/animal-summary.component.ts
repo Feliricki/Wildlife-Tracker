@@ -16,9 +16,9 @@ const DAY_MS = 86_400_000;
     @if (stats(); as stats) {
       <div class="rounded-lg border bg-background/60 p-2" role="group" aria-label="Movement summary">
         <dl class="grid grid-cols-3 gap-2 text-center">
-          <div><dd class="text-sm font-medium tabular-nums">{{ stats.distanceKm | number: '1.0-0' }} km</dd><dt class="text-[10px] text-muted-foreground">travelled</dt></div>
-          <div><dd class="text-sm font-medium tabular-nums">{{ stats.kmPerDay | number: '1.0-1' }} km</dd><dt class="text-[10px] text-muted-foreground">per day</dt></div>
-          <div><dd class="text-sm font-medium tabular-nums">{{ stats.maxSpeedKmh | number: '1.0-0' }} km/h</dd><dt class="text-[10px] text-muted-foreground">top speed</dt></div>
+          <div><dd class="whitespace-nowrap text-[13px] font-medium tabular-nums">{{ stats.distanceKm | number: '1.0-0' }} km</dd><dt class="text-[10px] text-muted-foreground">travelled</dt></div>
+          <div><dd class="whitespace-nowrap text-[13px] font-medium tabular-nums">{{ stats.kmPerDay | number: '1.0-1' }} km</dd><dt class="text-[10px] text-muted-foreground">per day</dt></div>
+          <div><dd class="whitespace-nowrap text-[13px] font-medium tabular-nums">{{ stats.maxSpeedKmh | number: '1.0-0' }} km/h</dd><dt class="text-[10px] text-muted-foreground">top speed</dt></div>
         </dl>
         <svg class="mt-2 h-10 w-full" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" [attr.aria-label]="chartLabel()">
           @for (bar of bars(); track $index) {
