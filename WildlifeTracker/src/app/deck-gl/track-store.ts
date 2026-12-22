@@ -1,10 +1,12 @@
 import { ColorBy, segmentColorBuffer } from './color-by';
+import { Interval, movementIntervals } from '../shell/movement';
 
-type SegmentMode = Extract<ColorBy, 'speed' | 'deviceSpeed' | 'altitude' | 'month'>;
+type SegmentMode = Extract<ColorBy, 'speed' | 'deviceSpeed' | 'altitude' | 'month' | 'hour'>;
 import { toEventPoints, toSegmentDetails, toTrackLines } from './track-decoder';
 import type { TimeSpan } from '../events/event-summary';
 import { summarizeLegs, type AnimalStats, type Leg } from './animal-stats';
 import type { TimeWindow } from './time-filter';
+import type { ExportEvent } from '../studies/track-export';
 import { toTripUnits } from './trip-units';
 import type { EventPoint, Head, SegmentDetails, TrackChunkMessage, TrackLines } from './track-types';
 
@@ -216,6 +218,57 @@ export class TrackStore {
       }
     });
     return summarizeLegs(legs, window);
+  }
+
+  /** Where each animal that is not hidden moves, as stretches of time (see shell/movement.ts). */
+  movementIntervals(hidden: ReadonlySet<string> = NONE): Interval[] {
+    const legs: Leg[] = [];
+    this.chunks.forEach((chunk, index) => {
+      const details = this.details[index];
+      if (!details || hidden.has(chunk.individualLocalIdentifier)) return;
+      for (let i = 0; i < chunk.length; i++) {
+        legs.push({ startMs: details.sourceTimestamps[i * 2], endMs: details.destinationTimestamps[i * 2], km: details.distanceKm[i * 2] });
+      }
+    });
+    return movementIntervals(legs);
+  }
+
+  /**
+   * Every event of the animals that are shown and inside the window, in time order within each animal. A chunk lists the
+   * start of each of its legs, so the end of its last leg is added unless the next chunk of the animal begins there.
+   */
+  exportEvents(hidden: ReadonlySet<string> = NONE, window: TimeWindow | null = null): ExportEvent[] {
+    const starts = new Map<string, Set<number>>();
+    this.chunks.forEach((chunk, index) => {
+      const details = this.details[index];
+      if (!details || chunk.length === 0) return;
+      const own = starts.get(chunk.individualLocalIdentifier) ?? new Set<number>();
+      own.add(details.sourceTimestamps[0]);
+      starts.set(chunk.individualLocalIdentifier, own);
+    });
+
+    const events: ExportEvent[] = [];
+    const inside = (time: number) => window === null || (time >= window[0] && time <= window[1]);
+    this.chunks.forEach((chunk, index) => {
+      const details = this.details[index];
+      const individual = chunk.individualLocalIdentifier;
+      if (!details || hidden.has(individual)) return;
+      const positions = chunk.positions.value;
+      for (let i = 0; i < chunk.length; i++) {
+        const timeMs = details.sourceTimestamps[i * 2];
+        if (!inside(timeMs)) continue;
+        events.push({
+          individual, timeMs, lon: positions[i * 4], lat: positions[i * 4 + 1],
+          altitudeM: finiteOrUndefined(details.altitudeM?.[i * 2]), groundSpeedMs: finiteOrUndefined(details.groundSpeedMs?.[i * 2]),
+        });
+      }
+      const last = chunk.length - 1;
+      const endMs = details.destinationTimestamps[last * 2];
+      if (last >= 0 && inside(endMs) && !starts.get(individual)?.has(endMs)) {
+        events.push({ individual, timeMs: endMs, lon: positions[last * 4 + 2], lat: positions[last * 4 + 3] });
+      }
+    });
+    return events.sort((a, b) => (a.individual < b.individual ? -1 : a.individual > b.individual ? 1 : a.timeMs - b.timeMs));
   }
 
   /** The box around every event of the animals that are not hidden (and inside the time window), as [[west, south], [east, north]], or null when there is nothing to frame. */

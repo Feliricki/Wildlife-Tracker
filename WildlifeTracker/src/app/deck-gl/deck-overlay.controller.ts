@@ -7,6 +7,8 @@ import type { EventSummary } from '../events/event-summary';
 import { clearIndividualColors } from './individual-colors';
 import type { ControlChange, LayerOverrides } from './layer-control-change';
 import { ColorBy, ColorOf, isPerSegment } from './color-by';
+import type { ExportEvent } from '../studies/track-export';
+import type { Interval } from '../shell/movement';
 import { colorsFor } from './individual-colors';
 import { createHeads, createLayers, createPinLayer, HEADS_ID, isTripsLayer, LayerColors, TripsPlayback } from './layer-factory';
 import { Pinned, pinFor } from './pin';
@@ -222,6 +224,17 @@ export class DeckOverlayController {
     if (head) this.map.jumpTo({ center: head.position });
   }
 
+  private movementCache: { chunks: number; hidden: ReadonlySet<string>; intervals: Interval[] } | null = null;
+
+  /** When any animal that is shown is moving; the same array until the data or what is hidden changes. */
+  movementIntervals(): Interval[] {
+    const chunks = this.store.chunks.length;
+    if (this.movementCache?.chunks !== chunks || this.movementCache.hidden !== this.hidden) {
+      this.movementCache = { chunks, hidden: this.hidden, intervals: this.store.movementIntervals(this.hidden) };
+    }
+    return this.movementCache.intervals;
+  }
+
   /** Distance, speed and a picture of how far the animal moved over time, for the animal's card. */
   animalStats(individual: string): AnimalStats | null {
     return this.store.stats(individual, this.window);
@@ -407,6 +420,22 @@ export class DeckOverlayController {
       this.map.removeControl(this.overlay);
       this.overlay = undefined;
     }
+  }
+
+  /** The events that are shown (not hidden, inside the time window), for export. */
+  exportEvents(): ExportEvent[] {
+    return this.store.exportEvents(this.hidden, this.window);
+  }
+
+  /** Draws the deck.gl canvas onto `target` and returns whether it could. Must be called in the same task as the redraw. */
+  drawOnto(target: CanvasRenderingContext2D): boolean {
+    // `_deck` is not public API, so a change in the library degrades to a map-only image rather than an error.
+    const deck = (this.overlay as unknown as { _deck?: { redraw?: (reason: string) => void; getCanvas?: () => HTMLCanvasElement | null } })._deck;
+    const canvas = deck?.getCanvas?.();
+    if (!deck || !canvas) return false;
+    deck.redraw?.('screenshot');
+    target.drawImage(canvas, 0, 0, target.canvas.width, target.canvas.height);
+    return true;
   }
 
   private createOverlay(): MapboxOverlay {

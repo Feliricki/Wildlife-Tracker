@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronDown, lucideChevronUp, lucideClock, lucidePause, lucidePlay, lucideRepeat, lucideRotateCcw } from '@ng-icons/lucide';
+import { lucideChevronDown, lucideChevronUp, lucideClock, lucidePause, lucidePlay, lucideFastForward, lucideRepeat, lucideRotateCcw, lucideSkipBack, lucideSkipForward } from '@ng-icons/lucide';
 import { makeColorResolver, isPerSegment } from '../deck-gl/color-by';
 import type { TimeWindow } from '../deck-gl/time-filter';
 import { LayoutStateService } from '../services/layout-state.service';
@@ -35,7 +35,7 @@ const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 
   selector: 'app-timeline',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgIcon],
-  viewProviders: [provideIcons({ lucideChevronDown, lucideChevronUp, lucideClock, lucidePause, lucidePlay, lucideRepeat, lucideRotateCcw })],
+  viewProviders: [provideIcons({ lucideChevronDown, lucideChevronUp, lucideClock, lucidePause, lucidePlay, lucideRepeat, lucideRotateCcw, lucideSkipBack, lucideSkipForward, lucideFastForward })],
   template: `
     @if (extent(); as extent) {
       <section class="w-full rounded-xl border bg-card text-xs shadow-xl shadow-black/25" aria-label="Time window">
@@ -61,6 +61,10 @@ const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 
                 </button>
                 <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-muted" aria-label="Back to the start"
                   (click)="playback.restart()"><ng-icon name="lucideRotateCcw" /></button>
+                <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-muted" aria-label="Previous movement"
+                  title="Back to when the animals last started moving ( [ )" (click)="playback.previousMovement()"><ng-icon name="lucideSkipBack" /></button>
+                <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-muted" aria-label="Next movement"
+                  title="Skip to the next time an animal moves ( ] )" (click)="playback.nextMovement()"><ng-icon name="lucideSkipForward" /></button>
                 <input type="range" class="h-1 min-w-0 flex-1 accent-[var(--highlight)]" aria-label="Playback position"
                   [min]="playback.range()?.[0] ?? 0" [max]="playback.range()?.[1] ?? 0" step="1" [value]="playback.time() ?? 0"
                   (input)="onSeek($event)" />
@@ -69,18 +73,21 @@ const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 
                 The clock changes every frame, so it sits in a slot whose size comes from the layout (flex-1) and not from its
                 text: a longer or shorter date can no longer resize the neighbours or make the row wrap and unwrap.
               -->
-              <div class="flex items-center gap-2">
-                <span class="min-w-0 flex-1 truncate text-[11px] tabular-nums text-muted-foreground" aria-hidden="true">{{ playback.time() === null ? '' : moment(playback.time()!) }}</span>
+              <span class="h-4 truncate text-[11px] tabular-nums text-muted-foreground" aria-hidden="true">{{ playback.time() === null ? '' : moment(playback.time()!) }}</span>
+              <div class="flex flex-wrap items-center gap-2">
                 <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-muted"
                   [class.bg-highlight]="playback.loop()" [class.text-background]="playback.loop()" [attr.aria-pressed]="playback.loop()"
                   aria-label="Loop" title="Loop" (click)="playback.loop.set(!playback.loop())"><ng-icon name="lucideRepeat" /></button>
-                <select class="h-7 w-32 shrink-0 rounded-md border bg-background px-1 text-xs" aria-label="Playback speed" (change)="onSpeed($event)">
+                <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-muted"
+                  [class.bg-highlight]="playback.skipQuiet()" [class.text-background]="playback.skipQuiet()" [attr.aria-pressed]="playback.skipQuiet()"
+                  aria-label="Skip quiet stretches" title="Jump over the stretches in which no animal moves" (click)="playback.skipQuiet.set(!playback.skipQuiet())"><ng-icon name="lucideFastForward" /></button>
+                <select class="h-7 min-w-28 flex-1 rounded-md border bg-background px-1 text-xs" aria-label="Playback speed" (change)="onSpeed($event)">
                   <option [value]="auto" [selected]="playback.rateChoice() === auto">Auto ({{ playback.autoRate().label }})</option>
                   @for (rate of playback.rates(); track rate.id) {
                     <option [value]="rate.id" [selected]="playback.rateChoice() === rate.id">{{ rate.label }}</option>
                   }
                 </select>
-                <select class="h-7 shrink-0 rounded-md border bg-background px-1 text-xs" aria-label="Trail length" (change)="onTrail($event)">
+                <select class="h-7 w-[6.5rem] shrink-0 rounded-md border bg-background px-1 text-xs" aria-label="Trail length" (change)="onTrail($event)">
                   @for (trail of trails; track trail.id) {
                     <option [value]="trail.id" [selected]="trail.id === playback.trail()">{{ trail.label }}</option>
                   }

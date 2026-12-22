@@ -4,7 +4,7 @@ import { Category, UNKNOWN as UNKNOWN_VALUE, categoryOf, valuesOf } from './anim
 import { ColorPair, colorsFor, pairOf } from './individual-colors';
 
 /** What the tracks are colored by. The first three give each animal one color; speed and month color every segment. */
-export type ColorBy = 'individual' | 'uniform' | 'sex' | 'taxon' | 'group' | 'lifeStage' | 'condition' | 'speed' | 'deviceSpeed' | 'altitude' | 'month';
+export type ColorBy = 'individual' | 'uniform' | 'sex' | 'taxon' | 'group' | 'lifeStage' | 'condition' | 'speed' | 'deviceSpeed' | 'altitude' | 'month' | 'hour';
 
 /** The color of "One color" until the user picks another. */
 export const DEFAULT_UNIFORM_COLOR: Color = [6, 182, 212, 255];
@@ -21,12 +21,13 @@ export const COLOR_BY_OPTIONS: readonly { value: ColorBy; label: string }[] = [
   { value: 'deviceSpeed', label: 'Device speed' },
   { value: 'altitude', label: 'Altitude' },
   { value: 'month', label: 'Month' },
+  { value: 'hour', label: 'Time of day (UTC)' },
 ];
 
 export const COLOR_BY_VALUES = COLOR_BY_OPTIONS.map(option => option.value);
 
 /** True when each segment has its own color, so there is no single color per animal. */
-export const isPerSegment = (mode: ColorBy): boolean => mode === 'speed' || mode === 'deviceSpeed' || mode === 'altitude' || mode === 'month';
+export const isPerSegment = (mode: ColorBy): boolean => mode === 'speed' || mode === 'deviceSpeed' || mode === 'altitude' || mode === 'month' || mode === 'hour';
 
 /** The modes that need a column the study may not record, and the column. They are offered only once some segment has it. */
 export const MEASURE_OF: Readonly<Partial<Record<ColorBy, 'altitudeM' | 'groundSpeedMs'>>> = { altitude: 'altitudeM', deviceSpeed: 'groundSpeedMs' };
@@ -114,6 +115,20 @@ export function monthColor(month: number): Rgb {
   return [channel(0), channel(8), channel(4)];
 }
 
+/**
+ * Twenty-four colors that run round like the clock: warm for daylight, cool and dark for the night, and midnight next to 23:00.
+ * `hour` is 0 to 23 (UTC).
+ */
+export function hourColor(hour: number): Rgb {
+  if (!Number.isFinite(hour)) return UNKNOWN;
+  // A cosine of the hour: brightest at noon, darkest at midnight. The hue swings from indigo through teal to orange.
+  const day = (1 - Math.cos(((hour - 12) / 24) * 2 * Math.PI * -1 + Math.PI)) / 2;
+  const night: Rgb = [49, 46, 129], noon: Rgb = [251, 146, 60], dusk: Rgb = [20, 184, 166];
+  const sideways = Math.sin((hour / 24) * 2 * Math.PI); // Dawn and dusk lean to teal, so the two halves of the day differ.
+  const base = [0, 1, 2].map(i => night[i] + (noon[i] - night[i]) * day);
+  return base.map((value, i) => Math.round(value + (dusk[i] - value) * Math.max(0, Math.abs(sideways) * 0.35 * (1 - Math.abs(2 * day - 1))))) as unknown as Rgb;
+}
+
 export function sexColor(sex: string | undefined): Rgb {
   return SEX_COLORS[normalizeSex(sex)];
 }
@@ -173,7 +188,7 @@ export function groupKey(mode: ColorBy, details: ReadonlyMap<string, Animal>): {
 
 /** One RGBA color per segment (and one more for the end of the last), as the layers read them. */
 export function segmentColorBuffer(
-  mode: 'speed' | 'deviceSpeed' | 'altitude' | 'month',
+  mode: 'speed' | 'deviceSpeed' | 'altitude' | 'month' | 'hour',
   sourceTimestamps: Float64Array,
   destinationTimestamps: Float64Array,
   distanceKm: Float64Array,
@@ -187,6 +202,8 @@ export function segmentColorBuffer(
     let color: Rgb = UNKNOWN;
     if (mode === 'month') {
       if (Number.isFinite(start)) color = monthColor(new Date(start).getUTCMonth());
+    } else if (mode === 'hour') {
+      if (Number.isFinite(start)) color = hourColor(new Date(start).getUTCHours());
     } else if (mode === 'altitude') {
       color = altitudeM ? altitudeColor(altitudeM[i * 2]) : UNKNOWN;
     } else if (mode === 'deviceSpeed') {

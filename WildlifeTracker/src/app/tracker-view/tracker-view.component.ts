@@ -6,6 +6,7 @@ import { DisplayPanelComponent } from '../events/display-panel.component';
 import { MapControlService } from '../services/map-control.service';
 import { DOCK_IDS, LayoutStateService, PanelId } from '../services/layout-state.service';
 import { PlaybackService } from '../services/playback.service';
+import { ShareViewService } from '../services/share-view.service';
 import { StudyUrlService } from '../services/study-url.service';
 import { MapStateService } from '../services/map-state.service';
 import { ExplorePanelComponent } from '../study-search/explore-panel.component';
@@ -151,6 +152,8 @@ export class TrackerViewComponent {
   }
 
   private readonly studyUrl = inject(StudyUrlService);
+  /** Created now so that a link's layer and colors are applied before the map first draws. */
+  private readonly shareView = inject(ShareViewService);
   private readonly mapControl = inject(MapControlService);
   private readonly playback = inject(PlaybackService);
 
@@ -170,6 +173,11 @@ export class TrackerViewComponent {
       }
       if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target?.closest('button, a, [role="slider"]')) {
         this.playback.step((event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 0.1 : 0.01));
+        event.preventDefault();
+        return;
+      }
+      if (event.key === ']' || event.key === '[') {
+        if (event.key === ']') this.playback.nextMovement(); else this.playback.previousMovement();
         event.preventDefault();
         return;
       }

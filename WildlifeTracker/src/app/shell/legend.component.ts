@@ -3,7 +3,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { AnimalSummaryComponent } from './animal-summary.component';
 import { lucideChevronDown, lucideChevronRight, lucideChevronUp, lucideCrosshair, lucideEye, lucideEyeOff, lucideRotateCcw, lucideSearch, lucideVideo } from '@ng-icons/lucide';
 import {
-  ALTITUDE_STOPS, COLOR_BY_OPTIONS, ColorBy, MEASURE_OF, MONTH_NAMES, SPEED_STOPS, groupKey, isPerSegment, makeColorResolver, categoryOfMode, monthColor, sexColor,
+  ALTITUDE_STOPS, COLOR_BY_OPTIONS, ColorBy, MEASURE_OF, MONTH_NAMES, SPEED_STOPS, groupKey, isPerSegment, makeColorResolver, categoryOfMode, monthColor, hourColor, sexColor,
 } from '../deck-gl/color-by';
 import { categoriesAvailable } from '../deck-gl/animal-categories';
 import { everyoneHidden } from '../deck-gl/individual-visibility';
@@ -107,6 +107,14 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
                     @for (stop of speedStops; track stop.kmh) { <span>{{ stop.kmh }}{{ $last ? '+' : '' }}</span> }
                     <span>km/h</span>
                   </div>
+                </div>
+              }
+              @case ('hour') {
+                <div class="border-t px-2.5 py-2" aria-label="Time of day colors">
+                  <div class="flex h-3 overflow-hidden rounded-full">
+                    @for (hour of hours; track hour) { <span class="flex-1" [style.backgroundColor]="rgb(hourColor(hour))" [title]="hour + ':00 UTC'"></span> }
+                  </div>
+                  <div class="mt-1 flex justify-between text-[10px] text-muted-foreground"><span>0</span><span>6</span><span>12</span><span>18</span><span>24 h UTC</span></div>
                 </div>
               }
               @case ('month') {
@@ -264,6 +272,8 @@ export class LegendComponent {
   protected readonly altitudeGradient = `linear-gradient(to right, ${ALTITUDE_STOPS.map((stop, i) => `rgb(${stop.color.join(' ')}) ${(i / (ALTITUDE_STOPS.length - 1)) * 100}%`).join(', ')})`;
   protected readonly months = MONTH_NAMES;
   protected readonly monthColor = monthColor;
+  protected readonly hourColor = hourColor;
+  protected readonly hours = Array.from({ length: 24 }, (_, hour) => hour);
   protected readonly speedGradient = `linear-gradient(to right, ${SPEED_STOPS.map((stop, i) => `rgb(${stop.color.join(' ')}) ${(i / (SPEED_STOPS.length - 1)) * 100}%`).join(', ')})`;
 
   private readonly stored = readStored<{ groupBy: GroupBy; sortBy: SortBy }>(STORAGE_KEY);

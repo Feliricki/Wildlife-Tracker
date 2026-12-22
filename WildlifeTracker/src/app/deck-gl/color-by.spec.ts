@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { altitudeColor, makeColorResolver, monthColor, segmentColorBuffer, sexColor, speedColor } from './color-by';
+import { altitudeColor, hourColor, makeColorResolver, monthColor, segmentColorBuffer, sexColor, speedColor } from './color-by';
 
 describe('speedColor', () => {
   it('uses the stop colors exactly and blends between them', () => {
@@ -72,5 +72,21 @@ describe('altitude and device speed colors', () => {
 
   it('is gray when the study does not record it', () => {
     expect([...segmentColorBuffer('altitude', times, times, new Float64Array(4), 1).slice(0, 3)]).toEqual([148, 163, 184]);
+  });
+});
+
+describe('hourColor', () => {
+  it('is brightest around noon and dark at night, and midnight meets 23:00', () => {
+    const light = (c: readonly number[]) => c[0] + c[1] + c[2];
+    expect(light(hourColor(12))).toBeGreaterThan(light(hourColor(0)));
+    expect(light(hourColor(12))).toBeGreaterThan(light(hourColor(3)));
+    const gap = (a: readonly number[], b: readonly number[]) => Math.abs(light(a) - light(b));
+    expect(gap(hourColor(23), hourColor(0))).toBeLessThan(gap(hourColor(6), hourColor(0)));
+  });
+
+  it('colors a segment by the hour it started in', () => {
+    const times = new Float64Array([Date.UTC(2024, 0, 1, 12), 0, Date.UTC(2024, 0, 1, 13), 0]);
+    const buffer = segmentColorBuffer('hour', times, times, new Float64Array(4), 1);
+    expect([...buffer.slice(0, 3)]).toEqual([...hourColor(12)]);
   });
 });

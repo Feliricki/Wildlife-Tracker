@@ -3,6 +3,14 @@ import { HintService } from './hint.service';
 import { LayoutStateService } from './layout-state.service';
 import type mapboxgl from 'mapbox-gl';
 import type { AnimalStats } from '../deck-gl/animal-stats';
+import type { Interval } from '../shell/movement';
+import type { ExportEvent } from '../studies/track-export';
+
+/** What the export needs from the deck.gl side. */
+export interface ExportSource {
+  events: () => ExportEvent[];
+  drawDeck: (context: CanvasRenderingContext2D) => boolean;
+}
 
 type Bounds = [[number, number], [number, number]];
 
@@ -14,6 +22,8 @@ export class MapControlService {
   private map: mapboxgl.Map | null = null;
   private dataBounds: (only?: string) => Bounds | null = () => null;
   private stats: (individual: string) => AnimalStats | null = () => null;
+  private movementOf: () => readonly Interval[] = () => [];
+  private exportSource: ExportSource = { events: () => [], drawDeck: () => false };
 
   private readonly _bearing = signal(0);
   private readonly _pitch = signal(0);
@@ -21,10 +31,12 @@ export class MapControlService {
   readonly pitch = this._pitch.asReadonly();
 
   /** Called by the map component once the map exists. */
-  attach(map: mapboxgl.Map, dataBounds: (only?: string) => Bounds | null, stats: (individual: string) => AnimalStats | null = () => null): void {
+  attach(map: mapboxgl.Map, dataBounds: (only?: string) => Bounds | null, stats: (individual: string) => AnimalStats | null = () => null, movement: () => readonly Interval[] = () => [], exportSource?: ExportSource): void {
     this.map = map;
     this.dataBounds = dataBounds;
     this.stats = stats;
+    this.movementOf = movement;
+    if (exportSource) this.exportSource = exportSource;
     const sync = () => {
       this._bearing.set(map.getBearing());
       this._pitch.set(map.getPitch());
@@ -60,6 +72,45 @@ export class MapControlService {
   /** What the animal's card shows: distance, speed and a chart, within the time window. */
   statsFor(individual: string): AnimalStats | null {
     return this.stats(individual);
+  }
+
+  /** When any animal that is shown is moving, for skipping the quiet stretches of playback. */
+  movement(): readonly Interval[] {
+    return this.movementOf();
+  }
+
+  /** The events on show, for the CSV and GeoJSON downloads. */
+  exportEvents(): ExportEvent[] {
+    return this.exportSource.events();
+  }
+
+  /**
+   * The map as a PNG: the base map with the tracks drawn over it. Both canvases only hold their picture right after they
+   * were drawn, so each is copied in the same task as a fresh render. Resolves to null when the browser refuses (a
+   * tainted canvas) or the map is not there.
+   */
+  async snapshot(): Promise<Blob | null> {
+    const map = this.map;
+    if (!map) return null;
+    const base = map.getCanvas();
+    const out = document.createElement('canvas');
+    out.width = base.width;
+    out.height = base.height;
+    const context = out.getContext('2d');
+    if (!context) return null;
+    try {
+      await new Promise<void>(resolve => {
+        map.once('render', () => {
+          context.drawImage(base, 0, 0);
+          this.exportSource.drawDeck(context);
+          resolve();
+        });
+        map.triggerRepaint();
+      });
+      return await new Promise<Blob | null>(resolve => out.toBlob(resolve, 'image/png'));
+    } catch {
+      return null;
+    }
   }
 
   /** Frames one animal's events. */

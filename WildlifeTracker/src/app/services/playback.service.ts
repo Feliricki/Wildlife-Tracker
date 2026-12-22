@@ -2,6 +2,8 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import type { PlaybackFrame } from '../deck-gl/deck-overlay.controller';
 import { LayerType, isAggregationLayer } from '../deck-gl/layer-type';
 import { AUTO, Rate, TrailId, advance, autoRate, clampTime, ratesFor, resumeFrom, trailLength } from '../shell/playback-model';
+import { nextMovement, previousMovement, skipQuiet } from '../shell/movement';
+import { MapControlService } from './map-control.service';
 import { MapStateService } from './map-state.service';
 import { OverlayStateService } from './overlay-state.service';
 
@@ -13,12 +15,15 @@ import { OverlayStateService } from './overlay-state.service';
 export class PlaybackService {
   private readonly map = inject(MapStateService);
   private readonly overlay = inject(OverlayStateService);
+  private readonly mapControl = inject(MapControlService);
 
   /** A rate's id, or Auto. */
   readonly rateChoice = signal<string>(AUTO);
   readonly trail = signal<TrailId>('medium');
   /** When on, the clock starts over at the end instead of stopping. */
   readonly loop = signal(false);
+  /** When on, the clock jumps over the stretches in which no animal moves. */
+  readonly skipQuiet = signal(false);
   private readonly _playing = signal(false);
   readonly playing = this._playing.asReadonly();
   private readonly _time = signal<number | null>(null);
@@ -113,6 +118,24 @@ export class PlaybackService {
     this._time.set(clampTime(time + (range[1] - range[0]) * share, range));
   }
 
+  /** Jumps to the next time an animal starts moving after a quiet stretch; to the end if there is none. */
+  nextMovement(): void {
+    const range = this.range();
+    const time = this._time();
+    if (range === null || time === null) return;
+    // With no later stretch there is nothing to skip to, so the clock stays where it is.
+    const next = nextMovement(this.mapControl.movement(), time);
+    if (next !== null) this._time.set(clampTime(next, range));
+  }
+
+  /** Back to the start of the stretch of movement being watched, or to the one before it. */
+  previousMovement(): void {
+    const range = this.range();
+    const time = this._time();
+    if (range === null || time === null) return;
+    this._time.set(clampTime(previousMovement(this.mapControl.movement(), time) ?? range[0], range));
+  }
+
   seek(time: number): void {
     const range = this.range();
     if (range !== null) this._time.set(clampTime(time, range));
@@ -125,7 +148,8 @@ export class PlaybackService {
 
     const seconds = this.last === undefined ? 0 : Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    const next = advance(time, seconds, this.rate().msPerSecond, range);
+    const moving = this.skipQuiet() ? skipQuiet(this.mapControl.movement(), time) : time;
+    const next = advance(moving, seconds, this.rate().msPerSecond, range);
     this._time.set(next.time);
     if (next.ended && this.loop()) {
       this._time.set(range[0]);

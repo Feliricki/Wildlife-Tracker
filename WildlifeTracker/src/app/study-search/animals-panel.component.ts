@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBird, lucideInfo, lucideTriangleAlert, lucideX } from '@ng-icons/lucide';
@@ -11,6 +11,7 @@ import { LoadState } from '../shared/load-state';
 import { LoadFailure, describeLoadError } from '../shared/load-errors';
 import { NonEmptyArray } from '../shared/non-empty-array';
 import { MapStateService } from '../services/map-state.service';
+import { ShareViewService } from '../services/share-view.service';
 import { OverlayStateService } from '../services/overlay-state.service';
 import { Animal } from '../studies/animal';
 import { filterForLocationsSensors } from '../studies/location-sensors';
@@ -130,6 +131,27 @@ export class AnimalsPanelComponent {
 
   private isSubmitting = false;
   private handledAttempt = 0;
+  private readonly share = inject(ShareViewService);
+
+  constructor() {
+    // A link that names animals: once the study's animals are known, ask for the events the link described.
+    effect(() => {
+      const pending = this.share.pending();
+      const study = this.study();
+      const list = this.animalList();
+      if (pending === null || study === undefined || study === null || String(study.id) !== pending.study) return;
+      if (list.state !== 'loaded' || list.studyId !== pending.study) return;
+      untracked(() => {
+        const names = this.animals().map(animal => animal.localIdentifier);
+        const wanted = pending.animals === 'all' ? names : names.filter(name => (pending.animals as readonly string[]).includes(name));
+        const sensor = pending.sensor ?? this.sensors()[0];
+        if (wanted.length > 0 && sensor !== undefined) {
+          this.submit({ profile: (pending.profile ?? 'EURING_01') as TrackSelection['profile'], sensor, identifiers: wanted, start: pending.from, end: pending.to });
+        }
+        this.share.animalsHandled();
+      });
+    });
+  }
 
   /** Emits "loading" at once, then the animals, or "error" if the request fails. */
   private loadAnimals(studyId: bigint, forced: boolean) {

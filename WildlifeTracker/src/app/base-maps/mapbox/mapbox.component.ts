@@ -155,7 +155,7 @@ export class MapboxComponent implements OnInit {
     // A new style starts without our sources and layers, so put them back.
     map.on('style.load', () => this.restoreAfterStyleChange(map));
     this.map = map;
-    this.mapControls.attach(map, only => this.deck?.dataBounds(only) ?? null, individual => this.deck?.animalStats(individual) ?? null);
+    this.mapControls.attach(map, only => this.deck?.dataBounds(only) ?? null, individual => this.deck?.animalStats(individual) ?? null, () => this.deck?.movementIntervals() ?? [], { events: () => this.deck?.exportEvents() ?? [], drawDeck: context => this.deck?.drawOnto(context) ?? false });
   }
 
   private onMapLoaded(map: mapboxgl.Map): void {
