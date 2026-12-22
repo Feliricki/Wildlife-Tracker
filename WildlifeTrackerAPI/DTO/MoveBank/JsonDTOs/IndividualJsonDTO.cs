@@ -43,6 +43,10 @@ namespace WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs
         [JsonConverter(typeof(LenientInt32Converter))]
         public int? NumberOfEvents { get; set; }
 
+        [JsonPropertyName("number_of_deployments")]
+        [JsonConverter(typeof(LenientInt32Converter))]
+        public int? NumberOfDeployments { get; set; }
+
         [JsonPropertyName("mortality_date")]
         [JsonConverter(typeof(LenientStringConverter))]
         public string? MortalityDate { get; set; }
@@ -55,6 +59,14 @@ namespace WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs
         [JsonPropertyName("group_id")]
         [JsonConverter(typeof(LenientStringConverter))]
         public string? GroupId { get; set; }
+
+        [JsonPropertyName("mortality_latitude")]
+        [JsonConverter(typeof(LenientStringConverter))]
+        public string? MortalityLatitude { get; set; }
+
+        [JsonPropertyName("mortality_longitude")]
+        [JsonConverter(typeof(LenientStringConverter))]
+        public string? MortalityLongitude { get; set; }
 
         [JsonPropertyName("birth_hatch_latitude")]
         [JsonConverter(typeof(LenientStringConverter))]

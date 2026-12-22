@@ -145,6 +145,9 @@ namespace WildlifeTrackerAPI.Services
             return ParseResponseContent(entityType, responseContent);
         }
 
+        private const string DeploymentAttributes =
+            "id,individual_id,tag_id,local_identifier,animal_life_stage,animal_reproductive_condition,animal_mass,capture_latitude,capture_longitude,deploy_on_latitude,deploy_on_longitude,deploy_on_timestamp";
+
         private async Task<byte[]> GetResponseContentAsync(string entityType, long studyId, bool isUserAdmin)
         {
             var parameters = new Dictionary<string, string?>();
@@ -152,6 +155,19 @@ namespace WildlifeTrackerAPI.Services
             // Deployments are only offered by the direct service. Asking the JSON one would fail, not come back empty.
             if (entityType.Equals("deployment", StringComparison.OrdinalIgnoreCase))
             {
+                // The default columns leave out the animal's id, which is the only reliable way to tell whose deployment this is.
+                // Ask for it by name; if Movebank refuses the list, fall back to the default columns.
+                try
+                {
+                    var withIds = new Dictionary<string, string?> { ["attributes"] = DeploymentAttributes };
+                    var named = await _client.DirectRequest("deployment", studyId, withIds);
+                    var namedBytes = await named.Content.ReadAsByteArrayAsync();
+                    if (namedBytes.Length > 0) return namedBytes;
+                }
+                catch (HttpRequestException)
+                {
+                }
+
                 var direct = await _client.DirectRequest("deployment", studyId, parameters);
                 var bytes = await direct.Content.ReadAsByteArrayAsync();
                 return bytes.Length > 0 ? bytes : throw new UnauthorizedAccessException("Did not receive valid response from external API");

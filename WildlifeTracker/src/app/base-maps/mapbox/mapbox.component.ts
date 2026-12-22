@@ -296,7 +296,7 @@ export class MapboxComponent implements OnInit {
     effect(() => {
       const mortality = new Map<string, Mortality>();
       for (const [id, animal] of this.mapState.animalDetails()) {
-        if (animal.mortalityMs !== undefined) mortality.set(id, { ms: animal.mortalityMs, type: animal.mortalityType });
+        if (animal.mortalityMs !== undefined) mortality.set(id, { ms: animal.mortalityMs, type: animal.mortalityType, place: animal.mortalityPlace });
       }
       deck.setMortality(mortality);
     }, { injector: this.injector });

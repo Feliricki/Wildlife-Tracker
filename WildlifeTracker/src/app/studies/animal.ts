@@ -14,8 +14,12 @@ export interface Animal {
   startMs?: number;
   endMs?: number;
   eventCount?: number;
+  /** How many tags it has carried; more than one means it was re-tagged. */
+  deploymentCount?: number;
   mortalityMs?: number;
   mortalityType?: string;
+  /** Where it died, when the study records that. */
+  mortalityPlace?: [longitude: number, latitude: number];
   /** The herd, flock or pack Movebank files the animal under. */
   groupId?: string;
   /** From the animal's deployment: how old it was and whether it was breeding when tagged. */
@@ -76,8 +80,10 @@ function toAnimal(individual: IndividualJsonDTO, localIdentifier: string): Anima
     startMs: readTimestamp(individual.timestamp_start),
     endMs: readTimestamp(individual.timestamp_end),
     eventCount: readCount(individual.number_of_events),
+    deploymentCount: readCount(individual.number_of_deployments),
     mortalityMs: readTimestamp(individual.mortality_date),
     mortalityType: readText(individual.mortality_type),
+    mortalityPlace: readPlace(individual.mortality_longitude, individual.mortality_latitude),
     groupId: readText(individual.group_id),
     birthPlace: readPlace(individual.birth_hatch_longitude, individual.birth_hatch_latitude),
   };
@@ -100,8 +106,7 @@ export function mergeAnimals(individuals: readonly IndividualJsonDTO[], tags: re
     const identifier = readText(individual.local_identifier);
     if (!identifier) continue;
     const animal = toAnimal(individual, identifier);
-    // Movebank's deployment table has no individual id, so fall back to an exact local identifier match (only some studies name them alike).
-    const deployment = deployed.get(String(individual.id)) ?? deployed.get(`name:${identifier}`);
+    const deployment = deployed.get(String(individual.id));
     if (deployment !== undefined) {
       const lifeStage = readText(deployment.animal_life_stage);
       const condition = readText(deployment.animal_reproductive_condition);
@@ -128,13 +133,10 @@ function firstDeployments(deployments: readonly DeploymentJsonDTO[]): Map<string
   const first = new Map<string, DeploymentJsonDTO>();
   const started = (deployment: DeploymentJsonDTO) => readTimestamp(deployment.deploy_on_timestamp) ?? Infinity;
   for (const deployment of deployments) {
-    const id = readText(deployment.individual_id);
-    const name = readText(deployment.local_identifier);
-    for (const owner of [id, name === undefined ? undefined : `name:${name}`]) {
-      if (owner === undefined) continue;
-      const known = first.get(owner);
-      if (known === undefined || started(deployment) < started(known)) first.set(owner, deployment);
-    }
+    const owner = readText(deployment.individual_id);
+    if (owner === undefined) continue;
+    const known = first.get(owner);
+    if (known === undefined || started(deployment) < started(known)) first.set(owner, deployment);
   }
   return first;
 }

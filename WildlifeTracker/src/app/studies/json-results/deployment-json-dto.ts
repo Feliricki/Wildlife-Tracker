@@ -1,6 +1,6 @@
 /**
  * A deployment (a tag on an animal) as the API sends it. Movebank leaves most fields empty, so read them through `mergeAnimals`.
- * Movebank's deployment table has no `individual_id` (only the dummy API sends one), so real data joins on an exact `local_identifier` match.
+ * `individual_id` ties it to an animal. Movebank leaves it out of the default columns, so the API asks for it by name.
  */
 export interface DeploymentJsonDTO {
     type: "deployment";

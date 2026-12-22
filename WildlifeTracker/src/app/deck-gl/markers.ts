@@ -19,6 +19,8 @@ export interface Marker {
 export interface Mortality {
   ms: number;
   type?: string;
+  /** Where it died, when the study says; otherwise the last fix before the date stands in. */
+  place?: [longitude: number, latitude: number];
 }
 
 /** Where an animal was born or hatched, and where it was tagged, when Movebank says. */
@@ -38,7 +40,7 @@ interface Ends {
 
 /**
  * The first and last event of every animal that is shown (inside the window), and where each one that died was last seen.
- * Movebank gives the date of a death but not the place, so the place is the last fix on or before that date.
+ * Movebank gives the date of a death and, in some studies, the place; without it the place is the last fix on or before that date.
  * A death replaces the end marker unless the tag went on reporting afterwards.
  */
 export function computeMarkers(
@@ -71,9 +73,9 @@ export function computeMarkers(
   const markers: Marker[] = [];
   for (const [individual, { first, last, beforeDeath }] of ends) {
     const death = mortality.get(individual);
-    const died = death !== undefined && beforeDeath !== undefined && (window === null || (death.ms >= window[0] && death.ms <= window[1]));
+    const died = death !== undefined && (beforeDeath !== undefined || death.place !== undefined) && (window === null || (death.ms >= window[0] && death.ms <= window[1]));
     if (first !== last) markers.push({ individual, kind: 'start', position: first.location, timestamp: first.timestamp });
-    if (died) markers.push({ individual, kind: 'death', position: beforeDeath.location, timestamp: death.ms, detail: death.type });
+    if (died) markers.push({ individual, kind: 'death', position: death.place ?? beforeDeath!.location, timestamp: death.ms, detail: death.type });
     if (!died || last.timestamp > death.ms) markers.push({ individual, kind: 'end', position: last.location, timestamp: last.timestamp });
 
     // Places that don't belong to a moment of the track: they stay whatever the window says, and appear from the start of playback.

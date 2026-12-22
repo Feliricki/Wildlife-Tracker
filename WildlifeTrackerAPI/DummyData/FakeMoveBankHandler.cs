@@ -55,10 +55,14 @@ public class FakeMoveBankHandler : HttpMessageHandler
                     TimeStampStart = study.StartOf(animal).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
                     TimeStampEnd = study.EndOf(animal).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
                     NumberOfEvents = animal.FixCount,
+                    NumberOfDeployments = animal.Id % 6 == 0 ? 2 : 1,
                     // A few animals die: some on their last day, some midway while the tag keeps reporting.
                     MortalityDate = animal.Id % 5 == 0 ? study.EndOf(animal).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
                         : animal.Id % 7 == 0 ? (study.StartOf(animal) + (study.EndOf(animal) - study.StartOf(animal)) * 0.6).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
                         : null,
+                    // Only some studies record where; the rest leave it to the last fix before the date.
+                    MortalityLatitude = animal.Id % 5 == 0 && study.Id % 2 == 0 ? (study.Route[^1].Latitude + 0.02).ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
+                    MortalityLongitude = animal.Id % 5 == 0 && study.Id % 2 == 0 ? (study.Route[^1].Longitude + 0.02).ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
                     MortalityType = animal.Id % 5 == 0 ? "predation" : animal.Id % 7 == 0 ? "disease" : null,
                     // Like the real thing, most of these are missing for some animals and for some studies altogether.
                     GroupId = animal.Id % 3 == 0 ? null : animal.Id % 2 == 0 ? "Flock A" : "Flock B",

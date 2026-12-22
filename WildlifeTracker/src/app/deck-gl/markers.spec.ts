@@ -50,3 +50,11 @@ describe('computeMarkers', () => {
   });
 });
 
+
+describe('computeMarkers with a recorded death place', () => {
+  it('puts the death where the study says, even with no fix before it', () => {
+    const pts = [{ individual: 'A', timestamp: 10, location: [1, 1] }, { individual: 'A', timestamp: 20, location: [2, 2] }] as never;
+    const markers = computeMarkers(pts, new Set(), null, new Map([['A', { ms: 5, place: [9, 9] as [number, number] }]]));
+    expect(markers.find(m => m.kind === 'death')).toMatchObject({ position: [9, 9], timestamp: 5 });
+  });
+});

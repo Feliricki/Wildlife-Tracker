@@ -176,7 +176,8 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
                             @if (info.reproductiveCondition) { <dt class="text-muted-foreground">Condition</dt><dd>{{ info.reproductiveCondition }}</dd> }
                             @if (info.sex) { <dt class="text-muted-foreground">Sex</dt><dd>{{ sexName(info) }}</dd> }
                             @if (period(info); as text) { <dt class="text-muted-foreground">Tracked</dt><dd>{{ text }}</dd> }
-                            @if (info.eventCount !== undefined) { <dt class="text-muted-foreground">Events</dt><dd>{{ info.eventCount.toLocaleString() }}</dd> }
+                            @if (info.eventCount !== undefined) { <dt class="text-muted-foreground">Events</dt><dd>{{ info.eventCount.toLocaleString() }}@if (info.eventCount < SPARSE_EVENTS) { <span class="text-amber-500"> · too few for a track</span> }</dd> }
+                            @if ((info.deploymentCount ?? 0) > 1) { <dt class="text-muted-foreground">Tags</dt><dd>{{ info.deploymentCount }} (re-tagged)</dd> }
                             @if (info.mortalityMs !== undefined) { <dt class="text-muted-foreground">Died</dt><dd>{{ date(info.mortalityMs) }}{{ info.mortalityType ? ' (' + info.mortalityType + ')' : '' }}</dd> }
                           </dl>
                         } @else {
@@ -236,6 +237,7 @@ export class LegendComponent {
   protected readonly groupOptions = computed(() => GROUP_OPTIONS.filter(option =>
     option.value === 'none' || this.available().has(option.value) || option.value === this.groupBy()));
   protected readonly sortOptions = SORT_OPTIONS;
+  protected readonly SPARSE_EVENTS = 10;
   protected readonly speedStops = SPEED_STOPS;
   protected readonly months = MONTH_NAMES;
   protected readonly monthColor = monthColor;

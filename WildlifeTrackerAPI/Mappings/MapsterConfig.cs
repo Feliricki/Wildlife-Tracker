@@ -27,7 +27,10 @@ namespace WildlifeTrackerAPI.Mappings
                 .Map(dto => dto.TimeStampStart, record => FormatTimestamp(record.TimeStampStart))
                 .Map(dto => dto.TimeStampEnd, record => FormatTimestamp(record.TimeStampEnd))
                 .Map(dto => dto.BirthHatchLatitude, record => FormatNumber(record.BirthHatchLat))
-                .Map(dto => dto.BirthHatchLongitude, record => FormatNumber(record.BirthHatchLon));
+                .Map(dto => dto.BirthHatchLongitude, record => FormatNumber(record.BirthHatchLon))
+                .Map(dto => dto.NumberOfDeployments, record => record.NumberOfDeployements)
+                .Map(dto => dto.MortalityLatitude, record => FormatNumber(record.MortalityLat))
+                .Map(dto => dto.MortalityLongitude, record => FormatNumber(record.MortalityLon));
 
             TypeAdapterConfig<DeploymentRecord, DeploymentJsonDTO>
                 .NewConfig()
