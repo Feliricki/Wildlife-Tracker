@@ -40,4 +40,21 @@ describe('computeMarkers', () => {
     expect(kinds(computeMarkers(points, new Set(), [1, 4], new Map([['A', { ms: 8 }]])), 'A')).not.toContain('death');
     expect(kinds(computeMarkers(points, new Set(), null, new Map([['A', { ms: 0 }]])), 'A')).not.toContain('death');
   });
+
+  it('adds the places of birth and tagging, whatever the window, and none for hidden animals', () => {
+    const origins = new Map([['A', { birth: [7, 7] as [number, number], tagged: [8, 8] as [number, number] }], ['B', { birth: [9, 9] as [number, number] }]]);
+    const markers = computeMarkers(points, new Set(['B']), [2, 6], none, origins);
+    expect(kinds(markers, 'A')).toContain('birth');
+    expect(kinds(markers, 'A')).toContain('tagged');
+    expect(kinds(markers, 'B')).toEqual([]);
+  });
+});
+
+
+describe('computeMarkers with a recorded death place', () => {
+  it('puts the death where the study says, even with no fix before it', () => {
+    const pts = [{ individual: 'A', timestamp: 10, location: [1, 1] }, { individual: 'A', timestamp: 20, location: [2, 2] }] as never;
+    const markers = computeMarkers(pts, new Set(), null, new Map([['A', { ms: 5, place: [9, 9] as [number, number] }]]));
+    expect(markers.find(m => m.kind === 'death')).toMatchObject({ position: [9, 9], timestamp: 5 });
+  });
 });

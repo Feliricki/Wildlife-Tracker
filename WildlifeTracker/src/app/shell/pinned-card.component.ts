@@ -64,6 +64,8 @@ export class PinnedCardComponent {
         { label: 'Distance', value: `${format(segment.distanceKm)} km` },
         { label: 'Elapsed', value: formatDuration(segment.endMs - segment.startMs) },
         { label: 'Speed', value: hours > 0 ? `${format(segment.distanceKm / hours)} km/h` : 'n/a' },
+        ...(segment.groundSpeedMs !== undefined ? [{ label: 'Tag speed', value: `${format(segment.groundSpeedMs * 3.6)} km/h` }] : []),
+        ...(segment.altitudeM !== undefined ? [{ label: 'Altitude', value: `${format(segment.altitudeM)} m` }] : []),
         { label: 'Total so far', value: `${format(segment.distanceTravelledKm)} km` },
       ] satisfies Row[],
     };

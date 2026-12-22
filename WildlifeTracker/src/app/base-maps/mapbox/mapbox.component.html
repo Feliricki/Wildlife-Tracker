@@ -8,9 +8,21 @@
   }
   @case ('error') {
     <div class="absolute inset-0 grid place-items-center p-4">
-      <p class="rounded-lg border bg-card px-4 py-3 text-sm text-card-foreground">
-        The map could not be loaded. Reload the page to try again.
-      </p>
+      <div class="flex max-w-sm flex-col items-center gap-3 rounded-lg border bg-card px-4 py-3 text-center text-sm text-card-foreground" role="alert">
+        <p>{{ mapFailure() }}</p>
+        <button type="button" class="h-8 rounded-md border px-3 text-xs hover:bg-muted" (click)="reloadPage()">Reload the page</button>
+      </div>
     </div>
   }
+}
+
+@if (markersFailure(); as failure) {
+  <div class="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center px-3 md:top-3">
+    <div class="pointer-events-auto flex max-w-md items-start gap-3 rounded-xl border bg-card px-3 py-2 text-xs shadow-xl shadow-black/25" role="alert">
+      <span class="flex-1">{{ failure.message }}</span>
+      @if (failure.retryable) {
+        <button type="button" class="shrink-0 text-highlight hover:underline" (click)="loadStudyMarkers()">Try again</button>
+      }
+    </div>
+  </div>
 }

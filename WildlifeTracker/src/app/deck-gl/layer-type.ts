@@ -9,6 +9,7 @@ export enum LayerType {
   ScreenGrid = 'ScreenGridLayer',
   Heatmap = 'HeatmapLayer',
   Contour = 'ContourLayer',
+  Hexagon = 'HexagonLayer',
   Trips = 'TripsLayer',
 }
 
@@ -26,6 +27,7 @@ export const LAYER_INFO: Readonly<Record<LayerType, LayerInfo>> = {
   [LayerType.ScreenGrid]: { label: 'Screen Grid Layer', category: 'aggregation' },
   [LayerType.Heatmap]: { label: 'Heatmap Layer', category: 'aggregation' },
   [LayerType.Contour]: { label: 'Contour Layer', category: 'aggregation' },
+  [LayerType.Hexagon]: { label: 'Hexagon Layer (3D)', category: 'aggregation' },
   [LayerType.Trips]: { label: 'Trips (playback)', category: 'path' },
 };
 

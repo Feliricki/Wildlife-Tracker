@@ -1,7 +1,7 @@
 import { geojsonToBinary } from '@loaders.gl/gis';
 import type { BinaryAttribute } from '@loaders.gl/schema';
 import { PointLod, pathKeeps } from './point-lod';
-import type { TrackChunk, TrackChunkMessage, TransferableAttribute } from './track-types';
+import type { SegmentDetailsMessage, TrackChunk, TrackChunkMessage, TransferableAttribute } from './track-types';
 
 type Encoded = [message: TrackChunkMessage, transfer: ArrayBufferLike[]];
 
@@ -20,12 +20,18 @@ export function encodeTrackChunk(chunk: TrackChunk, lod: PointLod): Encoded | nu
   const floats = new Float32Array(positions.value);
   const levels = lod.levels(floats, chunk.segments.length);
   const keeps = pathKeeps(floats, chunk.segments.length);
-  const details = {
+  const details: SegmentDetailsMessage = {
     sourceTimestamps,
     destinationTimestamps: toTransferable(lines.numericProps['destinationTimestamp']),
     distanceKm: toTransferable(lines.numericProps['distanceKm']),
     distanceTravelledKm: toTransferable(lines.numericProps['distanceTravelledKm']),
   };
+
+  // Only studies that record them have these; the others would only carry a column of NaN.
+  for (const key of ['altitudeM', 'groundSpeedMs'] as const) {
+    const column = lines.numericProps[key];
+    if (column !== undefined && column.value.some(Number.isFinite)) details[key] = toTransferable(column);
+  }
 
   const message: TrackChunkMessage = {
     type: 'TrackChunk',
@@ -47,6 +53,8 @@ export function encodeTrackChunk(chunk: TrackChunk, lod: PointLod): Encoded | nu
     details.destinationTimestamps.value,
     details.distanceKm.value,
     details.distanceTravelledKm.value,
+    ...(details.altitudeM ? [details.altitudeM.value] : []),
+    ...(details.groundSpeedMs ? [details.groundSpeedMs.value] : []),
   ]];
 }
 

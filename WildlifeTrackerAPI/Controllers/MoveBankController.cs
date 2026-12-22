@@ -52,7 +52,9 @@ namespace WildlifeTrackerAPI.Controllers
             string? sortColumn = "Name",
             string? sortOrder = "ASC",
             string? filterColumn = null,
-            string? filterQuery = null)
+            string? filterQuery = null,
+            [StringLength(100)] string? taxon = null,
+            [StringLength(100)] string? sensor = null)
         {
             if (!ModelState.IsValid)
             {
@@ -66,9 +68,19 @@ namespace WildlifeTrackerAPI.Controllers
                 sortOrder,
                 filterColumn,
                 filterQuery,
-                User.IsInRole(RoleNames.Administrator));
+                User.IsInRole(RoleNames.Administrator),
+                taxon,
+                sensor);
 
             return Ok(result);
+        }
+
+        /// <summary>The species and sensors to filter the study list by.</summary>
+        [HttpGet(Name = "GetStudyFacets")]
+        [ResponseCache(CacheProfileName = "Private-60")]
+        public async Task<ActionResult<StudyFacets>> GetStudyFacets()
+        {
+            return Ok(await _moveBankService.GetStudyFacetsAsync(User.IsInRole(RoleNames.Administrator)));
         }
 
         [HttpGet(Name = "GetAllStudies")]
@@ -77,6 +89,26 @@ namespace WildlifeTrackerAPI.Controllers
         {
             var result = await _moveBankService.GetAllStudiesAsync(User.IsInRole(RoleNames.Administrator), geojsonFormat);
             return Ok(result);
+        }
+
+        /// <summary>
+        /// Which optional columns the study's events have, so the page can say what a study records before anything is loaded.
+        /// The answer is kept by the service for hours, so choosing the same study again asks Movebank for nothing.
+        /// </summary>
+        [HttpGet(Name = "GetEventAttributes")]
+        [ResponseCache(CacheProfileName = "Private-60")]
+        public async Task<IActionResult> GetEventAttributes([Required] long studyId)
+        {
+            if (!await _moveBankService.CanAccessStudyAsync(studyId, User.IsInRole(RoleNames.Administrator)))
+            {
+                return Unauthorized("User is not authorized to view this study.");
+            }
+            var attributes = await _moveBankService.GetOptionalEventAttributesAsync(studyId);
+            return Ok(new
+            {
+                groundSpeed = attributes.Contains("ground_speed"),
+                altitude = attributes.Any(name => name.StartsWith("height_above_", StringComparison.Ordinal)),
+            });
         }
 
         [HttpGet(Name = "GetJsonData")]

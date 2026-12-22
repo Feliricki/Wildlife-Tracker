@@ -6,6 +6,11 @@ import { TrackOptions } from "./track-options";
 export interface TrackRequest {
   StudyId: bigint;
   LocalIdentifiers?: NonEmptyArray<string>;
+  /**
+   * Every animal of the study is selected. The server then names none of them to Movebank (which returns them all), so a large
+   * study is neither a long query nor over the per-request limit. The identifiers still say which animals these are.
+   */
+  AllIndividuals?: boolean;
   SensorType?: string;
   GeometryType?: "point" | "linestring";
   Options: TrackOptions;
@@ -35,4 +40,11 @@ export function requestKey(request: TrackRequest): string {
     start: request.Options.TimestampStart,
     end: request.Options.TimestampEnd,
   });
+}
+
+/** True when every animal the study lists is among the chosen ones. */
+export function selectsEvery(chosen: readonly string[], all: readonly string[]): boolean {
+  if (all.length === 0) return false;
+  const picked = new Set(chosen);
+  return all.every(name => picked.has(name));
 }

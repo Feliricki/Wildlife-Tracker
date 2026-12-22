@@ -79,7 +79,18 @@ export class OverlayStateService {
     this.controlChanges.next(change);
   }
 
+  private readonly _lastRequest = signal<TrackRequest | null>(null);
+  /** The events asked for last, so the view can be shared. */
+  readonly lastRequest = this._lastRequest.asReadonly();
+
+  /** Asks again for the events that failed to load. */
+  retryEvents(): void {
+    const last = this._lastRequest();
+    if (last !== null) this.eventRequests.next(last);
+  }
+
   requestEvents(request: TrackRequest): void {
+    this._lastRequest.set(request);
     this.eventRequests.next(request);
   }
 }

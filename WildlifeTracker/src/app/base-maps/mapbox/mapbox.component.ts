@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, Injector, OnInit, effect, inject, signal, untracked } from '@angular/core';
+import { LoadFailure, describeLoadError } from '../../shared/load-errors';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { toast } from '@spartan-ng/brain/sonner';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
@@ -11,7 +12,7 @@ import { LayoutStateService } from '../../services/layout-state.service';
 import { MapStateService } from '../../services/map-state.service';
 import { MapStyleService } from '../../services/map-style.service';
 import { OverlayStateService } from '../../services/overlay-state.service';
-import type { Mortality } from '../../deck-gl/markers';
+import type { Mortality, Origin } from '../../deck-gl/markers';
 import { requestKey, TrackRequest } from '../../studies/track-request';
 import { StudyDTO } from '../../studies/study';
 import { StudyService } from '../../studies/study.service';
@@ -48,6 +49,10 @@ export class MapboxComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly loadState = signal<LoadState>('initial');
+  /** Why the map itself could not be shown. */
+  readonly mapFailure = signal('The map could not be loaded.');
+  /** The map works but the study markers did not arrive. */
+  readonly markersFailure = signal<LoadFailure | null>(null);
 
   private map?: mapboxgl.Map;
   private deck?: DeckOverlayController;
@@ -119,8 +124,8 @@ export class MapboxComponent implements OnInit {
     if (this.map) return;
 
     if (!mapboxgl.supported()) {
+      this.mapFailure.set('This browser cannot draw the map: WebGL is off or not supported. Turn on hardware acceleration, or try a recent Chrome, Firefox, Safari or Edge.');
       this.loadState.set('error');
-      alert('Your browser does not support Mapbox GL.');
       return;
     }
 
@@ -132,6 +137,15 @@ export class MapboxComponent implements OnInit {
     const map = new mapboxgl.Map({ container: 'map', style: this.currentStyle, center: [0, 0], projection: 'mercator', logoPosition: 'bottom-right' });
     map.addControl(new mapboxgl.ScaleControl(), 'bottom-right');
     map.on('load', () => this.onMapLoaded(map));
+    // Before the first load, an error means the map will not appear (a bad token, no network). Afterwards a single failed tile is not worth a message.
+    map.on('error', event => {
+      if (map.loaded() || this.loadState() === 'loaded') return;
+      const status = (event.error as { status?: number } | undefined)?.status;
+      this.mapFailure.set(status === 401 || status === 403
+        ? 'The map could not be loaded: the map service refused the request. The access token may have expired.'
+        : 'The map could not be loaded. Check your connection, then reload the page.');
+      this.loadState.set('error');
+    });
     // A move the user made (it carries the original mouse or touch event) ends the automatic framing.
     for (const type of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'] as const) {
       map.on(type, event => {
@@ -141,24 +155,37 @@ export class MapboxComponent implements OnInit {
     // A new style starts without our sources and layers, so put them back.
     map.on('style.load', () => this.restoreAfterStyleChange(map));
     this.map = map;
-    this.mapControls.attach(map, only => this.deck?.dataBounds(only) ?? null);
+    this.mapControls.attach(map, only => this.deck?.dataBounds(only) ?? null, individual => this.deck?.animalStats(individual) ?? null, () => this.deck?.movementIntervals() ?? [], { events: () => this.deck?.exportEvents() ?? [], drawDeck: context => this.deck?.drawOnto(context) ?? false });
   }
 
   private onMapLoaded(map: mapboxgl.Map): void {
     this.loadState.set('loaded');
     this.mapState.setMapLoaded(true);
 
+    this.loadStudyMarkers(map);
+  }
+
+  /** The tracks can be drawn without the study markers, so a failure here leaves the map in place and offers a retry. */
+  protected loadStudyMarkers(map: mapboxgl.Map | undefined = this.map): void {
+    if (!map) return;
+    this.markersFailure.set(null);
     this.studyService.getAllStudiesGeoJSON<StudyDTO>()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: collection => {
           this.showStudies(map, collection);
-          this.initializeDeckOverlay(map);
+          if (!this.deck) this.initializeDeckOverlay(map);
         },
-        error: () => {
-          this.loadState.set('error');
+        error: error => {
+          this.markersFailure.set(describeLoadError(error, 'The study markers'));
+          // Without the overlay, no animals could be shown either, so it is made even though the markers failed.
+          if (!this.deck) this.initializeDeckOverlay(map);
         },
       });
+  }
+
+  protected reloadPage(): void {
+    location.reload();
   }
 
   private showStudies(map: mapboxgl.Map, collection: GeoJSON.FeatureCollection<GeoJSON.Point, StudyDTO>): void {
@@ -189,7 +216,7 @@ export class MapboxComponent implements OnInit {
         this.mapState.revealStudy(feature.properties);
         this.layout.open('studies');
         // The panels cover the left of the map, so move the marker (and its popup) into the part that is left.
-        map.easeTo({ center: feature.geometry.coordinates as [number, number], offset: [this.layout.visiblePanels().length * 175, 0] });
+        map.easeTo({ center: feature.geometry.coordinates as [number, number], offset: [this.layout.visiblePanels().length > 0 ? 175 : 0, 0] });
       }
       new mapboxgl.Popup({ className: 'study-popup', closeButton: false, maxWidth: '320px', offset: 12 })
         .setLngLat(feature.geometry.coordinates as [number, number])
@@ -254,15 +281,32 @@ export class MapboxComponent implements OnInit {
     }, { injector: this.injector });
 
     effect(() => {
+      deck.setFocus(this.mapState.focused());
+    }, { injector: this.injector });
+
+    deck.onFollowEnded = () => this.mapState.setFollowed(null);
+    effect(() => {
+      deck.setFollow(this.mapState.followed());
+    }, { injector: this.injector });
+
+    effect(() => {
       deck.setEndMarkers(this.mapState.endMarkers());
     }, { injector: this.injector });
 
     effect(() => {
       const mortality = new Map<string, Mortality>();
       for (const [id, animal] of this.mapState.animalDetails()) {
-        if (animal.mortalityMs !== undefined) mortality.set(id, { ms: animal.mortalityMs, type: animal.mortalityType });
+        if (animal.mortalityMs !== undefined) mortality.set(id, { ms: animal.mortalityMs, type: animal.mortalityType, place: animal.mortalityPlace });
       }
       deck.setMortality(mortality);
+    }, { injector: this.injector });
+
+    effect(() => {
+      const origins = new Map<string, Origin>();
+      for (const [id, animal] of this.mapState.animalDetails()) {
+        if (animal.birthPlace || animal.taggedAt) origins.set(id, { birth: animal.birthPlace, tagged: animal.taggedAt });
+      }
+      deck.setOrigins(origins);
     }, { injector: this.injector });
 
     // What the user clicked is described on a card; closing the card removes the rings from the map.

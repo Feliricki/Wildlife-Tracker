@@ -1,13 +1,36 @@
 import { HttpClient, HttpParams, HttpStatusCode } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, concat, map, toArray } from 'rxjs';
+import { Observable, catchError, concat, map, of, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { StudyDTO } from './study';
 import { PagedResult } from '../shared/paged-result';
 import { JsonResponseData } from './json-results/json-data-response';
 import { IndividualJsonDTO } from './json-results/individual-json-dto';
 import { TagJsonDTO } from './json-results/tag-json-dto';
+import { DeploymentJsonDTO } from './json-results/deployment-json-dto';
 import { Animal, mergeAnimals } from './animal';
+
+/** What the list of studies can be narrowed by besides the name. */
+export interface StudyFilters {
+  taxon?: string;
+  sensor?: string;
+}
+
+export interface FacetValue {
+  name: string;
+  studies: number;
+}
+
+export interface StudyFacets {
+  taxa: FacetValue[];
+  sensors: FacetValue[];
+}
+
+/** What a study records besides where and when. */
+export interface EventAttributes {
+  groundSpeed: boolean;
+  altitude: boolean;
+}
 
 @Injectable({
   providedIn: 'root'
@@ -26,13 +49,20 @@ export class StudyService {
     return this.httpClient.get<StudyDTO>(url, { params: parameters });
   }
 
+  /** Which optional columns the study's events have (the server keeps the answer for hours). */
+  getEventAttributes(studyId: bigint): Observable<EventAttributes> {
+    const url = environment.baseUrl + "api/MoveBank/GetEventAttributes";
+    return this.httpClient.get<EventAttributes>(url, { params: new HttpParams().set("studyId", studyId.toString()) });
+  }
+
   getStudies(
     pageIndex: number,
     pageSize: number,
     sortColumn: string,
     sortOrder: string,
     filterColumn?: string,
-    filterQuery?: string
+    filterQuery?: string,
+    filters: StudyFilters = {},
   ): Observable<PagedResult<StudyDTO>> {
     console.log(`Searching with filterQuery ${filterQuery} and filterColumn ${filterColumn}`);
     const url = environment.baseUrl + "api/MoveBank/GetStudies";
@@ -47,7 +77,14 @@ export class StudyService {
         .set("filterColumn", filterColumn)
         .set("filterQuery", filterQuery);
     }
+    if (filters.taxon) parameters = parameters.set("taxon", filters.taxon);
+    if (filters.sensor) parameters = parameters.set("sensor", filters.sensor);
     return this.httpClient.get<PagedResult<StudyDTO>>(url, { params: parameters });
+  }
+
+  /** The species and sensors studies have, with the number of studies each is in; the server keeps the answer for hours. */
+  getStudyFacets(): Observable<StudyFacets> {
+    return this.httpClient.get<StudyFacets>(environment.baseUrl + "api/MoveBank/GetStudyFacets");
   }
 
   /** Every study the user may see, without paging. The GeoJSON variant below returns the same studies as points. */
@@ -72,17 +109,22 @@ export class StudyService {
    * and forkJoin would send both together.
    */
   loadAnimals(studyId: bigint, sortOrder: "asc" | "desc" = "asc"): Observable<Animal[]> {
+    // Deployments add life stage, condition and where the animal was tagged. They are a bonus: a study that has none, or a
+    // request for them that fails, still gives the animals.
+    const deployments = this.jsonRequest("deployment", studyId, sortOrder).pipe(catchError(() => of([] as JsonResponseData[])));
     return concat(
       this.jsonRequest("individual", studyId, sortOrder),
       this.jsonRequest("tag", studyId, sortOrder),
+      deployments,
     ).pipe(
       toArray(),
-      map(([individuals, tags]) => mergeAnimals(individuals as IndividualJsonDTO[], tags as TagJsonDTO[])),
+      map(([individuals, tags, deployments]) =>
+        mergeAnimals(individuals as IndividualJsonDTO[], tags as TagJsonDTO[], deployments as DeploymentJsonDTO[])),
     );
   }
 
   // TODO: Test this function
-  jsonRequest(entityType: "study" | "tag" | "individual", studyId: bigint, sortOrder: "asc" | "desc" = "asc"):
+  jsonRequest(entityType: "study" | "tag" | "individual" | "deployment", studyId: bigint, sortOrder: "asc" | "desc" = "asc"):
     Observable<JsonResponseData[]> {
 
     const url = environment.baseUrl + "api/MoveBank/GetJsonData";

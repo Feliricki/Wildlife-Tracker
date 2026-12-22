@@ -1,7 +1,7 @@
 import type { Color } from '@deck.gl/core';
 import { ControlValue } from '../deck-gl/layer-control-change';
 import { LayerCategory, LayerType } from '../deck-gl/layer-type';
-import { CONTOUR_PRESETS } from '../deck-gl/layer-defaults';
+import { CONTOUR_PRESETS, CONTOUR_PRESETS_SAFE } from '../deck-gl/layer-defaults';
 
 /**
  * What the visualization panel offers for each kind of layer.
@@ -65,11 +65,21 @@ export const isNumber = (control: Control): control is NumberControl => control.
 export const isColor = (control: Control): control is ColorControl => control.kind === 'color';
 
 /** Colors offered for the aggregation layers. */
-const COLOR_RANGE_THEMES: readonly { label: string; colors: Color[] }[] = [
+const COLOR_RANGE_THEMES: { label: string; colors: Color[] }[] = [
   { label: 'Theme 1', colors: [[255, 255, 178], [254, 217, 118], [254, 178, 76], [253, 141, 60], [240, 59, 32], [189, 0, 38]] },
   { label: 'Theme 2', colors: [[1, 152, 189], [73, 227, 206], [216, 254, 181], [254, 237, 177], [254, 173, 84], [209, 55, 78]] },
   { label: 'Theme 3', colors: [[0, 25, 0, 25], [0, 85, 0, 85], [0, 127, 0, 127], [0, 170, 0, 170], [0, 190, 0, 190], [0, 255, 0, 255]] },
 ];
+
+// The same three characters as above (warm, cool to warm, one hue), then a general-purpose one, each in colors that
+// stay apart with every common kind of color blindness: they differ in lightness as well as hue, and avoid red against green.
+COLOR_RANGE_THEMES.push(
+  { label: 'Theme 1, color-blind safe (magma)', colors: [[84, 24, 124], [150, 44, 129], [213, 66, 112], [250, 120, 93], [254, 187, 129], [252, 245, 191]] },
+  { label: 'Theme 2, color-blind safe (blue to orange)', colors: [[69, 117, 180], [145, 191, 219], [224, 243, 248], [254, 224, 144], [252, 141, 89], [215, 48, 39]] },
+  { label: 'Theme 3, color-blind safe (blues)', colors: [[198, 219, 239], [158, 202, 225], [107, 174, 214], [66, 146, 198], [33, 113, 181], [8, 69, 148]] },
+  // Viridis: dark purple to yellow. It also holds up in greyscale.
+  { label: 'Color-blind safe (viridis)', colors: [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [189, 223, 38], [253, 231, 37]] },
+);
 
 const UNITS = [
   { label: 'Meters', value: 'meters' },
@@ -107,18 +117,26 @@ export const CONTROLS: Readonly<Record<LayerCategory, readonly Control[]>> = {
         { label: 'Min', value: 'MIN', layers: [LayerType.ScreenGrid] },
         { label: 'Max', value: 'MAX', layers: [LayerType.ScreenGrid] },
       ],
+      layers: [LayerType.Heatmap, LayerType.Contour, LayerType.ScreenGrid],
     },
     {
       kind: 'select', field: 'colorRange', label: 'Theme',
       options: COLOR_RANGE_THEMES.map(theme => ({ label: theme.label, value: theme.colors })),
-      layers: [LayerType.Heatmap, LayerType.ScreenGrid],
+      layers: [LayerType.Heatmap, LayerType.ScreenGrid, LayerType.Hexagon],
     },
+    { kind: 'slider', field: 'radius', label: 'Hexagon size', min: 500, max: 200000, step: 500, unit: ' m', layers: [LayerType.Hexagon] },
+    { kind: 'slider', field: 'elevationScale', label: 'Height', min: 0.1, max: 5, step: 0.1, layers: [LayerType.Hexagon] },
+    { kind: 'slider', field: 'coverage', label: 'Coverage', min: 0.1, max: 1, step: 0.05, percent: true, layers: [LayerType.Hexagon] },
+    { kind: 'switch', field: 'extruded', label: '3D columns', defaultValue: true, layers: [LayerType.Hexagon] },
     {
       kind: 'select', field: 'contours', label: 'Lines',
       options: [
         { label: 'A few', value: CONTOUR_PRESETS.sparse },
         { label: 'Some', value: CONTOUR_PRESETS.medium },
         { label: 'Many', value: CONTOUR_PRESETS.dense },
+        { label: 'A few, color-blind safe', value: CONTOUR_PRESETS_SAFE.sparse },
+        { label: 'Some, color-blind safe', value: CONTOUR_PRESETS_SAFE.medium },
+        { label: 'Many, color-blind safe', value: CONTOUR_PRESETS_SAFE.dense },
       ],
       layers: [LayerType.Contour],
     },

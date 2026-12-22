@@ -1,12 +1,16 @@
-import { Animal, normalizeSex } from '../studies/animal';
+import { Animal } from '../studies/animal';
+import { Category, UNKNOWN, categoryOf, titled } from '../deck-gl/animal-categories';
 
-export type GroupBy = 'none' | 'sex' | 'taxon';
+export type GroupBy = 'none' | Category;
 export type SortBy = 'name' | 'start' | 'events';
 
 export const GROUP_OPTIONS: readonly { value: GroupBy; label: string }[] = [
   { value: 'none', label: 'No groups' },
   { value: 'sex', label: 'By sex' },
   { value: 'taxon', label: 'By species' },
+  { value: 'group', label: 'By group' },
+  { value: 'lifeStage', label: 'By life stage' },
+  { value: 'condition', label: 'By condition' },
 ];
 
 export const SORT_OPTIONS: readonly { value: SortBy; label: string }[] = [
@@ -34,10 +38,11 @@ export function buildLegend(
   const compare = comparator(details, sortBy);
   const sorted = [...animals].sort(compare);
   if (groupBy === 'none') return [{ key: '', label: '', animals: sorted }];
+  const category: Category = groupBy;
 
   const groups = new Map<string, string[]>();
   for (const animal of sorted) {
-    const key = groupKey(details.get(animal), groupBy);
+    const key = categoryOf(details.get(animal), category);
     const members = groups.get(key);
     if (members) members.push(animal);
     else groups.set(key, [animal]);
@@ -45,21 +50,20 @@ export function buildLegend(
 
   const keys = [...groups.keys()].sort((a, b) => {
     if (groupBy === 'sex') return SEX_ORDER.indexOf(a) - SEX_ORDER.indexOf(b);
-    if (a === 'unknown') return 1;
-    if (b === 'unknown') return -1;
+    if (a === UNKNOWN) return 1;
+    if (b === UNKNOWN) return -1;
     return a.localeCompare(b);
   });
-  return keys.map(key => ({ key, label: groupLabel(key, groupBy), animals: groups.get(key)! }));
+  return keys.map(key => ({ key, label: groupLabel(key, category), animals: groups.get(key)! }));
 }
 
-function groupKey(animal: Animal | undefined, groupBy: GroupBy): string {
-  if (groupBy === 'sex') return normalizeSex(animal?.sex);
-  return animal?.taxon ?? 'unknown';
-}
+const UNKNOWN_LABELS: Readonly<Record<Category, string>> = {
+  sex: 'Unknown sex', taxon: 'Unknown species', group: 'No group', lifeStage: 'Unknown life stage', condition: 'Unknown condition',
+};
 
-function groupLabel(key: string, groupBy: GroupBy): string {
-  if (key === 'unknown') return groupBy === 'sex' ? 'Unknown sex' : 'Unknown species';
-  return groupBy === 'sex' ? key[0].toUpperCase() + key.slice(1) : key;
+function groupLabel(key: string, groupBy: Category): string {
+  if (key === UNKNOWN) return UNKNOWN_LABELS[groupBy];
+  return groupBy === 'taxon' || groupBy === 'group' ? key : titled(key);
 }
 
 function comparator(details: ReadonlyMap<string, Animal>, sortBy: SortBy): (a: string, b: string) => number {

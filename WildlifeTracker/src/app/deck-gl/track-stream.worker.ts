@@ -132,16 +132,19 @@ function parseChunk(message: unknown[]): TrackChunk {
 
 function parseSegment(feature: unknown[]): TrackSegment {
   const geometry = feature[1] as unknown[];
-  const properties = feature[2] as number[];
+  const properties = feature[2] as (number | null)[];
 
   return {
     type: 'Feature',
     geometry: { type: 'LineString', coordinates: geometry[1] as number[][] },
     properties: {
-      sourceTimestamp: properties[0],
-      destinationTimestamp: properties[1],
-      distanceKm: properties[2],
-      distanceTravelledKm: properties[3],
+      sourceTimestamp: properties[0] as number,
+      destinationTimestamp: properties[1] as number,
+      distanceKm: properties[2] as number,
+      distanceTravelledKm: properties[3] as number,
+      // Null when the study doesn't record them; a number so the binary conversion keeps the column.
+      altitudeM: properties[4] ?? NaN,
+      groundSpeedMs: properties[5] ?? NaN,
     },
   };
 }

@@ -96,8 +96,10 @@ export interface TrackSelection {
             <div class="flex items-center gap-2 p-3 text-xs text-muted-foreground"><hlm-spinner class="size-4" /> Loading animals</div>
           } @else if (loadState() === 'error') {
             <div class="flex flex-col items-start gap-2 p-3 text-xs text-destructive" role="alert">
-              <p>The animals of this study could not be loaded. Check your connection, or you may not have access to this study.</p>
-              <button hlmBtn type="button" variant="outline" size="sm" class="h-7" (click)="retry.emit()">Try again</button>
+              <p>{{ errorMessage() ?? 'The animals of this study could not be loaded. Try again.' }}</p>
+              @if (canRetry()) {
+                <button hlmBtn type="button" variant="outline" size="sm" class="h-7" (click)="retry.emit()">Try again</button>
+              }
             </div>
           } @else if (animals().length === 0) {
             <p class="p-3 text-xs text-muted-foreground">No animals to show.</p>
@@ -115,17 +117,24 @@ export interface TrackSelection {
         </div>
       </div>
 
-      @if (shownHere()) {
-        <!-- The line is always there (just invisible) so ticking a box doesn't make the panel jump. -->
-        <p class="-mb-1 text-xs text-muted-foreground" [class.invisible]="!dirty()" [attr.role]="dirty() ? 'status' : null">The map still shows the earlier selection.</p>
-      }
-      <button hlmBtn type="submit" class="h-8 w-full" [disabled]="!canSubmit() || unchanged()">{{ unchanged() ? 'Up to date' : shownHere() ? 'Update map' : 'Show on map' }}</button>
+      <!-- Pinned to the bottom of the panel's scroll area so the button is in view however long the list of animals is. -->
+      <div class="sticky -bottom-3 z-10 -mx-3 -mb-3 flex flex-col gap-1.5 border-t bg-card px-3 pt-2 pb-3">
+        @if (shownHere()) {
+          <!-- The line is always there (just invisible) so ticking a box doesn't make the panel jump. -->
+          <p class="text-xs text-muted-foreground" [class.invisible]="!dirty()" [attr.role]="dirty() ? 'status' : null">The map still shows the earlier selection.</p>
+        }
+        <button hlmBtn type="submit" class="h-8 w-full" [disabled]="!canSubmit() || unchanged()">{{ unchanged() ? 'Up to date' : shownHere() ? 'Update map' : 'Show on map' }}</button>
+      </div>
     </form>
   `,
 })
 export class IndividualSelectionFormComponent {
   readonly animals = input.required<readonly Animal[]>();
   readonly loadState = input.required<LoadState>();
+  /** Why the animals could not be loaded, when they could not. */
+  readonly errorMessage = input<string | null>(null);
+  /** False when trying again is pointless (no access). */
+  readonly canRetry = input(true);
   /** The location sensors of the study. The first one is chosen whenever this changes. */
   readonly sensors = input.required<readonly string[]>();
   /** The study the animals belong to. What is ticked is remembered under it. */

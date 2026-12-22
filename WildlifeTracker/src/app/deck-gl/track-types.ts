@@ -8,6 +8,10 @@ export interface TrackSegmentProperties {
   destinationTimestamp: bigint | number;
   distanceKm: number;
   distanceTravelledKm: number;
+  /** Metres, NaN when the study does not record it. */
+  altitudeM: number;
+  /** The tag's own ground speed in metres per second, NaN when not recorded. */
+  groundSpeedMs: number;
 }
 
 export type TrackSegment = GeoJSON.Feature<GeoJSON.LineString, TrackSegmentProperties>;
@@ -64,6 +68,9 @@ export interface SegmentDetailsMessage {
   destinationTimestamps: TransferableAttribute;
   distanceKm: TransferableAttribute;
   distanceTravelledKm: TransferableAttribute;
+  /** Left out when no segment of the chunk has a value. */
+  altitudeM?: TransferableAttribute;
+  groundSpeedMs?: TransferableAttribute;
 }
 
 /** The same numbers once they are back on the main thread. */
@@ -72,6 +79,8 @@ export interface SegmentDetails {
   destinationTimestamps: Float64Array;
   distanceKm: Float64Array;
   distanceTravelledKm: Float64Array;
+  altitudeM?: Float64Array;
+  groundSpeedMs?: Float64Array;
 }
 
 /** Rendering input for the arc and line layers. */

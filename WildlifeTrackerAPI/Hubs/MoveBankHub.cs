@@ -84,8 +84,8 @@ namespace WildlifeTrackerAPI.Hubs
             }
 
             logger.LogInformation(
-                "Streaming events for study {StudyId} ({Count} individuals).",
-                request.StudyId, request.LocalIdentifiers!.Count);
+                "Streaming events for study {StudyId} ({Count}).",
+                request.StudyId, request.AllIndividuals ? "all individuals" : $"{request.LocalIdentifiers!.Count} individuals");
 
             var isAdmin = Context.User?.IsInRole(RoleNames.Administrator) ?? false;
             if (!await moveBankService.CanAccessStudyAsync(request.StudyId, isAdmin))
@@ -94,7 +94,8 @@ namespace WildlifeTrackerAPI.Hubs
             }
 
             // TODO: Decide if this http call still needs to be made if all requested individuals are cached.
-            var response = await moveBankClient.RequestEvents(request);
+            var extras = await moveBankService.GetOptionalEventAttributesAsync(request.StudyId);
+            var response = await moveBankClient.RequestEvents(request, extras);
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var streamReader = new StreamReader(stream, Encoding.UTF8);

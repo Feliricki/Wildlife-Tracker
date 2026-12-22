@@ -4,7 +4,7 @@ import type { ColorOf } from './color-by';
 import type { TimeWindow } from './time-filter';
 import type { EventPoint } from './track-types';
 
-export type MarkerKind = 'start' | 'end' | 'death';
+export type MarkerKind = 'start' | 'end' | 'death' | 'birth' | 'tagged';
 
 /** A place worth marking on an animal's track. */
 export interface Marker {
@@ -19,9 +19,17 @@ export interface Marker {
 export interface Mortality {
   ms: number;
   type?: string;
+  /** Where it died, when the study says; otherwise the last fix before the date stands in. */
+  place?: [longitude: number, latitude: number];
 }
 
-export const MARKER_IDS = { start: 'marker-start', end: 'marker-end', death: 'marker-death' } as const;
+/** Where an animal was born or hatched, and where it was tagged, when Movebank says. */
+export interface Origin {
+  birth?: [longitude: number, latitude: number];
+  tagged?: [longitude: number, latitude: number];
+}
+
+export const MARKER_IDS = { start: 'marker-start', end: 'marker-end', death: 'marker-death', birth: 'marker-birth', tagged: 'marker-tagged' } as const;
 
 interface Ends {
   first: EventPoint;
@@ -32,7 +40,7 @@ interface Ends {
 
 /**
  * The first and last event of every animal that is shown (inside the window), and where each one that died was last seen.
- * Movebank gives the date of a death but not the place, so the place is the last fix on or before that date.
+ * Movebank gives the date of a death and, in some studies, the place; without it the place is the last fix on or before that date.
  * A death replaces the end marker unless the tag went on reporting afterwards.
  */
 export function computeMarkers(
@@ -40,6 +48,7 @@ export function computeMarkers(
   hidden: ReadonlySet<string>,
   window: TimeWindow | null,
   mortality: ReadonlyMap<string, Mortality>,
+  origins: ReadonlyMap<string, Origin> = new Map(),
 ): Marker[] {
   const ends = new Map<string, Ends>();
   for (const point of points) {
@@ -64,10 +73,15 @@ export function computeMarkers(
   const markers: Marker[] = [];
   for (const [individual, { first, last, beforeDeath }] of ends) {
     const death = mortality.get(individual);
-    const died = death !== undefined && beforeDeath !== undefined && (window === null || (death.ms >= window[0] && death.ms <= window[1]));
+    const died = death !== undefined && (beforeDeath !== undefined || death.place !== undefined) && (window === null || (death.ms >= window[0] && death.ms <= window[1]));
     if (first !== last) markers.push({ individual, kind: 'start', position: first.location, timestamp: first.timestamp });
-    if (died) markers.push({ individual, kind: 'death', position: beforeDeath.location, timestamp: death.ms, detail: death.type });
+    if (died) markers.push({ individual, kind: 'death', position: death.place ?? beforeDeath!.location, timestamp: death.ms, detail: death.type });
     if (!died || last.timestamp > death.ms) markers.push({ individual, kind: 'end', position: last.location, timestamp: last.timestamp });
+
+    // Places that don't belong to a moment of the track: they stay whatever the window says, and appear from the start of playback.
+    const origin = origins.get(individual);
+    if (origin?.birth) markers.push({ individual, kind: 'birth', position: origin.birth, timestamp: -Infinity });
+    if (origin?.tagged) markers.push({ individual, kind: 'tagged', position: origin.tagged, timestamp: -Infinity });
   }
   return markers;
 }
@@ -111,22 +125,26 @@ export function createMarkerLayers(markers: readonly Marker[], colorOf: ColorOf)
     },
     getLineColor: [255, 255, 255, 240],
   }));
-  layers.push(new TextLayer<Marker>({
-    id: MARKER_IDS.death,
-    data: of('death'),
+  const glyph = (id: string, kind: MarkerKind, text: string, size: number) => new TextLayer<Marker>({
+    id,
+    data: of(kind),
     pickable: true,
     getPosition: marker => marker.position,
-    getText: () => '✕',
-    getSize: 20,
+    getText: () => text,
+    getSize: size,
     sizeUnits: 'pixels',
     getColor: [255, 255, 255, 255],
     fontWeight: 700,
     outlineWidth: 4,
     outlineColor: [0, 0, 0, 220],
     fontSettings: { sdf: true },
-    characterSet: ['✕'],
+    characterSet: [text],
     getTextAnchor: 'middle',
     getAlignmentBaseline: 'center',
-  }));
+  });
+  // A cross where it died, a star where it was born, a diamond where it was tagged: shapes, so they don't rely on color.
+  layers.push(glyph(MARKER_IDS.death, 'death', '✕', 20));
+  layers.push(glyph(MARKER_IDS.birth, 'birth', '★', 18));
+  layers.push(glyph(MARKER_IDS.tagged, 'tagged', '◆', 14));
   return layers;
 }

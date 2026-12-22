@@ -7,6 +7,12 @@ namespace WildlifeTrackerAPI.DTO
     [Delimiter(",")]
     public class DeploymentRecord
     {
+        // Ties the deployment to an animal. Movebank leaves it out of the default columns (verified on live data), so the
+        // service asks for it by name; if it is missing the deployment can't be matched to an individual and is ignored.
+        [Optional]
+        [Name("individual_id")]
+        public long? IndividualId { get; set; }
+
         [Optional]
         [Name("animal_life_stage")]
         public string? AnimalLifeStage { get; set; }
@@ -66,7 +72,7 @@ namespace WildlifeTrackerAPI.DTO
         [Name("duty_cycle")]
         public string? DutyCycle { get; set; }
 
-        [Required]
+        [Optional]
         [Name("id")]
         public long Id { get; set; }
 
@@ -82,25 +88,25 @@ namespace WildlifeTrackerAPI.DTO
         [Name("outlier_comments")]
         public string? OutlierComments { get; set; }
 
-        [Required]
+        [Optional]
         [Name("study_site")]
         public string? StudySite { get; set; }
 
-        [Required]
+        [Optional]
         [TypeConverter(typeof(DateTimeConverter))]
         [Name("timestamp_start")]
         public DateTime? TimestampStart { get; set; }
 
-        [Required]
+        [Optional]
         [TypeConverter(typeof(DateTimeConverter))]
         [Name("timestamp_end")]
         public DateTime? TimestampEnd { get; set; }
 
-        [Required]
+        [Optional]
         [Name("number_of_events")]
         public int NumberOfEvents { get; set; } = 0;
 
-        [Required]
+        [Optional]
         [Name("sensor_type_ids")]
         public string SensorTypeIds { get; set; } = string.Empty;
     }

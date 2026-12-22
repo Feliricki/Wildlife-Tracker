@@ -42,7 +42,7 @@ public static class TrackBuilder
                 throw new InvalidOperationException("Record had null fields");
             }
 
-            var current = ToLocation(record.Timestamp.Value, record.LocationLat.Value, record.LocationLong.Value);
+            var current = ToLocation(record);
             if (previous is not null)
             {
                 var distanceKm = GeoMath.Haversine(
@@ -67,10 +67,14 @@ public static class TrackBuilder
         Properties = properties,
     };
 
-    private static LocationJsonDTO ToLocation(DateTime timestamp, float latitude, float longitude) => new()
+    private static LocationJsonDTO ToLocation(EventRecord record) => new()
     {
-        LocationLat = latitude,
-        LocationLong = longitude,
-        Timestamp = new DateTimeOffset(timestamp).ToUnixTimeMilliseconds(),
+        LocationLat = record.LocationLat!.Value,
+        LocationLong = record.LocationLong!.Value,
+        Timestamp = new DateTimeOffset(record.Timestamp!.Value).ToUnixTimeMilliseconds(),
+        AltitudeM = Finite(record.HeightAboveEllipsoid ?? record.HeightAboveMsl),
+        GroundSpeedMs = Finite(record.GroundSpeed),
     };
+
+    private static double? Finite(double? value) => value is { } v && double.IsFinite(v) ? v : null;
 }

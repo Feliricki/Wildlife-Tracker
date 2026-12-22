@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Animal } from './animal';
-import { ANIMALS_MAX_AGE_MS, cacheAnimals, readCachedAnimals, readSelection, stillThere, writeSelection } from './study-cache';
+import { ANIMALS_MAX_AGE_MS, cacheAnimals, cachePage, pageKey, readPage, savedAgo, readCachedAnimals, readSelection, stillThere, writeSelection } from './study-cache';
 import { requestKey, selectionKey } from './track-request';
 
 const animal = (id: string): Animal => ({ localIdentifier: id, kind: 'individual', sex: 'f', startMs: 5 });
@@ -33,16 +33,16 @@ describe('study cache', () => {
   });
 
   it('survives storage that was edited or broken', () => {
-    localStorage.setItem('wt.animals', '{"7":{"savedAt":"yesterday","animals":3}}');
+    localStorage.setItem('wt.animals2', '{"7":{"savedAt":"yesterday","animals":3}}');
     localStorage.setItem('wt.selections', '[1,2]');
     expect(readCachedAnimals(7)).toBeNull();
     expect(readSelection(7)).toBeNull();
-    localStorage.setItem('wt.animals', 'not json');
+    localStorage.setItem('wt.animals2', 'not json');
     expect(readCachedAnimals(7)).toBeNull();
   });
 
   it('drops entries that are not animals', () => {
-    localStorage.setItem('wt.animals', JSON.stringify({ 7: { savedAt: 1, animals: [animal('a'), 5, null, { x: 1 }] } }));
+    localStorage.setItem('wt.animals2', JSON.stringify({ 7: { savedAt: 1, animals: [animal('a'), 5, null, { x: 1 }] } }));
     expect(readCachedAnimals(7, 2)).toEqual([animal('a')]);
   });
 
@@ -87,5 +87,41 @@ describe('request keys', () => {
       Options: { EventProfile: 'EURING_01' as const, TimestampStart: 1, TimestampEnd: 2 },
     };
     expect(requestKey(request)).toBe(selectionKey(7n, base));
+  });
+});
+
+
+describe('saved pages of the study list', () => {
+  beforeEach(() => localStorage.clear());
+  const key = pageKey({ pageIndex: 0, pageSize: 20, sortOrder: 'asc', query: 'goose' });
+
+  it('gives back the page as it was received, however old', () => {
+    cachePage(key, { data: [{ id: 1, name: 'A' }], totalCount: 1, pageIndex: 0, pageSize: 20 }, 1000);
+    expect(readPage(key)).toEqual({ savedAt: 1000, data: [{ id: 1, name: 'A' }], totalCount: 1, pageIndex: 0, pageSize: 20 });
+  });
+
+  it('does not mix up different questions', () => {
+    cachePage(key, { data: [], totalCount: 0, pageIndex: 0, pageSize: 20 }, 1);
+    expect(readPage(pageKey({ pageIndex: 0, pageSize: 20, sortOrder: 'asc', query: 'goose', taxon: 'Anser' }))).toBeNull();
+    expect(readPage(pageKey({ pageIndex: 1, pageSize: 20, sortOrder: 'asc', query: 'goose' }))).toBeNull();
+  });
+
+  it('keeps only the most recent pages', () => {
+    for (let i = 0; i < 9; i++) cachePage(pageKey({ pageIndex: i, pageSize: 20, sortOrder: 'asc', query: '' }), { data: [], totalCount: 0, pageIndex: i, pageSize: 20 }, i + 1);
+    expect(readPage(pageKey({ pageIndex: 0, pageSize: 20, sortOrder: 'asc', query: '' }))).toBeNull();
+    expect(readPage(pageKey({ pageIndex: 8, pageSize: 20, sortOrder: 'asc', query: '' }))).not.toBeNull();
+  });
+
+  it('ignores damaged entries', () => {
+    localStorage.setItem('wt.studypages', JSON.stringify({ [key]: { savedAt: 'x', data: 5 } }));
+    expect(readPage(key)).toBeNull();
+  });
+
+  it('says how old a saved page is', () => {
+    const now = 10 * 86_400_000;
+    expect(savedAgo(now - 20_000, now)).toBe('just now');
+    expect(savedAgo(now - 60_000, now)).toBe('1 minute ago');
+    expect(savedAgo(now - 5 * 3_600_000, now)).toBe('5 hours ago');
+    expect(savedAgo(now - 3 * 86_400_000, now)).toBe('3 days ago');
   });
 });

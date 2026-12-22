@@ -24,6 +24,8 @@ public class FakeMoveBankHandler : HttpMessageHandler
         {
             "json" or "json-auth" => EntityJson(entity, study),
             "direct-read" when entity == "event" => EventCsv(query, study, cancellationToken),
+            "direct-read" when entity == "study_attribute" => StudyAttributeCsv(study),
+            "direct-read" => EntityJson(entity, study),
             _ => null,
         };
 
@@ -54,11 +56,33 @@ public class FakeMoveBankHandler : HttpMessageHandler
                     TimeStampStart = study.StartOf(animal).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
                     TimeStampEnd = study.EndOf(animal).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
                     NumberOfEvents = animal.FixCount,
+                    NumberOfDeployments = animal.Id % 6 == 0 ? 2 : 1,
                     // A few animals die: some on their last day, some midway while the tag keeps reporting.
                     MortalityDate = animal.Id % 5 == 0 ? study.EndOf(animal).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
                         : animal.Id % 7 == 0 ? (study.StartOf(animal) + (study.EndOf(animal) - study.StartOf(animal)) * 0.6).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
                         : null,
+                    // Only some studies record where; the rest leave it to the last fix before the date.
+                    MortalityLatitude = animal.Id % 5 == 0 && study.Id % 2 == 0 ? (study.Route[^1].Latitude + 0.02).ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
+                    MortalityLongitude = animal.Id % 5 == 0 && study.Id % 2 == 0 ? (study.Route[^1].Longitude + 0.02).ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
                     MortalityType = animal.Id % 5 == 0 ? "predation" : animal.Id % 7 == 0 ? "disease" : null,
+                    // Like the real thing, most of these are missing for some animals and for some studies altogether.
+                    GroupId = animal.Id % 3 == 0 ? null : animal.Id % 2 == 0 ? "Flock A" : "Flock B",
+                    BirthHatchLatitude = animal.Id % 4 == 0 ? null : (study.Route[0].Latitude + 0.05).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    BirthHatchLongitude = animal.Id % 4 == 0 ? null : (study.Route[0].Longitude - 0.05).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                })
+                .ToArray<object>() ?? [],
+            "deployment" => study?.Animals
+                .Select(animal => new DeploymentJsonDTO
+                {
+                    Id = animal.Id * 10,
+                    IndividualId = animal.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    LocalIdentifier = $"{animal.Name}-{animal.TagName}",
+                    AnimalLifeStage = animal.Id % 5 == 0 ? null : (animal.Id % 3 == 0 ? "juvenile" : animal.Id % 3 == 1 ? "adult" : "subadult"),
+                    AnimalReproductiveCondition = animal.Id % 2 == 0 ? "breeding" : animal.Id % 7 == 0 ? null : "non-breeding",
+                    AnimalMass = (20 + animal.Id % 9).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    DeployOnLatitude = (study.Route[0].Latitude + 0.01 * (animal.Id % 4)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    DeployOnLongitude = (study.Route[0].Longitude + 0.01 * (animal.Id % 3)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    DeployOnTimestamp = study.StartOf(animal).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
                 })
                 .ToArray<object>() ?? [],
             "tag" => study?.Animals
@@ -71,6 +95,14 @@ public class FakeMoveBankHandler : HttpMessageHandler
             ? null
             : new StringContent(JsonSerializer.Serialize(entities), Encoding.UTF8, "application/json");
     }
+
+    /// <summary>Some dummy studies record the tag's speed and altitude, the others don't, like real ones.</summary>
+    private static bool RecordsMotion(DummyStudy? study) => study is not null && study.Id % 2 == 1;
+
+    private static HttpContent StudyAttributeCsv(DummyStudy? study) =>
+        new StringContent(RecordsMotion(study)
+            ? "id,name,short_name\n1,Timestamp,timestamp\n2,Ground speed,ground_speed\n3,Height above ellipsoid,height_above_ellipsoid\n"
+            : "id,name,short_name\n1,Timestamp,timestamp\n", Encoding.UTF8, "text/csv");
 
     private static HttpContent EventCsv(
         Dictionary<string, StringValues> query,
@@ -92,6 +124,12 @@ public class FakeMoveBankHandler : HttpMessageHandler
             csv.WriteField("location_long");
             csv.WriteField("location_lat");
             csv.WriteField("individual_taxon_canonical_name");
+            var motion = RecordsMotion(study) && (Value(query, "attributes")?.Contains("height_above_ellipsoid") ?? false);
+            if (motion)
+            {
+                csv.WriteField("ground_speed");
+                csv.WriteField("height_above_ellipsoid");
+            }
             csv.NextRecord();
 
             foreach (var animal in study?.Animals ?? [])
@@ -102,14 +140,22 @@ public class FakeMoveBankHandler : HttpMessageHandler
                 var fixes = EventReduction.Apply(profile, TrackGenerator.Generate(study!, animal).ToList());
                 if (maxEvents is { } limit) fixes = fixes.TakeLast(limit);
 
+                var row = 0;
                 foreach (var fix in fixes)
                 {
+                    row++;
                     csv.WriteField(animal.Name);
                     csv.WriteField(animal.TagName);
                     csv.WriteField(fix.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture));
                     csv.WriteField(fix.Position.Longitude.ToString("F5", CultureInfo.InvariantCulture));
                     csv.WriteField(fix.Position.Latitude.ToString("F5", CultureInfo.InvariantCulture));
                     csv.WriteField(study!.Taxon);
+                    if (motion)
+                    {
+                        // Smooth, repeatable values: speed swings between walking and flight pace, altitude climbs and falls.
+                        csv.WriteField((8 + 7 * Math.Sin(row / 9.0 + animal.Id)).ToString("F2", CultureInfo.InvariantCulture));
+                        csv.WriteField((900 + 800 * Math.Sin(row / 15.0 + animal.Id)).ToString("F1", CultureInfo.InvariantCulture));
+                    }
                     csv.NextRecord();
                 }
             }

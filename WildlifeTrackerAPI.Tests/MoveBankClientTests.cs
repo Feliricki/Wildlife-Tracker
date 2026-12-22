@@ -58,4 +58,34 @@ public class MoveBankClientTests
         Assert.Contains("event_reduction_profile=EURING_02", query);
         Assert.Contains("individual_local_identifier=a", query);
     }
+
+    [Fact]
+    public async Task ExtraAttributesAreAskedForAfterTheBasicOnes()
+    {
+        var handler = new RecordingHandler();
+        var client = new MoveBankClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://movebank.test/") }, new NoToken(), NullLogger<MoveBankClient>.Instance);
+
+        await client.RequestEvents(
+            new TrackRequest { StudyId = 1, LocalIdentifiers = ["a"], Options = new TrackOptions { EventProfile = "EURING_01" } },
+            ["ground_speed", "height_above_ellipsoid"]);
+
+        var query = Uri.UnescapeDataString(handler.Requested!.Query);
+        Assert.Contains("individual_taxon_canonical_name,ground_speed,height_above_ellipsoid", query);
+    }
+
+    [Fact]
+    public async Task EveryAnimalIsRequestedWithoutNamingAny()
+    {
+        var handler = new RecordingHandler();
+        var client = new MoveBankClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://movebank.test/") }, new NoToken(), NullLogger<MoveBankClient>.Instance);
+
+        await client.RequestEvents(new TrackRequest
+        {
+            StudyId = 1, AllIndividuals = true, LocalIdentifiers = ["a", "b"], Options = new TrackOptions { EventProfile = "EURING_01" },
+        });
+
+        Assert.DoesNotContain("individual_local_identifier=", handler.Requested!.Query);
+    }
 }

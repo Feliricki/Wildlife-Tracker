@@ -82,6 +82,18 @@ public class TrackRequestValidationTests
     }
 
     [Fact]
+    public void EveryAnimalNeedsNoListAndHasNoLimit()
+    {
+        var request = Valid();
+        request.AllIndividuals = true;
+        request.LocalIdentifiers = [.. Enumerable.Range(0, TrackRequestValidatorAttribute.MaxIndividuals * 5).Select(i => $"animal-{i}")];
+        Assert.Null(TrackRequestValidatorAttribute.Validate(request));
+
+        request.LocalIdentifiers = null;
+        Assert.Null(TrackRequestValidatorAttribute.Validate(request));
+    }
+
+    [Fact]
     public void ThePermittedNumberOfIndividualsIsAccepted()
     {
         var request = Valid();

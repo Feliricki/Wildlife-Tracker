@@ -14,6 +14,12 @@ public class TrackRequest
     public long StudyId { get; set; }
     [JsonPropertyName(name: "localIdentifiers")]
     public List<string>? LocalIdentifiers { get; set; } = null;
+    /// <summary>
+    /// Every animal of the study is wanted. Movebank returns all of them when no individual is named, so the names are
+    /// left out of the upstream query: shorter, and not subject to <see cref="Attributes.TrackRequestValidatorAttribute.MaxIndividuals"/>.
+    /// </summary>
+    [JsonPropertyName(name: "allIndividuals")]
+    public bool AllIndividuals { get; set; }
     [JsonPropertyName(name: "sensorType")] public string? SensorType { get; set; } = null;
 
     [JsonPropertyName(name: "geometryType")]

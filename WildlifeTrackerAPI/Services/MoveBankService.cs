@@ -23,11 +23,15 @@ namespace WildlifeTrackerAPI.Services
 {
     public interface IMoveBankService
     {
-        Task<PagedResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin);
+        Task<PagedResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin, string? taxon = null, string? sensor = null);
+        /// <summary>The species and sensors the studies a user may see have, with how many studies each is in, for the filters of the study list.</summary>
+        Task<StudyFacets> GetStudyFacetsAsync(bool isUserAdmin);
         Task<StudyDTO?> GetStudyAsync(long studyId, bool isUserAdmin);
         Task<bool> CanAccessStudyAsync(long studyId, bool isUserAdmin);
         Task<object> GetAllStudiesAsync(bool isUserAdmin, bool geojsonFormat);
         Task<string> GetJsonDataAsync(string entityType, long studyId, string sortOrder, bool isUserAdmin);
+        /// <summary>The optional event columns (speed, altitude) this study records, to be asked for with its events. Empty when unknown.</summary>
+        Task<IReadOnlyCollection<string>> GetOptionalEventAttributesAsync(long studyId);
     }
     public class MoveBankService : IMoveBankService
     {
@@ -100,9 +104,9 @@ namespace WildlifeTrackerAPI.Services
             });
         }
 
-        public async Task<PagedResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin)
+        public async Task<PagedResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin, string? taxon = null, string? sensor = null)
         {
-            var cacheKey = $"GetStudies:{isUserAdmin}-{pageIndex}-{pageSize}-{sortColumn}-{sortOrder}-{filterColumn}-{filterQuery}";
+            var cacheKey = $"GetStudies:{isUserAdmin}-{pageIndex}-{pageSize}-{sortColumn}-{sortOrder}-{filterColumn}-{filterQuery}-{taxon}-{sensor}";
 
             return await _cachingService.GetOrCreateAsync(cacheKey, async () =>
             {
@@ -113,6 +117,10 @@ namespace WildlifeTrackerAPI.Services
                 {
                     query = query.Where(StudyLicensePolicy.IsOpen);
                 }
+
+                // Both are literal pieces of the comma-separated lists the studies carry ("Aquila chrysaetos,Aquila heliaca").
+                if (!string.IsNullOrWhiteSpace(taxon)) query = query.Where(s => s.TaxonIds.Contains(taxon));
+                if (!string.IsNullOrWhiteSpace(sensor)) query = query.Where(s => s.SensorTypeIds.Contains(sensor));
 
                 var dtoQuery = query.ProjectToType<StudyDTO>();
 
@@ -125,6 +133,21 @@ namespace WildlifeTrackerAPI.Services
                     filterColumn,
                     filterQuery);
             });
+        }
+
+        public async Task<StudyFacets> GetStudyFacetsAsync(bool isUserAdmin)
+        {
+            return await _cachingService.GetOrCreateAsync($"StudyFacets:{isUserAdmin}", async () =>
+            {
+                var query = _studyRepository.GetStudiesQuery().Where(s => s.IHaveDownloadAccess);
+                if (!isUserAdmin)
+                {
+                    query = query.Where(StudyLicensePolicy.IsOpen);
+                }
+
+                var rows = await query.Select(s => new { s.TaxonIds, s.SensorTypeIds }).ToListAsync();
+                return StudyFacets.From(rows.Select(row => (row.TaxonIds, row.SensorTypeIds)));
+            }, TimeSpan.FromHours(6));
         }
 
         // This method retrieves entity data from MoveBank API and returns it as JSON
@@ -145,28 +168,72 @@ namespace WildlifeTrackerAPI.Services
             return ParseResponseContent(entityType, responseContent);
         }
 
+        public async Task<IReadOnlyCollection<string>> GetOptionalEventAttributesAsync(long studyId)
+        {
+            return await _cachingService.GetOrCreateAsync($"EventAttributes:{studyId}", async () =>
+            {
+                try
+                {
+                    var available = await _client.StudyAttributes(studyId);
+                    // One altitude is enough, and the ellipsoid one is the better of the two.
+                    var wanted = MoveBankClient.OptionalEventAttributes.Where(available.Contains).ToList();
+                    if (wanted.Contains("height_above_ellipsoid")) wanted.Remove("height_above_msl");
+                    return (IReadOnlyCollection<string>)wanted;
+                }
+                catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or CsvHelper.CsvHelperException)
+                {
+                    // Not knowing is not a reason to fail the events: they simply come without the extras.
+                    return Array.Empty<string>();
+                }
+            }, TimeSpan.FromHours(6));
+        }
+
+        private const string DeploymentAttributes =
+            "id,individual_id,tag_id,local_identifier,animal_life_stage,animal_reproductive_condition,animal_mass,capture_latitude,capture_longitude,deploy_on_latitude,deploy_on_longitude,deploy_on_timestamp";
+
         private async Task<byte[]> GetResponseContentAsync(string entityType, long studyId, bool isUserAdmin)
         {
             var parameters = new Dictionary<string, string?>();
 
-            // Try JSON request first
-            var response = await _client.JsonRequest(studyId, entityType.ToLower(), parameters, isUserAdmin);
-            var responseContentArray = await response.Content.ReadAsByteArrayAsync();
-            if (responseContentArray.Length > 0)
+            // Deployments are only offered by the direct service. Asking the JSON one would fail, not come back empty.
+            if (entityType.Equals("deployment", StringComparison.OrdinalIgnoreCase))
             {
-                return responseContentArray;
+                // The default columns leave out the animal's id, which is the only reliable way to tell whose deployment this is.
+                // Ask for it by name; if Movebank refuses the list, fall back to the default columns.
+                try
+                {
+                    var withIds = new Dictionary<string, string?> { ["attributes"] = DeploymentAttributes };
+                    var named = await _client.DirectRequest("deployment", studyId, withIds);
+                    var namedBytes = await named.Content.ReadAsByteArrayAsync();
+                    if (namedBytes.Length > 0) return namedBytes;
+                }
+                catch (HttpRequestException)
+                {
+                }
+
+                var direct = await _client.DirectRequest("deployment", studyId, parameters);
+                var bytes = await direct.Content.ReadAsByteArrayAsync();
+                return bytes.Length > 0 ? bytes : throw new UnauthorizedAccessException("Did not receive valid response from external API");
             }
 
-            // Fallback to direct request if JSON request fails or returns empty content
-            response = await _client.DirectRequest(entityType.ToLower(), studyId, parameters);
-
-            var contentArray = await response.Content.ReadAsByteArrayAsync();
-            if (contentArray.Length == 0)
+            // The direct (CSV) service is the one that works for every study; the JSON one rarely does.
+            // The JSON service is only worth a second request for administrators, who have access it cannot get otherwise.
+            var contentArray = await TryDirectAsync(entityType, studyId, parameters);
+            if (contentArray.Length == 0 && isUserAdmin)
             {
-                throw new UnauthorizedAccessException("Did not receive valid response from external API");
+                var json = await _client.JsonRequest(studyId, entityType.ToLower(), parameters, isUserAdmin);
+                contentArray = await json.Content.ReadAsByteArrayAsync();
             }
 
-            return contentArray;
+            return contentArray.Length > 0
+                ? contentArray
+                : throw new UnauthorizedAccessException("Did not receive valid response from external API");
+        }
+
+        private async Task<byte[]> TryDirectAsync(string entityType, long studyId, Dictionary<string, string?> parameters)
+        {
+            var response = await _client.DirectRequest(entityType.ToLower(), studyId, parameters);
+            return await response.Content.ReadAsByteArrayAsync();
         }
 
         private static object ParseResponseContent(string entityType, byte[] content) =>
@@ -175,6 +242,7 @@ namespace WildlifeTrackerAPI.Services
                 "study" => ParseEntities<StudyJsonDTO, StudiesRecord>(content),
                 "individual" => ParseEntities<IndividualJsonDTO, IndividualRecord>(content),
                 "tag" => ParseEntities<TagJsonDTO, TagRecord>(content),
+                "deployment" => ParseEntities<DeploymentJsonDTO, DeploymentRecord>(content),
                 _ => throw new ArgumentException($"Unsupported entity type: {entityType}", nameof(entityType)),
             };
 
@@ -223,6 +291,10 @@ namespace WildlifeTrackerAPI.Services
                 List<IndividualJsonDTO> individuals => sortAscending
                     ? individuals.OrderBy(i => i.LocalIdentifier).Cast<object>().ToList()
                     : individuals.OrderByDescending(i => i.LocalIdentifier).Cast<object>().ToList(),
+
+                List<DeploymentJsonDTO> deployments => sortAscending
+                    ? deployments.OrderBy(d => d.Id).Cast<object>().ToList()
+                    : deployments.OrderByDescending(d => d.Id).Cast<object>().ToList(),
 
                 List<TagJsonDTO> tags => sortAscending
                     ? tags.OrderBy(t => t.LocalIdentifier).Cast<object>().ToList()

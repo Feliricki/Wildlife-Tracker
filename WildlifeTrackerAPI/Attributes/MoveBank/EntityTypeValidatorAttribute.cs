@@ -5,7 +5,7 @@ namespace WildlifeTrackerAPI.Attributes.MoveBank
     public class EntityTypeValidatorAttribute : ValidationAttribute
     {
         public string[] AllowedValues { get; set; } = new string[] { 
-            "study","individual", "tag", string.Empty };
+            "study","individual", "tag", "deployment", string.Empty };
 
         public EntityTypeValidatorAttribute(): base("Invalid entity type.") { }
 

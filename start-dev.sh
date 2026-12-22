@@ -6,7 +6,7 @@
 # Starts both the WildlifeTracker frontend and WildlifeTrackerAPI backend
 # - WildlifeTrackerAPI (.NET 10) on https://localhost:40443 and http://localhost:40080  
 # - WildlifeTracker (Angular 21) on https://localhost:4200 with SSL certificates
-# --dummy serves generated data: no MoveBank, AWS, SQL Server or secrets needed
+# default is generated data (no MoveBank, AWS, SQL Server or secrets); --real uses real MoveBank data
 # =============================================================================
 
 set -e  # Exit on any error
@@ -272,7 +272,7 @@ trap cleanup SIGINT SIGTERM SIGHUP
 BACKEND_ONLY=false
 FRONTEND_ONLY=false
 NO_WATCH=false
-DUMMY=false
+DUMMY=true
 LAUNCH_MODE=inline
 
 for arg in "$@"; do
@@ -287,6 +287,10 @@ for arg in "$@"; do
             ;;
         --no-watch)
             NO_WATCH=true
+            shift
+            ;;
+        --real)
+            DUMMY=false
             shift
             ;;
         --dummy)
@@ -307,7 +311,7 @@ for arg in "$@"; do
             print_color "  --backend-only   Start only the backend API" "$CYAN"
             print_color "  --frontend-only  Start only the frontend app" "$CYAN"
             print_color "  --no-watch       Start backend without file watching" "$CYAN"
-            print_color "  --dummy          Use generated data (no MoveBank, AWS, database or secrets)" "$CYAN"
+            print_color "  --real           Use real MoveBank data (needs MoveBank, AWS and database secrets); default is generated data" "$CYAN"
             print_color "  --tab            Run each service in its own new tab (iTerm2, Ghostty, Windows Terminal via WSL)" "$CYAN"
             print_color "  --window         Run each service in its own new window (also Terminal.app)" "$CYAN"
             print_color "  --help           Show this help message" "$CYAN"
@@ -320,10 +324,6 @@ for arg in "$@"; do
     esac
 done
 
-if [ "$DUMMY" = true ] && [ "$FRONTEND_ONLY" = true ]; then
-    print_color "❌ Error: --dummy configures the backend, so it can't be combined with --frontend-only." "$RED"
-    exit 1
-fi
 
 if [ "$LAUNCH_MODE" != inline ]; then
     TERMINAL_APP="$(detect_terminal)"

@@ -27,19 +27,23 @@ namespace WildlifeTrackerAPI.Attributes
                 return "Invalid object.";
             }
 
-            if (request.LocalIdentifiers is not { Count: > 0 })
+            // Asking for every animal names none upstream, so neither the list nor its size matters.
+            if (!request.AllIndividuals)
             {
-                return "No individual local identifier requested.";
-            }
+                if (request.LocalIdentifiers is not { Count: > 0 })
+                {
+                    return "No individual local identifier requested.";
+                }
 
-            if (request.LocalIdentifiers.Count > MaxIndividuals)
-            {
-                return $"At most {MaxIndividuals} individuals can be requested at once.";
-            }
+                if (request.LocalIdentifiers.Count > MaxIndividuals)
+                {
+                    return $"At most {MaxIndividuals} individuals can be requested at once.";
+                }
 
-            if (request.LocalIdentifiers.Any(string.IsNullOrWhiteSpace))
-            {
-                return "Individual local identifiers cannot be empty.";
+                if (request.LocalIdentifiers.Any(string.IsNullOrWhiteSpace))
+                {
+                    return "Individual local identifiers cannot be empty.";
+                }
             }
 
             if (request.GeometryType is not null && !GeometryTypes.Contains(request.GeometryType.ToLowerInvariant()))

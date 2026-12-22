@@ -14,6 +14,14 @@ namespace WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs
         [JsonPropertyName("location_lat")]
         public float LocationLat { get; set; }
         
+        /// <summary>Metres above the ellipsoid or sea level, when the study records it.</summary>
+        [JsonIgnore]
+        public double? AltitudeM { get; set; }
+
+        /// <summary>The tag's own ground speed in metres per second, when the study records it.</summary>
+        [JsonIgnore]
+        public double? GroundSpeedMs { get; set; }
+
         // public DateTime Date { get; set; }
 
         // // Optional fields
