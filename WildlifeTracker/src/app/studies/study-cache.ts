@@ -5,7 +5,8 @@ import { Animal } from './animal';
  * What the browser remembers about a study between visits, so reopening a page needs no request for its animals and
  * finds the same animals ticked. Both are kept for a limited number of studies, the least recently used going first.
  */
-const ANIMALS_KEY = 'wt.animals';
+// Version 2 added the fields of deployments and groups; lists saved before that lack them.
+const ANIMALS_KEY = 'wt.animals2';
 const SELECTIONS_KEY = 'wt.selections';
 const MAX_ANIMAL_LISTS = 8;
 const MAX_SELECTIONS = 30;

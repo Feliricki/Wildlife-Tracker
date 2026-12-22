@@ -33,16 +33,16 @@ describe('study cache', () => {
   });
 
   it('survives storage that was edited or broken', () => {
-    localStorage.setItem('wt.animals', '{"7":{"savedAt":"yesterday","animals":3}}');
+    localStorage.setItem('wt.animals2', '{"7":{"savedAt":"yesterday","animals":3}}');
     localStorage.setItem('wt.selections', '[1,2]');
     expect(readCachedAnimals(7)).toBeNull();
     expect(readSelection(7)).toBeNull();
-    localStorage.setItem('wt.animals', 'not json');
+    localStorage.setItem('wt.animals2', 'not json');
     expect(readCachedAnimals(7)).toBeNull();
   });
 
   it('drops entries that are not animals', () => {
-    localStorage.setItem('wt.animals', JSON.stringify({ 7: { savedAt: 1, animals: [animal('a'), 5, null, { x: 1 }] } }));
+    localStorage.setItem('wt.animals2', JSON.stringify({ 7: { savedAt: 1, animals: [animal('a'), 5, null, { x: 1 }] } }));
     expect(readCachedAnimals(7, 2)).toEqual([animal('a')]);
   });
 

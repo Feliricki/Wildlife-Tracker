@@ -1,9 +1,10 @@
 import type { Color } from '@deck.gl/core';
 import { Animal, normalizeSex } from '../studies/animal';
+import { Category, UNKNOWN as UNKNOWN_VALUE, categoryOf, valuesOf } from './animal-categories';
 import { ColorPair, colorsFor, pairOf } from './individual-colors';
 
 /** What the tracks are colored by. The first three give each animal one color; speed and month color every segment. */
-export type ColorBy = 'individual' | 'uniform' | 'sex' | 'taxon' | 'speed' | 'month';
+export type ColorBy = 'individual' | 'uniform' | 'sex' | 'taxon' | 'group' | 'lifeStage' | 'condition' | 'speed' | 'month';
 
 /** The color of "One color" until the user picks another. */
 export const DEFAULT_UNIFORM_COLOR: Color = [6, 182, 212, 255];
@@ -13,6 +14,9 @@ export const COLOR_BY_OPTIONS: readonly { value: ColorBy; label: string }[] = [
   { value: 'uniform', label: 'One color' },
   { value: 'sex', label: 'Sex' },
   { value: 'taxon', label: 'Species' },
+  { value: 'group', label: 'Group' },
+  { value: 'lifeStage', label: 'Life stage' },
+  { value: 'condition', label: 'Reproductive condition' },
   { value: 'speed', label: 'Speed' },
   { value: 'month', label: 'Month' },
 ];
@@ -34,6 +38,19 @@ const SEX_COLORS: Readonly<Record<'female' | 'male' | 'unknown', Rgb>> = {
 const TAXON_PALETTE: readonly Rgb[] = [
   [34, 197, 94], [139, 92, 246], [6, 182, 212], [101, 163, 13], [192, 38, 211], [20, 184, 166], [168, 85, 247], [132, 204, 22],
 ];
+
+/**
+ * For groups, life stages and conditions, which can be any number of values: the Okabe-Ito colors, chosen to stay apart for every
+ * common kind of color blindness. Past eight values the colors repeat.
+ */
+const CATEGORY_PALETTE: readonly Rgb[] = [
+  [230, 159, 0], [86, 180, 233], [0, 158, 115], [240, 228, 66], [0, 114, 178], [213, 94, 0], [204, 121, 167], [255, 255, 255],
+];
+
+/** The categories a color mode stands for, when it is one of them. */
+export function categoryOfMode(mode: ColorBy): Category | undefined {
+  return mode === 'group' || mode === 'lifeStage' || mode === 'condition' ? mode : undefined;
+}
 
 /** The gray of a segment whose speed or month isn't known. */
 const UNKNOWN: Rgb = [148, 163, 184];
@@ -97,6 +114,13 @@ export function makeColorResolver(
         const index = animal?.taxon ? taxa.indexOf(animal.taxon) : -1;
         return pairOf(index < 0 ? UNKNOWN : TAXON_PALETTE[index % TAXON_PALETTE.length]);
       }
+      case 'group':
+      case 'lifeStage':
+      case 'condition': {
+        const value = categoryOf(animal, mode);
+        const index = value === UNKNOWN_VALUE ? -1 : valuesOf(details, mode).indexOf(value);
+        return pairOf(index < 0 ? UNKNOWN : CATEGORY_PALETTE[index % CATEGORY_PALETTE.length]);
+      }
       default:
         return colorsFor(individual);
     }
@@ -114,6 +138,10 @@ export function groupKey(mode: ColorBy, details: ReadonlyMap<string, Animal>): {
   if (mode === 'taxon') {
     const taxa = [...new Set([...details.values()].map(animal => animal.taxon).filter((taxon): taxon is string => !!taxon))].sort();
     return taxa.map((label, index) => ({ label, color: TAXON_PALETTE[index % TAXON_PALETTE.length] }));
+  }
+  const category = categoryOfMode(mode);
+  if (category !== undefined) {
+    return valuesOf(details, category).map((label, index) => ({ label, color: CATEGORY_PALETTE[index % CATEGORY_PALETTE.length] }));
   }
   return [];
 }

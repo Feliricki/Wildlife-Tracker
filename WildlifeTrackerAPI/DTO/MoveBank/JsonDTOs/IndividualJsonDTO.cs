@@ -50,5 +50,18 @@ namespace WildlifeTrackerAPI.DTO.MoveBank.JsonDTOs
         [JsonPropertyName("mortality_type")]
         [JsonConverter(typeof(LenientStringConverter))]
         public string? MortalityType { get; set; }
+
+        // Not every study sets these. They arrive as text (coordinates too) and are read by the frontend only when present.
+        [JsonPropertyName("group_id")]
+        [JsonConverter(typeof(LenientStringConverter))]
+        public string? GroupId { get; set; }
+
+        [JsonPropertyName("birth_hatch_latitude")]
+        [JsonConverter(typeof(LenientStringConverter))]
+        public string? BirthHatchLatitude { get; set; }
+
+        [JsonPropertyName("birth_hatch_longitude")]
+        [JsonConverter(typeof(LenientStringConverter))]
+        public string? BirthHatchLongitude { get; set; }
     }
 }

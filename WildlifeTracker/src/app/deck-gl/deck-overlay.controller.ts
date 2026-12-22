@@ -10,7 +10,7 @@ import { ColorBy, ColorOf } from './color-by';
 import { colorsFor } from './individual-colors';
 import { createHeads, createLayers, createPinLayer, HEADS_ID, isTripsLayer, LayerColors, TripsPlayback } from './layer-factory';
 import { Pinned, pinFor } from './pin';
-import { computeMarkers, createMarkerLayers, Marker, Mortality } from './markers';
+import { computeMarkers, createMarkerLayers, Marker, Mortality, Origin } from './markers';
 import { LayerType, isAggregationLayer, layerCategory } from './layer-type';
 import { slidingWindow, type TimeWindow } from './time-filter';
 import { type AnimalStats } from './animal-stats';
@@ -64,6 +64,7 @@ export class DeckOverlayController {
   private endMarkers = true;
   private mortality: ReadonlyMap<string, Mortality> = new Map();
   private markers: Marker[] = [];
+  private origins: ReadonlyMap<string, Origin> = new Map();
   /** Called with what a click pinned, or null when the pin is dropped. */
   onPin: (pinned: Pinned | null) => void = () => undefined;
   private hidden: ReadonlySet<string> = new Set();
@@ -283,7 +284,7 @@ export class DeckOverlayController {
     };
     this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.renderWindow(), lod: this.lod, hexagonRadius: this.layerType === LayerType.Hexagon ? this.hexagonRadius() : undefined, playback: this.tripsPlayback() }, this.overrides);
     this.markers = this.endMarkers && this._streamStatus() !== 'streaming' && !isAggregationLayer(this.layerType) && !this.store.isEmpty
-      ? computeMarkers(this.store.points, this.hidden, this.window, this.mortality)
+      ? computeMarkers(this.store.points, this.hidden, this.window, this.mortality, this.origins)
       : [];
     this.apply();
   }
@@ -341,6 +342,12 @@ export class DeckOverlayController {
   /** When each animal died, so a cross can mark the place. */
   setMortality(mortality: ReadonlyMap<string, Mortality>): void {
     this.mortality = mortality;
+    this.render();
+  }
+
+  /** Where animals were born and tagged, for the markers that stand for those places. */
+  setOrigins(origins: ReadonlyMap<string, Origin>): void {
+    this.origins = origins;
     this.render();
   }
 

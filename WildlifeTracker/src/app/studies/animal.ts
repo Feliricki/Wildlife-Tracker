@@ -1,5 +1,6 @@
 import type { IndividualJsonDTO } from './json-results/individual-json-dto';
 import type { TagJsonDTO } from './json-results/tag-json-dto';
+import type { DeploymentJsonDTO } from './json-results/deployment-json-dto';
 
 /** One row in the list of animals of a study. MoveBank lists them as individuals and as tags. */
 export interface Animal {
@@ -15,6 +16,26 @@ export interface Animal {
   eventCount?: number;
   mortalityMs?: number;
   mortalityType?: string;
+  /** The herd, flock or pack Movebank files the animal under. */
+  groupId?: string;
+  /** From the animal's deployment: how old it was and whether it was breeding when tagged. */
+  lifeStage?: string;
+  reproductiveCondition?: string;
+  /** Where the animal was born or hatched, and where it was tagged, as [longitude, latitude]. */
+  birthPlace?: [number, number];
+  taggedAt?: [number, number];
+}
+
+/** A coordinate from text or a number, or undefined when it is missing or outside the range. */
+export function readCoordinate(value: unknown, limit: number): number | undefined {
+  const number = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof number === 'number' && Number.isFinite(number) && Math.abs(number) <= limit ? number : undefined;
+}
+
+function readPlace(longitude: unknown, latitude: unknown): [number, number] | undefined {
+  const lon = readCoordinate(longitude, 180), lat = readCoordinate(latitude, 90);
+  // Movebank files an empty place as 0, 0 more often than as nothing.
+  return lon === undefined || lat === undefined || (lon === 0 && lat === 0) ? undefined : [lon, lat];
 }
 
 /** Text from Movebank, or undefined when it is missing, empty or not text. Numbers are accepted as text. */
@@ -57,6 +78,8 @@ function toAnimal(individual: IndividualJsonDTO, localIdentifier: string): Anima
     eventCount: readCount(individual.number_of_events),
     mortalityMs: readTimestamp(individual.mortality_date),
     mortalityType: readText(individual.mortality_type),
+    groupId: readText(individual.group_id),
+    birthPlace: readPlace(individual.birth_hatch_longitude, individual.birth_hatch_latitude),
   };
   // Only what is known, so a missing field is absent rather than an explicit undefined.
   for (const [key, value] of Object.entries(details)) if (value !== undefined) (animal as unknown as Record<string, unknown>)[key] = value;
@@ -69,12 +92,24 @@ function toAnimal(individual: IndividualJsonDTO, localIdentifier: string): Anima
  * a study whose individuals have no identifiers at all. Entries without an identifier are dropped, and an
  * identifier is listed once.
  */
-export function mergeAnimals(individuals: readonly IndividualJsonDTO[], tags: readonly TagJsonDTO[]): Animal[] {
+export function mergeAnimals(individuals: readonly IndividualJsonDTO[], tags: readonly TagJsonDTO[], deployments: readonly DeploymentJsonDTO[] = []): Animal[] {
   const byIdentifier = new Map<string, Animal>();
+  const deployed = firstDeployments(deployments);
 
   for (const individual of individuals) {
     const identifier = readText(individual.local_identifier);
-    if (identifier) byIdentifier.set(identifier, toAnimal(individual, identifier));
+    if (!identifier) continue;
+    const animal = toAnimal(individual, identifier);
+    const deployment = deployed.get(String(individual.id));
+    if (deployment !== undefined) {
+      const lifeStage = readText(deployment.animal_life_stage);
+      const condition = readText(deployment.animal_reproductive_condition);
+      const taggedAt = readPlace(deployment.deploy_on_longitude, deployment.deploy_on_latitude);
+      if (lifeStage !== undefined) animal.lifeStage = lifeStage;
+      if (condition !== undefined) animal.reproductiveCondition = condition;
+      if (taggedAt !== undefined) animal.taggedAt = taggedAt;
+    }
+    byIdentifier.set(identifier, animal);
   }
   if (byIdentifier.size > 0) return [...byIdentifier.values()];
 
@@ -82,6 +117,22 @@ export function mergeAnimals(individuals: readonly IndividualJsonDTO[], tags: re
     if (local_identifier) byIdentifier.set(local_identifier, { localIdentifier: local_identifier, kind: 'tag' });
   }
   return [...byIdentifier.values()];
+}
+
+/**
+ * The deployment to read for each animal (by individual id): the earliest, since that is when it was tagged. An animal may
+ * have several, and a later one often leaves fields empty, so a field the earliest lacks is not borrowed from another.
+ */
+function firstDeployments(deployments: readonly DeploymentJsonDTO[]): Map<string, DeploymentJsonDTO> {
+  const first = new Map<string, DeploymentJsonDTO>();
+  const started = (deployment: DeploymentJsonDTO) => readTimestamp(deployment.deploy_on_timestamp) ?? Infinity;
+  for (const deployment of deployments) {
+    const owner = readText(deployment.individual_id);
+    if (owner === undefined) continue;
+    const known = first.get(owner);
+    if (known === undefined || started(deployment) < started(known)) first.set(owner, deployment);
+  }
+  return first;
 }
 
 export type Sex = 'female' | 'male' | 'unknown';

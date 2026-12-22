@@ -7,6 +7,12 @@ namespace WildlifeTrackerAPI.DTO
     [Delimiter(",")]
     public class DeploymentRecord
     {
+        // Ties the deployment to an animal. Movebank's own documentation doesn't list it among the deployment columns, so
+        // it is optional: without it the deployment can't be matched to an individual and is ignored.
+        [Optional]
+        [Name("individual_id")]
+        public long? IndividualId { get; set; }
+
         [Optional]
         [Name("animal_life_stage")]
         public string? AnimalLifeStage { get; set; }

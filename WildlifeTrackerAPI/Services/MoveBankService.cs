@@ -149,6 +149,14 @@ namespace WildlifeTrackerAPI.Services
         {
             var parameters = new Dictionary<string, string?>();
 
+            // Deployments are only offered by the direct service. Asking the JSON one would fail, not come back empty.
+            if (entityType.Equals("deployment", StringComparison.OrdinalIgnoreCase))
+            {
+                var direct = await _client.DirectRequest("deployment", studyId, parameters);
+                var bytes = await direct.Content.ReadAsByteArrayAsync();
+                return bytes.Length > 0 ? bytes : throw new UnauthorizedAccessException("Did not receive valid response from external API");
+            }
+
             // Try JSON request first
             var response = await _client.JsonRequest(studyId, entityType.ToLower(), parameters, isUserAdmin);
             var responseContentArray = await response.Content.ReadAsByteArrayAsync();
@@ -175,6 +183,7 @@ namespace WildlifeTrackerAPI.Services
                 "study" => ParseEntities<StudyJsonDTO, StudiesRecord>(content),
                 "individual" => ParseEntities<IndividualJsonDTO, IndividualRecord>(content),
                 "tag" => ParseEntities<TagJsonDTO, TagRecord>(content),
+                "deployment" => ParseEntities<DeploymentJsonDTO, DeploymentRecord>(content),
                 _ => throw new ArgumentException($"Unsupported entity type: {entityType}", nameof(entityType)),
             };
 
@@ -223,6 +232,10 @@ namespace WildlifeTrackerAPI.Services
                 List<IndividualJsonDTO> individuals => sortAscending
                     ? individuals.OrderBy(i => i.LocalIdentifier).Cast<object>().ToList()
                     : individuals.OrderByDescending(i => i.LocalIdentifier).Cast<object>().ToList(),
+
+                List<DeploymentJsonDTO> deployments => sortAscending
+                    ? deployments.OrderBy(d => d.Id).Cast<object>().ToList()
+                    : deployments.OrderByDescending(d => d.Id).Cast<object>().ToList(),
 
                 List<TagJsonDTO> tags => sortAscending
                     ? tags.OrderBy(t => t.LocalIdentifier).Cast<object>().ToList()

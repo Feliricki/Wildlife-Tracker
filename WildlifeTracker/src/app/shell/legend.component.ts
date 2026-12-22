@@ -3,8 +3,9 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { AnimalSummaryComponent } from './animal-summary.component';
 import { lucideChevronDown, lucideChevronRight, lucideChevronUp, lucideCrosshair, lucideEye, lucideEyeOff, lucideRotateCcw, lucideSearch, lucideVideo } from '@ng-icons/lucide';
 import {
-  COLOR_BY_OPTIONS, ColorBy, MONTH_NAMES, SPEED_STOPS, groupKey, isPerSegment, makeColorResolver, monthColor, sexColor,
+  COLOR_BY_OPTIONS, ColorBy, MONTH_NAMES, SPEED_STOPS, groupKey, isPerSegment, makeColorResolver, categoryOfMode, monthColor, sexColor,
 } from '../deck-gl/color-by';
+import { categoriesAvailable } from '../deck-gl/animal-categories';
 import { everyoneHidden } from '../deck-gl/individual-visibility';
 import { LayerType } from '../deck-gl/layer-type';
 import { LayoutStateService } from '../services/layout-state.service';
@@ -53,7 +54,7 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
             <div class="col-span-2">
               <label class="wt-field-label" for="color-by">Color by</label>
               <select id="color-by" class="wt-select !h-7 !text-xs" [disabled]="!colored()" (change)="selectColorBy($event)">
-                @for (option of colorByOptions; track option.value) {
+                @for (option of colorByOptions(); track option.value) {
                   <option [value]="option.value" [selected]="option.value === colorBy()">{{ option.label }}</option>
                 }
               </select>
@@ -64,7 +65,7 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
             <div>
               <label class="wt-field-label" for="group-by">Group</label>
               <select id="group-by" class="wt-select !h-7 !text-xs" (change)="selectGroup($event)">
-                @for (option of groupOptions; track option.value) {
+                @for (option of groupOptions(); track option.value) {
                   <option [value]="option.value" [selected]="option.value === groupBy()">{{ option.label }}</option>
                 }
               </select>
@@ -103,6 +104,16 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
                     <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-full" [style.backgroundColor]="rgb(entry.color)"></span>{{ entry.label }}</li>
                   }
                 </ul>
+              }
+              @default {
+                @if (key().length > 0) {
+                  <ul class="flex flex-wrap gap-x-3 gap-y-1 border-t px-2.5 py-2" aria-label="Colors">
+                    @for (entry of key(); track entry.label) {
+                      <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-full" [style.backgroundColor]="rgb(entry.color)"></span>{{ entry.label }}</li>
+                    }
+                    <li class="flex items-center gap-1.5 text-muted-foreground"><span class="size-2.5 rounded-full" style="background: rgb(148 163 184)"></span>Not known</li>
+                  </ul>
+                }
               }
               @case ('taxon') {
                 <ul class="flex flex-wrap gap-x-3 gap-y-1 border-t px-2.5 py-2" aria-label="Species colors">
@@ -160,6 +171,9 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
                           <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
                             @if (info.nickName) { <dt class="text-muted-foreground">Nickname</dt><dd>{{ info.nickName }}</dd> }
                             @if (info.taxon) { <dt class="text-muted-foreground">Species</dt><dd><i>{{ info.taxon }}</i></dd> }
+                            @if (info.groupId) { <dt class="text-muted-foreground">Group</dt><dd>{{ info.groupId }}</dd> }
+                            @if (info.lifeStage) { <dt class="text-muted-foreground">Life stage</dt><dd>{{ info.lifeStage }}</dd> }
+                            @if (info.reproductiveCondition) { <dt class="text-muted-foreground">Condition</dt><dd>{{ info.reproductiveCondition }}</dd> }
                             @if (info.sex) { <dt class="text-muted-foreground">Sex</dt><dd>{{ sexName(info) }}</dd> }
                             @if (period(info); as text) { <dt class="text-muted-foreground">Tracked</dt><dd>{{ text }}</dd> }
                             @if (info.eventCount !== undefined) { <dt class="text-muted-foreground">Events</dt><dd>{{ info.eventCount.toLocaleString() }}</dd> }
@@ -213,8 +227,14 @@ export class LegendComponent {
   private readonly mapControl = inject(MapControlService);
   private readonly playback = inject(PlaybackService);
 
-  protected readonly colorByOptions = COLOR_BY_OPTIONS;
-  protected readonly groupOptions = GROUP_OPTIONS;
+  // Group, life stage and condition are offered once some animal has them, and an animal that has none can still be handed the choice a past visit saved.
+  private readonly available = computed(() => categoriesAvailable(this.state.animalDetails()));
+  protected readonly colorByOptions = computed(() => COLOR_BY_OPTIONS.filter(option => {
+    const category = categoryOfMode(option.value);
+    return category === undefined || this.available().has(category) || option.value === this.colorBy();
+  }));
+  protected readonly groupOptions = computed(() => GROUP_OPTIONS.filter(option =>
+    option.value === 'none' || this.available().has(option.value) || option.value === this.groupBy()));
   protected readonly sortOptions = SORT_OPTIONS;
   protected readonly speedStops = SPEED_STOPS;
   protected readonly months = MONTH_NAMES;

@@ -24,6 +24,7 @@ public class FakeMoveBankHandler : HttpMessageHandler
         {
             "json" or "json-auth" => EntityJson(entity, study),
             "direct-read" when entity == "event" => EventCsv(query, study, cancellationToken),
+            "direct-read" when entity == "deployment" => EntityJson(entity, study),
             _ => null,
         };
 
@@ -59,6 +60,24 @@ public class FakeMoveBankHandler : HttpMessageHandler
                         : animal.Id % 7 == 0 ? (study.StartOf(animal) + (study.EndOf(animal) - study.StartOf(animal)) * 0.6).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
                         : null,
                     MortalityType = animal.Id % 5 == 0 ? "predation" : animal.Id % 7 == 0 ? "disease" : null,
+                    // Like the real thing, most of these are missing for some animals and for some studies altogether.
+                    GroupId = animal.Id % 3 == 0 ? null : animal.Id % 2 == 0 ? "Flock A" : "Flock B",
+                    BirthHatchLatitude = animal.Id % 4 == 0 ? null : (study.Route[0].Latitude + 0.05).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    BirthHatchLongitude = animal.Id % 4 == 0 ? null : (study.Route[0].Longitude - 0.05).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                })
+                .ToArray<object>() ?? [],
+            "deployment" => study?.Animals
+                .Select(animal => new DeploymentJsonDTO
+                {
+                    Id = animal.Id * 10,
+                    IndividualId = animal.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    LocalIdentifier = $"{animal.Name}-{animal.TagName}",
+                    AnimalLifeStage = animal.Id % 5 == 0 ? null : (animal.Id % 3 == 0 ? "juvenile" : animal.Id % 3 == 1 ? "adult" : "subadult"),
+                    AnimalReproductiveCondition = animal.Id % 2 == 0 ? "breeding" : animal.Id % 7 == 0 ? null : "non-breeding",
+                    AnimalMass = (20 + animal.Id % 9).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    DeployOnLatitude = (study.Route[0].Latitude + 0.01 * (animal.Id % 4)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    DeployOnLongitude = (study.Route[0].Longitude + 0.01 * (animal.Id % 3)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    DeployOnTimestamp = study.StartOf(animal).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
                 })
                 .ToArray<object>() ?? [],
             "tag" => study?.Animals

@@ -78,6 +78,6 @@ export class MapControlService {
       return { top, right: margin, left: margin, bottom: margin + (panels > 0 ? window.innerHeight * this.layout.sheetFraction() + 100 : 0) };
     }
     // The rail is about 70px wide and each panel 350px with its gap.
-    return { top: margin, right: margin + 50, bottom: margin, left: margin + 70 + panels * 350 };
+    return { top: margin, right: margin + 50, bottom: margin, left: margin + 70 + (panels > 0 ? 350 : 0) };
   }
 }

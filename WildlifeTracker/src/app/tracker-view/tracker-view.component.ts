@@ -73,12 +73,18 @@ const SHEET_MAX = 0.9;
       } @else {
         <div class="pointer-events-none absolute inset-0 z-10 flex gap-2 p-2.5">
           <div class="pointer-events-auto h-full" [class.hidden]="layout.cleanView()"><app-rail /></div>
-          @for (panel of panelIds; track panel) {
-            <div class="pointer-events-auto max-h-full w-[340px] shrink-0" [class.hidden]="!layout.isOpen(panel) || layout.cleanView()"
-              [class]="panel === 'studies' ? 'h-full' : 'self-start'">
-              <ng-container *ngTemplateOutlet="content; context: { $implicit: panel }" />
-            </div>
-          }
+          <!--
+            The dock: one column that always sits in the same place beside the rail. Panels stack in it in the order they were opened, and
+            a panel keeps its place until it is closed. Studies takes whatever height the others leave; the rest are as tall as their content.
+          -->
+          <div class="pointer-events-none flex h-full w-[340px] shrink-0 flex-col gap-2" [class.hidden]="layout.visiblePanels().length === 0 || layout.cleanView()">
+            @for (panel of panelIds; track panel) {
+              <div class="pointer-events-auto min-h-0" [class.hidden]="!layout.isOpen(panel)" [style.order]="layout.slot(panel)"
+                [class]="panel === 'studies' ? 'min-h-48 flex-[1_1_0]' : 'flex-[0_1_auto]'">
+                <ng-container *ngTemplateOutlet="content; context: { $implicit: panel }" />
+              </div>
+            }
+          </div>
           <div class="relative min-w-0 flex-1">
             <div class="pointer-events-auto absolute inset-x-0 bottom-9 mx-auto w-full max-w-xl"><app-timeline /></div>
           </div>

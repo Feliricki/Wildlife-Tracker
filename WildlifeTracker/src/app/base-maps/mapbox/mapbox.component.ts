@@ -12,7 +12,7 @@ import { LayoutStateService } from '../../services/layout-state.service';
 import { MapStateService } from '../../services/map-state.service';
 import { MapStyleService } from '../../services/map-style.service';
 import { OverlayStateService } from '../../services/overlay-state.service';
-import type { Mortality } from '../../deck-gl/markers';
+import type { Mortality, Origin } from '../../deck-gl/markers';
 import { requestKey, TrackRequest } from '../../studies/track-request';
 import { StudyDTO } from '../../studies/study';
 import { StudyService } from '../../studies/study.service';
@@ -216,7 +216,7 @@ export class MapboxComponent implements OnInit {
         this.mapState.revealStudy(feature.properties);
         this.layout.open('studies');
         // The panels cover the left of the map, so move the marker (and its popup) into the part that is left.
-        map.easeTo({ center: feature.geometry.coordinates as [number, number], offset: [this.layout.visiblePanels().length * 175, 0] });
+        map.easeTo({ center: feature.geometry.coordinates as [number, number], offset: [this.layout.visiblePanels().length > 0 ? 175 : 0, 0] });
       }
       new mapboxgl.Popup({ className: 'study-popup', closeButton: false, maxWidth: '320px', offset: 12 })
         .setLngLat(feature.geometry.coordinates as [number, number])
@@ -299,6 +299,14 @@ export class MapboxComponent implements OnInit {
         if (animal.mortalityMs !== undefined) mortality.set(id, { ms: animal.mortalityMs, type: animal.mortalityType });
       }
       deck.setMortality(mortality);
+    }, { injector: this.injector });
+
+    effect(() => {
+      const origins = new Map<string, Origin>();
+      for (const [id, animal] of this.mapState.animalDetails()) {
+        if (animal.birthPlace || animal.taggedAt) origins.set(id, { birth: animal.birthPlace, tagged: animal.taggedAt });
+      }
+      deck.setOrigins(origins);
     }, { injector: this.injector });
 
     // What the user clicked is described on a card; closing the card removes the rings from the map.

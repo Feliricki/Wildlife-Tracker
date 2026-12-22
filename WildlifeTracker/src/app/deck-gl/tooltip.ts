@@ -57,8 +57,9 @@ function tooltipHtml(layerType: string, info: PickingInfo, chunkIndex: number, s
 }
 
 function markerHtml(marker: Marker): string {
-  const what = { start: 'First event', end: 'Last event', death: marker.detail ? `Died (${marker.detail})` : 'Died' }[marker.kind];
-  return [title(marker.individual), `<div>${escapeHtml(what)}</div>`, `<div style="opacity:.65">${formatTime(marker.timestamp)}</div>`,
+  const what = { start: 'First event', end: 'Last event', death: marker.detail ? `Died (${marker.detail})` : 'Died', birth: 'Born or hatched here', tagged: 'Tagged here' }[marker.kind];
+  const when = Number.isFinite(marker.timestamp) ? `<div style="opacity:.65">${formatTime(marker.timestamp)}</div>` : '';
+  return [title(marker.individual), `<div>${escapeHtml(what)}</div>`, when,
     `<div style="margin-top:4px">${coordinates(marker.position[0], marker.position[1])}</div>`].join('');
 }
 

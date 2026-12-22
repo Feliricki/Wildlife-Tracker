@@ -1,12 +1,13 @@
 import { HttpClient, HttpParams, HttpStatusCode } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, concat, map, toArray } from 'rxjs';
+import { Observable, catchError, concat, map, of, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { StudyDTO } from './study';
 import { PagedResult } from '../shared/paged-result';
 import { JsonResponseData } from './json-results/json-data-response';
 import { IndividualJsonDTO } from './json-results/individual-json-dto';
 import { TagJsonDTO } from './json-results/tag-json-dto';
+import { DeploymentJsonDTO } from './json-results/deployment-json-dto';
 import { Animal, mergeAnimals } from './animal';
 
 @Injectable({
@@ -72,17 +73,22 @@ export class StudyService {
    * and forkJoin would send both together.
    */
   loadAnimals(studyId: bigint, sortOrder: "asc" | "desc" = "asc"): Observable<Animal[]> {
+    // Deployments add life stage, condition and where the animal was tagged. They are a bonus: a study that has none, or a
+    // request for them that fails, still gives the animals.
+    const deployments = this.jsonRequest("deployment", studyId, sortOrder).pipe(catchError(() => of([] as JsonResponseData[])));
     return concat(
       this.jsonRequest("individual", studyId, sortOrder),
       this.jsonRequest("tag", studyId, sortOrder),
+      deployments,
     ).pipe(
       toArray(),
-      map(([individuals, tags]) => mergeAnimals(individuals as IndividualJsonDTO[], tags as TagJsonDTO[])),
+      map(([individuals, tags, deployments]) =>
+        mergeAnimals(individuals as IndividualJsonDTO[], tags as TagJsonDTO[], deployments as DeploymentJsonDTO[])),
     );
   }
 
   // TODO: Test this function
-  jsonRequest(entityType: "study" | "tag" | "individual", studyId: bigint, sortOrder: "asc" | "desc" = "asc"):
+  jsonRequest(entityType: "study" | "tag" | "individual" | "deployment", studyId: bigint, sortOrder: "asc" | "desc" = "asc"):
     Observable<JsonResponseData[]> {
 
     const url = environment.baseUrl + "api/MoveBank/GetJsonData";

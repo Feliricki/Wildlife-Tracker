@@ -15,4 +15,7 @@ export interface IndividualJsonDTO {
     number_of_events?: unknown;
     mortality_date?: unknown;
     mortality_type?: unknown;
+    group_id?: unknown;
+    birth_hatch_latitude?: unknown;
+    birth_hatch_longitude?: unknown;
 }
