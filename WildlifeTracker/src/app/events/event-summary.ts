@@ -13,4 +13,7 @@ export interface EventSummary {
   timeExtent: TimeSpan | null;
   /** The first and last event of each animal. */
   spans: ReadonlyMap<string, TimeSpan>;
+  /** Whether the study records altitude, or the tag's own speed, for any of these events. */
+  hasAltitude: boolean;
+  hasDeviceSpeed: boolean;
 }

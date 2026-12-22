@@ -24,6 +24,7 @@ public class FakeMoveBankHandler : HttpMessageHandler
         {
             "json" or "json-auth" => EntityJson(entity, study),
             "direct-read" when entity == "event" => EventCsv(query, study, cancellationToken),
+            "direct-read" when entity == "study_attribute" => StudyAttributeCsv(study),
             "direct-read" => EntityJson(entity, study),
             _ => null,
         };
@@ -95,6 +96,14 @@ public class FakeMoveBankHandler : HttpMessageHandler
             : new StringContent(JsonSerializer.Serialize(entities), Encoding.UTF8, "application/json");
     }
 
+    /// <summary>Some dummy studies record the tag's speed and altitude, the others don't, like real ones.</summary>
+    private static bool RecordsMotion(DummyStudy? study) => study is not null && study.Id % 2 == 1;
+
+    private static HttpContent StudyAttributeCsv(DummyStudy? study) =>
+        new StringContent(RecordsMotion(study)
+            ? "id,name,short_name\n1,Timestamp,timestamp\n2,Ground speed,ground_speed\n3,Height above ellipsoid,height_above_ellipsoid\n"
+            : "id,name,short_name\n1,Timestamp,timestamp\n", Encoding.UTF8, "text/csv");
+
     private static HttpContent EventCsv(
         Dictionary<string, StringValues> query,
         DummyStudy? study,
@@ -115,6 +124,12 @@ public class FakeMoveBankHandler : HttpMessageHandler
             csv.WriteField("location_long");
             csv.WriteField("location_lat");
             csv.WriteField("individual_taxon_canonical_name");
+            var motion = RecordsMotion(study) && (Value(query, "attributes")?.Contains("height_above_ellipsoid") ?? false);
+            if (motion)
+            {
+                csv.WriteField("ground_speed");
+                csv.WriteField("height_above_ellipsoid");
+            }
             csv.NextRecord();
 
             foreach (var animal in study?.Animals ?? [])
@@ -125,14 +140,22 @@ public class FakeMoveBankHandler : HttpMessageHandler
                 var fixes = EventReduction.Apply(profile, TrackGenerator.Generate(study!, animal).ToList());
                 if (maxEvents is { } limit) fixes = fixes.TakeLast(limit);
 
+                var row = 0;
                 foreach (var fix in fixes)
                 {
+                    row++;
                     csv.WriteField(animal.Name);
                     csv.WriteField(animal.TagName);
                     csv.WriteField(fix.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture));
                     csv.WriteField(fix.Position.Longitude.ToString("F5", CultureInfo.InvariantCulture));
                     csv.WriteField(fix.Position.Latitude.ToString("F5", CultureInfo.InvariantCulture));
                     csv.WriteField(study!.Taxon);
+                    if (motion)
+                    {
+                        // Smooth, repeatable values: speed swings between walking and flight pace, altitude climbs and falls.
+                        csv.WriteField((8 + 7 * Math.Sin(row / 9.0 + animal.Id)).ToString("F2", CultureInfo.InvariantCulture));
+                        csv.WriteField((900 + 800 * Math.Sin(row / 15.0 + animal.Id)).ToString("F1", CultureInfo.InvariantCulture));
+                    }
                     csv.NextRecord();
                 }
             }

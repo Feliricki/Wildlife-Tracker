@@ -38,6 +38,19 @@ namespace WildlifeTrackerAPI.DTO.MoveBank.DirectReadRecords
         [Name("tag_local_identifier")]
         public string? TagLocalIdentifier { get ; set; } = null;
 
+        // Only present when the study records them and they were asked for (see EventAttributes in MoveBankClient).
+        [Optional]
+        [Name("ground_speed")]
+        public double? GroundSpeed { get; set; }
+
+        [Optional]
+        [Name("height_above_ellipsoid")]
+        public double? HeightAboveEllipsoid { get; set; }
+
+        [Optional]
+        [Name("height_above_msl")]
+        public double? HeightAboveMsl { get; set; }
+
         [Optional]
         [Name("individual_taxon_canonical_name")]
         public string? IndividualTaxonCanonicalName { get; set; } = null;

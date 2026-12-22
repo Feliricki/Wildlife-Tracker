@@ -21,7 +21,11 @@ namespace WildlifeTrackerAPI.Services
             bool authorizedUser = false);
 
         /// <summary>Requests the recorded events of the individuals named in the request.</summary>
-        Task<HttpResponseMessage> RequestEvents(TrackRequest request);
+        /// <param name="extraAttributes">Optional event columns to ask for besides the basic ones. Only ones the study has: an unknown one fails the request.</param>
+        Task<HttpResponseMessage> RequestEvents(TrackRequest request, IReadOnlyCollection<string>? extraAttributes = null);
+
+        /// <summary>The names of the event columns a study records for its GPS tags.</summary>
+        Task<IReadOnlySet<string>> StudyAttributes(long studyId);
     }
 
     public class MoveBankClient(
@@ -32,7 +36,26 @@ namespace WildlifeTrackerAPI.Services
         private const string EventAttributes =
             "individual_local_identifier,tag_local_identifier,timestamp,location_long,location_lat,individual_taxon_canonical_name";
 
-        public Task<HttpResponseMessage> RequestEvents(TrackRequest request)
+        /// <summary>Event columns that are shown when a study has them. Altitude comes from the ellipsoid, or else from sea level.</summary>
+        public static readonly string[] OptionalEventAttributes = ["ground_speed", "height_above_ellipsoid", "height_above_msl"];
+
+        public async Task<IReadOnlySet<string>> StudyAttributes(long studyId)
+        {
+            var response = await DirectRequest("study_attribute", studyId, new Dictionary<string, string?> { ["sensor_type_id"] = "653" });
+            using var stream = await response.Content.ReadAsStreamAsync();
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+            using var csv = new CsvHelper.CsvReader(reader, System.Globalization.CultureInfo.InvariantCulture);
+
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!await csv.ReadAsync() || !csv.ReadHeader()) return names;
+            while (await csv.ReadAsync())
+            {
+                if (csv.TryGetField<string>("short_name", out var name) && !string.IsNullOrWhiteSpace(name)) names.Add(name.Trim());
+            }
+            return names;
+        }
+
+        public Task<HttpResponseMessage> RequestEvents(TrackRequest request, IReadOnlyCollection<string>? extraAttributes = null)
         {
             var options = request.Options;
             var parameters = new Dictionary<string, string?>();
@@ -42,7 +65,7 @@ namespace WildlifeTrackerAPI.Services
                 parameters.Add("max_events_per_individual", options.MaxEventsPerIndividual.ToString());
             }
 
-            parameters.Add("attributes", EventAttributes);
+            parameters.Add("attributes", extraAttributes is { Count: > 0 } ? $"{EventAttributes},{string.Join(",", extraAttributes)}" : EventAttributes);
 
             if (!string.IsNullOrEmpty(options.EventProfile))
             {

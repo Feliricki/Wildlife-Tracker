@@ -6,7 +6,7 @@ import type { TrackRequest } from '../studies/track-request';
 import type { EventSummary } from '../events/event-summary';
 import { clearIndividualColors } from './individual-colors';
 import type { ControlChange, LayerOverrides } from './layer-control-change';
-import { ColorBy, ColorOf } from './color-by';
+import { ColorBy, ColorOf, isPerSegment } from './color-by';
 import { colorsFor } from './individual-colors';
 import { createHeads, createLayers, createPinLayer, HEADS_ID, isTripsLayer, LayerColors, TripsPlayback } from './layer-factory';
 import { Pinned, pinFor } from './pin';
@@ -34,7 +34,7 @@ export interface StreamFailure {
   detail?: string;
 }
 
-const EMPTY_SUMMARY: EventSummary = { numberOfEvents: 0, numberOfIndividuals: 0, currentIndividuals: new Set(), timeExtent: null, spans: new Map() };
+const EMPTY_SUMMARY: EventSummary = { numberOfEvents: 0, numberOfIndividuals: 0, currentIndividuals: new Set(), timeExtent: null, spans: new Map(), hasAltitude: false, hasDeviceSpeed: false };
 
 /**
  * Owns the deck.gl overlay on a Mapbox map. A web worker streams the events and encodes them into buffers;
@@ -280,7 +280,7 @@ export class DeckOverlayController {
     const colors: LayerColors = {
       mode: this.colorMode,
       of: this.colorOf,
-      segments: index => (this.colorMode === 'speed' || this.colorMode === 'month' ? this.store.segmentColors(index, this.colorMode) : undefined),
+      segments: index => (isPerSegment(this.colorMode) ? this.store.segmentColors(index, this.colorMode as Parameters<TrackStore['segmentColors']>[1]) : undefined),
     };
     this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.renderWindow(), lod: this.lod, hexagonRadius: this.layerType === LayerType.Hexagon ? this.hexagonRadius() : undefined, playback: this.tripsPlayback() }, this.overrides);
     this.markers = this.endMarkers && this._streamStatus() !== 'streaming' && !isAggregationLayer(this.layerType) && !this.store.isEmpty
@@ -387,6 +387,8 @@ export class DeckOverlayController {
       currentIndividuals: new Set(this.store.individuals),
       timeExtent: this.store.extent,
       spans: new Map(this.store.spans),
+      hasAltitude: this.store.hasAltitude,
+      hasDeviceSpeed: this.store.hasDeviceSpeed,
     });
   }
 

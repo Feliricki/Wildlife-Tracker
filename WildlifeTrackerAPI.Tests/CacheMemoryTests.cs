@@ -59,7 +59,8 @@ public sealed class CacheMemoryTests : IDisposable
         await foreach (var _ in connection.StreamAsync<byte[]>("StreamTracks", request)) chunks++;
 
         Assert.True(chunks > 0);
-        Assert.Equal(0, Statistics().CurrentEntryCount);
+        // The events themselves are not kept. All that may be is the short list of a study's optional columns.
+        Assert.True(Statistics().CurrentEstimatedSize < 1024, $"Cached {Statistics().CurrentEstimatedSize} bytes.");
     }
 
     [Fact]

@@ -28,6 +28,8 @@ namespace WildlifeTrackerAPI.Services
         Task<bool> CanAccessStudyAsync(long studyId, bool isUserAdmin);
         Task<object> GetAllStudiesAsync(bool isUserAdmin, bool geojsonFormat);
         Task<string> GetJsonDataAsync(string entityType, long studyId, string sortOrder, bool isUserAdmin);
+        /// <summary>The optional event columns (speed, altitude) this study records, to be asked for with its events. Empty when unknown.</summary>
+        Task<IReadOnlyCollection<string>> GetOptionalEventAttributesAsync(long studyId);
     }
     public class MoveBankService : IMoveBankService
     {
@@ -143,6 +145,26 @@ namespace WildlifeTrackerAPI.Services
         {
             var responseContent = await GetResponseContentAsync(entityType, studyId, isUserAdmin);
             return ParseResponseContent(entityType, responseContent);
+        }
+
+        public async Task<IReadOnlyCollection<string>> GetOptionalEventAttributesAsync(long studyId)
+        {
+            return await _cachingService.GetOrCreateAsync($"EventAttributes:{studyId}", async () =>
+            {
+                try
+                {
+                    var available = await _client.StudyAttributes(studyId);
+                    // One altitude is enough, and the ellipsoid one is the better of the two.
+                    var wanted = MoveBankClient.OptionalEventAttributes.Where(available.Contains).ToList();
+                    if (wanted.Contains("height_above_ellipsoid")) wanted.Remove("height_above_msl");
+                    return (IReadOnlyCollection<string>)wanted;
+                }
+                catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or CsvHelper.CsvHelperException)
+                {
+                    // Not knowing is not a reason to fail the events: they simply come without the extras.
+                    return Array.Empty<string>();
+                }
+            }, TimeSpan.FromHours(6));
         }
 
         private const string DeploymentAttributes =

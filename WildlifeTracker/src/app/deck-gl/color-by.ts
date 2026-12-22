@@ -4,7 +4,7 @@ import { Category, UNKNOWN as UNKNOWN_VALUE, categoryOf, valuesOf } from './anim
 import { ColorPair, colorsFor, pairOf } from './individual-colors';
 
 /** What the tracks are colored by. The first three give each animal one color; speed and month color every segment. */
-export type ColorBy = 'individual' | 'uniform' | 'sex' | 'taxon' | 'group' | 'lifeStage' | 'condition' | 'speed' | 'month';
+export type ColorBy = 'individual' | 'uniform' | 'sex' | 'taxon' | 'group' | 'lifeStage' | 'condition' | 'speed' | 'deviceSpeed' | 'altitude' | 'month';
 
 /** The color of "One color" until the user picks another. */
 export const DEFAULT_UNIFORM_COLOR: Color = [6, 182, 212, 255];
@@ -18,13 +18,18 @@ export const COLOR_BY_OPTIONS: readonly { value: ColorBy; label: string }[] = [
   { value: 'lifeStage', label: 'Life stage' },
   { value: 'condition', label: 'Reproductive condition' },
   { value: 'speed', label: 'Speed' },
+  { value: 'deviceSpeed', label: 'Device speed' },
+  { value: 'altitude', label: 'Altitude' },
   { value: 'month', label: 'Month' },
 ];
 
 export const COLOR_BY_VALUES = COLOR_BY_OPTIONS.map(option => option.value);
 
 /** True when each segment has its own color, so there is no single color per animal. */
-export const isPerSegment = (mode: ColorBy): boolean => mode === 'speed' || mode === 'month';
+export const isPerSegment = (mode: ColorBy): boolean => mode === 'speed' || mode === 'deviceSpeed' || mode === 'altitude' || mode === 'month';
+
+/** The modes that need a column the study may not record, and the column. They are offered only once some segment has it. */
+export const MEASURE_OF: Readonly<Partial<Record<ColorBy, 'altitudeM' | 'groundSpeedMs'>>> = { altitude: 'altitudeM', deviceSpeed: 'groundSpeedMs' };
 
 type Rgb = readonly [number, number, number];
 
@@ -72,6 +77,26 @@ export function speedColor(kmh: number): Rgb {
   const from = SPEED_STOPS[Math.max(0, upper - 1)];
   const to = SPEED_STOPS[upper];
   const t = to.kmh === from.kmh ? 0 : (kmh - from.kmh) / (to.kmh - from.kmh);
+  return [0, 1, 2].map(i => Math.round(from.color[i] + (to.color[i] - from.color[i]) * t)) as unknown as Rgb;
+}
+
+/** Metres above sea level and their colors: dark violet at the ground to yellow high up, readable with every kind of color blindness. */
+export const ALTITUDE_STOPS: readonly { m: number; color: Rgb }[] = [
+  { m: 0, color: [68, 1, 84] },
+  { m: 250, color: [59, 82, 139] },
+  { m: 1000, color: [33, 145, 140] },
+  { m: 2000, color: [94, 201, 98] },
+  { m: 4000, color: [253, 231, 37] },
+];
+
+export function altitudeColor(metres: number): Rgb {
+  if (!Number.isFinite(metres)) return UNKNOWN;
+  const first = ALTITUDE_STOPS[0], last = ALTITUDE_STOPS[ALTITUDE_STOPS.length - 1];
+  if (metres <= first.m) return first.color;
+  if (metres >= last.m) return last.color;
+  const upper = ALTITUDE_STOPS.findIndex(stop => metres <= stop.m);
+  const from = ALTITUDE_STOPS[upper - 1], to = ALTITUDE_STOPS[upper];
+  const t = (metres - from.m) / (to.m - from.m);
   return [0, 1, 2].map(i => Math.round(from.color[i] + (to.color[i] - from.color[i]) * t)) as unknown as Rgb;
 }
 
@@ -148,11 +173,13 @@ export function groupKey(mode: ColorBy, details: ReadonlyMap<string, Animal>): {
 
 /** One RGBA color per segment (and one more for the end of the last), as the layers read them. */
 export function segmentColorBuffer(
-  mode: 'speed' | 'month',
+  mode: 'speed' | 'deviceSpeed' | 'altitude' | 'month',
   sourceTimestamps: Float64Array,
   destinationTimestamps: Float64Array,
   distanceKm: Float64Array,
   segments: number,
+  altitudeM?: Float64Array,
+  groundSpeedMs?: Float64Array,
 ): Uint8Array {
   const colors = new Uint8Array((segments + 1) * 4);
   for (let i = 0; i < segments; i++) {
@@ -160,6 +187,10 @@ export function segmentColorBuffer(
     let color: Rgb = UNKNOWN;
     if (mode === 'month') {
       if (Number.isFinite(start)) color = monthColor(new Date(start).getUTCMonth());
+    } else if (mode === 'altitude') {
+      color = altitudeM ? altitudeColor(altitudeM[i * 2]) : UNKNOWN;
+    } else if (mode === 'deviceSpeed') {
+      color = groundSpeedMs ? speedColor(groundSpeedMs[i * 2] * 3.6) : UNKNOWN;
     } else {
       const hours = (destinationTimestamps[i * 2] - start) / 3_600_000;
       color = hours > 0 ? speedColor(distanceKm[i * 2] / hours) : UNKNOWN;

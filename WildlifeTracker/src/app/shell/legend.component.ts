@@ -3,7 +3,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { AnimalSummaryComponent } from './animal-summary.component';
 import { lucideChevronDown, lucideChevronRight, lucideChevronUp, lucideCrosshair, lucideEye, lucideEyeOff, lucideRotateCcw, lucideSearch, lucideVideo } from '@ng-icons/lucide';
 import {
-  COLOR_BY_OPTIONS, ColorBy, MONTH_NAMES, SPEED_STOPS, groupKey, isPerSegment, makeColorResolver, categoryOfMode, monthColor, sexColor,
+  ALTITUDE_STOPS, COLOR_BY_OPTIONS, ColorBy, MEASURE_OF, MONTH_NAMES, SPEED_STOPS, groupKey, isPerSegment, makeColorResolver, categoryOfMode, monthColor, sexColor,
 } from '../deck-gl/color-by';
 import { categoriesAvailable } from '../deck-gl/animal-categories';
 import { everyoneHidden } from '../deck-gl/individual-visibility';
@@ -82,6 +82,24 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
 
           @if (colored()) {
             @switch (colorBy()) {
+              @case ('altitude') {
+                <div class="border-t px-2.5 py-2" aria-label="Altitude colors">
+                  <div class="h-2 rounded-full" [style.background]="altitudeGradient"></div>
+                  <div class="mt-1 flex justify-between text-[10px] text-muted-foreground">
+                    @for (stop of altitudeStops; track stop.m) { <span>{{ stop.m }}{{ $last ? '+' : '' }}</span> }
+                    <span>m</span>
+                  </div>
+                </div>
+              }
+              @case ('deviceSpeed') {
+                <div class="border-t px-2.5 py-2" aria-label="Device speed colors">
+                  <div class="h-2 rounded-full" [style.background]="speedGradient"></div>
+                  <div class="mt-1 flex justify-between text-[10px] text-muted-foreground">
+                    @for (stop of speedStops; track stop.kmh) { <span>{{ stop.kmh }}{{ $last ? '+' : '' }}</span> }
+                    <span>km/h</span>
+                  </div>
+                </div>
+              }
               @case ('speed') {
                 <div class="border-t px-2.5 py-2" aria-label="Speed colors">
                   <div class="h-2 rounded-full" [style.background]="speedGradient"></div>
@@ -231,14 +249,19 @@ export class LegendComponent {
   // Group, life stage and condition are offered once some animal has them, and an animal that has none can still be handed the choice a past visit saved.
   private readonly available = computed(() => categoriesAvailable(this.state.animalDetails()));
   protected readonly colorByOptions = computed(() => COLOR_BY_OPTIONS.filter(option => {
+    if (option.value === this.colorBy()) return true;
+    const measure = MEASURE_OF[option.value];
+    if (measure !== undefined) return measure === 'altitudeM' ? (this.state.eventSummary()?.hasAltitude ?? false) : (this.state.eventSummary()?.hasDeviceSpeed ?? false);
     const category = categoryOfMode(option.value);
-    return category === undefined || this.available().has(category) || option.value === this.colorBy();
+    return category === undefined || this.available().has(category);
   }));
   protected readonly groupOptions = computed(() => GROUP_OPTIONS.filter(option =>
     option.value === 'none' || this.available().has(option.value) || option.value === this.groupBy()));
   protected readonly sortOptions = SORT_OPTIONS;
   protected readonly SPARSE_EVENTS = 10;
   protected readonly speedStops = SPEED_STOPS;
+  protected readonly altitudeStops = ALTITUDE_STOPS;
+  protected readonly altitudeGradient = `linear-gradient(to right, ${ALTITUDE_STOPS.map((stop, i) => `rgb(${stop.color.join(' ')}) ${(i / (ALTITUDE_STOPS.length - 1)) * 100}%`).join(', ')})`;
   protected readonly months = MONTH_NAMES;
   protected readonly monthColor = monthColor;
   protected readonly speedGradient = `linear-gradient(to right, ${SPEED_STOPS.map((stop, i) => `rgb(${stop.color.join(' ')}) ${(i / (SPEED_STOPS.length - 1)) * 100}%`).join(', ')})`;

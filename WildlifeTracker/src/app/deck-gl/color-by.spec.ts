@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeColorResolver, monthColor, segmentColorBuffer, sexColor, speedColor } from './color-by';
+import { altitudeColor, makeColorResolver, monthColor, segmentColorBuffer, sexColor, speedColor } from './color-by';
 
 describe('speedColor', () => {
   it('uses the stop colors exactly and blends between them', () => {
@@ -53,5 +53,24 @@ describe('segmentColorBuffer', () => {
     expect([...buffer.slice(0, 4)]).toEqual([34, 197, 94, 255]);
     expect([...buffer.slice(4, 8)]).toEqual([239, 68, 68, 255]);
     expect([...buffer.slice(8, 12)]).toEqual([239, 68, 68, 255]);
+  });
+});
+
+describe('altitude and device speed colors', () => {
+  const times = new Float64Array([0, 0, 3_600_000, 3_600_000]);
+
+  it('colors by altitude and leaves a segment without one gray', () => {
+    const buffer = segmentColorBuffer('altitude', times, times, new Float64Array(4), 2, new Float64Array([0, 0, NaN, NaN]));
+    expect([...buffer.slice(0, 3)]).toEqual([...altitudeColor(0)]);
+    expect([...buffer.slice(4, 7)]).toEqual([148, 163, 184]);
+  });
+
+  it('reads the tag speed in metres per second as km/h', () => {
+    const buffer = segmentColorBuffer('deviceSpeed', times, times, new Float64Array(4), 1, undefined, new Float64Array([5, 5]));
+    expect([...buffer.slice(0, 3)]).toEqual([...speedColor(18)]);
+  });
+
+  it('is gray when the study does not record it', () => {
+    expect([...segmentColorBuffer('altitude', times, times, new Float64Array(4), 1).slice(0, 3)]).toEqual([148, 163, 184]);
   });
 });

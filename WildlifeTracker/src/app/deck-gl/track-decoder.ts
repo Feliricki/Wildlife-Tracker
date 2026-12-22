@@ -40,5 +40,7 @@ export function toSegmentDetails(message: TrackChunkMessage): SegmentDetails {
     destinationTimestamps: new Float64Array(details.destinationTimestamps.value),
     distanceKm: new Float64Array(details.distanceKm.value),
     distanceTravelledKm: new Float64Array(details.distanceTravelledKm.value),
+    altitudeM: details.altitudeM ? new Float64Array(details.altitudeM.value) : undefined,
+    groundSpeedMs: details.groundSpeedMs ? new Float64Array(details.groundSpeedMs.value) : undefined,
   };
 }

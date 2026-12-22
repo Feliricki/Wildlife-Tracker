@@ -1,4 +1,6 @@
 import { ColorBy, segmentColorBuffer } from './color-by';
+
+type SegmentMode = Extract<ColorBy, 'speed' | 'deviceSpeed' | 'altitude' | 'month'>;
 import { toEventPoints, toSegmentDetails, toTrackLines } from './track-decoder';
 import type { TimeSpan } from '../events/event-summary';
 import { summarizeLegs, type AnimalStats, type Leg } from './animal-stats';
@@ -17,6 +19,10 @@ export interface SegmentInfo {
   endMs: number;
   distanceKm: number;
   distanceTravelledKm: number;
+  /** Metres, when the study records it. */
+  altitudeM?: number;
+  /** The tag's ground speed in metres per second, when the study records it. */
+  groundSpeedMs?: number;
 }
 
 /** What the tooltip of a whole path shows: one chunk of one animal's track from its first event to its last. */
@@ -29,6 +35,8 @@ export interface TrailInfo {
   /** How far the animal moved within this chunk. */
   distanceKm: number;
 }
+
+const finiteOrUndefined = (value: number | undefined): number | undefined => (value !== undefined && Number.isFinite(value) ? value : undefined);
 
 /** Everything received from the stream so far, in the shapes the layers need. */
 export class TrackStore {
@@ -47,12 +55,17 @@ export class TrackStore {
   spans = new Map<string, TimeSpan>();
   extent: TimeSpan | null = null;
   /** Colors of each segment for the modes that need them, per chunk. Built when first asked for. */
-  private readonly segmentColorCache = new Map<'speed' | 'month', (Uint8Array | undefined)[]>();
+  private readonly segmentColorCache = new Map<SegmentMode, (Uint8Array | undefined)[]>();
+  /** Whether any segment has an altitude, or a speed from the tag itself. */
+  hasAltitude = false;
+  hasDeviceSpeed = false;
 
   add(message: TrackChunkMessage): void {
     this.chunks = [...this.chunks, toTrackLines(message)];
     const details = toSegmentDetails(message);
     this.details.push(details);
+    this.hasAltitude ||= details.altitudeM !== undefined;
+    this.hasDeviceSpeed ||= details.groundSpeedMs !== undefined;
 
     const startRow = this.points.length;
     // A new array each time: deck.gl only notices changed data when the reference changes.
@@ -141,7 +154,7 @@ export class TrackStore {
   }
 
   /** One RGBA color per segment of a chunk (and one more for the last vertex), cached for as long as the chunk is. */
-  segmentColors(chunkIndex: number, mode: Extract<ColorBy, 'speed' | 'month'>): Uint8Array | undefined {
+  segmentColors(chunkIndex: number, mode: SegmentMode): Uint8Array | undefined {
     const chunk = this.chunks[chunkIndex];
     const details = this.details[chunkIndex];
     if (!chunk || !details) return undefined;
@@ -149,7 +162,7 @@ export class TrackStore {
     let perChunk = this.segmentColorCache.get(mode);
     if (!perChunk) this.segmentColorCache.set(mode, (perChunk = []));
     return (perChunk[chunkIndex] ??= segmentColorBuffer(
-      mode, details.sourceTimestamps, details.destinationTimestamps, details.distanceKm, chunk.length));
+      mode, details.sourceTimestamps, details.destinationTimestamps, details.distanceKm, chunk.length, details.altitudeM, details.groundSpeedMs));
   }
 
   /** What to show for a segment, or undefined if there is no such segment. */
@@ -170,6 +183,8 @@ export class TrackStore {
       endMs: details.destinationTimestamps[vertex],
       distanceKm: details.distanceKm[vertex],
       distanceTravelledKm: details.distanceTravelledKm[vertex],
+      altitudeM: finiteOrUndefined(details.altitudeM?.[vertex]),
+      groundSpeedMs: finiteOrUndefined(details.groundSpeedMs?.[vertex]),
     };
   }
 
@@ -229,6 +244,8 @@ export class TrackStore {
     this.lastAddedRows = undefined;
     this.individuals = new Set();
     this.eventCount = 0;
+    this.hasAltitude = false;
+    this.hasDeviceSpeed = false;
     this.spans = new Map();
     this.extent = null;
     this.segmentColorCache.clear();

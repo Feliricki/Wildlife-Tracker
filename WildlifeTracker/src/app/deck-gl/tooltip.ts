@@ -88,6 +88,8 @@ function segmentHtml(segment: SegmentInfo): string {
     stat('Total so far', `${format(segment.distanceTravelledKm)} km`),
     stat('Elapsed', formatDuration(segment.endMs - segment.startMs)),
     stat('Speed', speed),
+    ...(segment.groundSpeedMs !== undefined ? [stat('Tag speed', `${format(segment.groundSpeedMs * 3.6)} km/h`)] : []),
+    ...(segment.altitudeM !== undefined ? [stat('Altitude', `${format(segment.altitudeM)} m`)] : []),
     `</div>`,
   ].join('');
 }
