@@ -34,13 +34,21 @@ import { StudiesPanelComponent } from '../study-search/studies-panel.component';
         is still there when it is opened again. Panels are laid out in a fixed order.
       -->
       @if (layout.isMobile()) {
-        <div class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-2">
-          <div class="pointer-events-auto h-[55dvh]" [class.hidden]="layout.visiblePanels().length === 0 || layout.cleanView()">
-            @for (panel of panelIds; track panel) {
-              <div class="h-full" [class.hidden]="!layout.isOpen(panel)">
-                <ng-container *ngTemplateOutlet="content; context: { $implicit: panel }" />
+        <div class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col p-2 pt-0">
+          <!-- The map controls ride on top of the sheet, so zoom, fit and the clean view are always at hand. -->
+          <div class="pointer-events-auto mb-2 flex justify-end"><app-map-controls orientation="horizontal" /></div>
+          <!-- The sheet opens and closes by growing from nothing, so the controls above it glide instead of jumping. -->
+          <div class="grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-out motion-reduce:transition-none"
+            [class]="sheetOpen() ? 'pointer-events-auto grid-rows-[1fr] opacity-100' : 'invisible grid-rows-[0fr] opacity-0'">
+            <div class="min-h-0 overflow-hidden">
+              <div class="h-[50dvh] pb-2">
+                @for (panel of panelIds; track panel) {
+                  <div class="h-full" [class.hidden]="!layout.isOpen(panel)">
+                    <ng-container *ngTemplateOutlet="content; context: { $implicit: panel }" />
+                  </div>
+                }
               </div>
-            }
+            </div>
           </div>
           <div class="pointer-events-auto" [class.hidden]="layout.cleanView()"><app-rail /></div>
         </div>
@@ -53,27 +61,28 @@ import { StudiesPanelComponent } from '../study-search/studies-panel.component';
             <div class="pointer-events-auto"><app-hint /></div>
           }
         </div>
-        <div class="pointer-events-none absolute right-2 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-10"
-          [class.hidden]="layout.visiblePanels().length > 0 && !layout.cleanView()">
-          <div class="pointer-events-auto"><app-map-controls /></div>
-        </div>
       } @else {
-        <div class="pointer-events-none absolute inset-0 z-10 flex gap-2 p-2.5">
+        <!-- No gaps here: each panel carries its own, so a closed one leaves no trace and the others slide into place. -->
+        <div class="pointer-events-none absolute inset-0 z-10 flex p-2.5">
           <div class="pointer-events-auto h-full" [class.hidden]="layout.cleanView()"><app-rail /></div>
           @for (panel of panelIds; track panel) {
-            <div class="pointer-events-auto max-h-full w-[340px] shrink-0" [class.hidden]="!layout.isOpen(panel) || layout.cleanView()"
-              [class]="panel === 'studies' ? 'h-full' : 'self-start'">
-              <ng-container *ngTemplateOutlet="content; context: { $implicit: panel }" />
+            <div class="grid min-w-0 shrink-0 transition-[grid-template-columns,opacity,visibility] duration-200 ease-out motion-reduce:transition-none"
+              [class]="(panelShown(panel) ? 'pointer-events-auto grid-cols-[1fr] opacity-100' : 'invisible grid-cols-[0fr] opacity-0') + (panel === 'studies' ? ' h-full' : ' max-h-full self-start')">
+              <div class="min-w-0 overflow-hidden" [class.h-full]="panel === 'studies'">
+                <div class="h-full w-[348px] pl-2 pr-1 pb-1">
+                  <ng-container *ngTemplateOutlet="content; context: { $implicit: panel }" />
+                </div>
+              </div>
             </div>
           }
-          <div class="relative min-w-0 flex-1">
+          <div class="relative ml-2 min-w-0 flex-1">
             <div class="pointer-events-auto absolute inset-x-0 bottom-9 mx-auto w-full max-w-xl"><app-timeline /></div>
           </div>
           <div class="pointer-events-none flex flex-col items-end justify-between gap-2">
             <div class="pointer-events-auto"><app-load-progress /></div>
             <div class="flex flex-col items-end gap-3 pb-9">
               <div class="pointer-events-auto"><app-pinned-card /></div>
-          <div class="pointer-events-auto" [class.hidden]="layout.cleanView()"><app-legend /></div>
+              <div class="pointer-events-auto" [class.hidden]="layout.cleanView()"><app-legend /></div>
               <div class="flex items-end gap-3">
                 <div class="pointer-events-auto" [class.hidden]="layout.cleanView()"><app-hint /></div>
                 <div class="pointer-events-auto"><app-map-controls /></div>
@@ -97,6 +106,14 @@ import { StudiesPanelComponent } from '../study-search/studies-panel.component';
 export class TrackerViewComponent {
   protected readonly layout = inject(LayoutStateService);
   protected readonly panelIds = PANEL_IDS;
+
+  protected panelShown(panel: PanelId): boolean {
+    return this.layout.isOpen(panel) && !this.layout.cleanView();
+  }
+
+  protected sheetOpen(): boolean {
+    return this.layout.visiblePanels().length > 0 && !this.layout.cleanView();
+  }
   private readonly studyUrl = inject(StudyUrlService);
   private readonly mapControl = inject(MapControlService);
 

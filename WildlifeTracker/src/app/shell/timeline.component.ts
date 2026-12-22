@@ -21,6 +21,9 @@ interface Drag {
 }
 
 const THREE_DAYS = 3 * 86_400_000;
+// Built once: making a formatter is slow, and the playback clock formats a date on every frame.
+const CLOCK = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 
 /**
  * One bar for each animal along a shared time axis, and a window over it. Everything the layers draw is limited to
@@ -48,31 +51,37 @@ const THREE_DAYS = 3 * 86_400_000;
         </header>
 
         @if (playback.active()) {
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t px-3 py-1.5" role="group" aria-label="Playback">
+          <div class="flex flex-col gap-1.5 border-t px-3 py-1.5" role="group" aria-label="Playback">
             @if (playback.ready()) {
-              <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md bg-highlight text-background hover:opacity-90"
-                [attr.aria-label]="playback.playing() ? 'Pause' : 'Play'" (click)="playback.toggle()">
-                <ng-icon [name]="playback.playing() ? 'lucidePause' : 'lucidePlay'" />
-              </button>
-              <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-muted" aria-label="Back to the start"
-                (click)="playback.restart()"><ng-icon name="lucideRotateCcw" /></button>
-              <input type="range" class="h-1 min-w-24 flex-1 accent-[var(--highlight)]" aria-label="Playback position"
-                [min]="playback.range()?.[0] ?? 0" [max]="playback.range()?.[1] ?? 0" step="1" [value]="playback.time() ?? 0"
-                (input)="onSeek($event)" />
-              <select class="h-7 max-w-36 rounded-md border bg-background px-1 text-xs" aria-label="Playback speed" (change)="onSpeed($event)">
-                <option [value]="auto" [selected]="playback.rateChoice() === auto">Auto ({{ playback.autoRate().label }})</option>
-                @for (rate of playback.rates(); track rate.id) {
-                  <option [value]="rate.id" [selected]="playback.rateChoice() === rate.id">{{ rate.label }}</option>
-                }
-              </select>
-              <select class="h-7 rounded-md border bg-background px-1 text-xs" aria-label="Trail length" (change)="onTrail($event)">
-                @for (trail of trails; track trail.id) {
-                  <option [value]="trail.id" [selected]="trail.id === playback.trail()">{{ trail.label }}</option>
-                }
-              </select>
-              @if (playback.time(); as time) {
-                <span class="ml-auto text-[11px] tabular-nums text-muted-foreground">{{ moment(time) }}</span>
-              }
+              <div class="flex items-center gap-2">
+                <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md bg-highlight text-background hover:opacity-90"
+                  [attr.aria-label]="playback.playing() ? 'Pause' : 'Play'" (click)="playback.toggle()">
+                  <ng-icon [name]="playback.playing() ? 'lucidePause' : 'lucidePlay'" />
+                </button>
+                <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-muted" aria-label="Back to the start"
+                  (click)="playback.restart()"><ng-icon name="lucideRotateCcw" /></button>
+                <input type="range" class="h-1 min-w-0 flex-1 accent-[var(--highlight)]" aria-label="Playback position"
+                  [min]="playback.range()?.[0] ?? 0" [max]="playback.range()?.[1] ?? 0" step="1" [value]="playback.time() ?? 0"
+                  (input)="onSeek($event)" />
+              </div>
+              <!--
+                The clock changes every frame, so it sits in a slot whose size comes from the layout (flex-1) and not from its
+                text: a longer or shorter date can no longer resize the neighbours or make the row wrap and unwrap.
+              -->
+              <div class="flex items-center gap-2">
+                <span class="min-w-0 flex-1 truncate text-[11px] tabular-nums text-muted-foreground" aria-hidden="true">{{ playback.time() === null ? '' : moment(playback.time()!) }}</span>
+                <select class="h-7 w-32 shrink-0 rounded-md border bg-background px-1 text-xs" aria-label="Playback speed" (change)="onSpeed($event)">
+                  <option [value]="auto" [selected]="playback.rateChoice() === auto">Auto ({{ playback.autoRate().label }})</option>
+                  @for (rate of playback.rates(); track rate.id) {
+                    <option [value]="rate.id" [selected]="playback.rateChoice() === rate.id">{{ rate.label }}</option>
+                  }
+                </select>
+                <select class="h-7 shrink-0 rounded-md border bg-background px-1 text-xs" aria-label="Trail length" (change)="onTrail($event)">
+                  @for (trail of trails; track trail.id) {
+                    <option [value]="trail.id" [selected]="trail.id === playback.trail()">{{ trail.label }}</option>
+                  }
+                </select>
+              </div>
             } @else {
               <span class="text-muted-foreground">Playback starts once every event has arrived…</span>
             }
@@ -189,7 +198,7 @@ export class TimelineComponent {
   });
 
   protected moment(ms: number): string {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(ms));
+    return CLOCK.format(ms);
   }
 
   protected onSeek(event: Event): void {
@@ -207,9 +216,7 @@ export class TimelineComponent {
   protected date(ms: number): string {
     const extent = this.extent();
     const short = extent !== null && extent.end - extent.start < THREE_DAYS;
-    return new Intl.DateTimeFormat(undefined, short
-      ? { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }
-      : { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(ms));
+    return (short ? CLOCK : DAY).format(ms);
   }
 
   protected onDown(event: PointerEvent): void {

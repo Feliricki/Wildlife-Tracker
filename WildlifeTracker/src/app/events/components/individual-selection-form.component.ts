@@ -115,11 +115,14 @@ export interface TrackSelection {
         </div>
       </div>
 
-      @if (shownHere()) {
-        <!-- The line is always there (just invisible) so ticking a box doesn't make the panel jump. -->
-        <p class="-mb-1 text-xs text-muted-foreground" [class.invisible]="!dirty()" [attr.role]="dirty() ? 'status' : null">The map still shows the earlier selection.</p>
-      }
-      <button hlmBtn type="submit" class="h-8 w-full" [disabled]="!canSubmit() || unchanged()">{{ unchanged() ? 'Up to date' : shownHere() ? 'Update map' : 'Show on map' }}</button>
+      <!-- Pinned to the bottom of the panel's scroll area so the button is in view however long the list of animals is. -->
+      <div class="sticky bottom-0 z-10 -mx-3 -mb-3 flex flex-col gap-1.5 border-t bg-card px-3 pt-2 pb-3">
+        @if (shownHere()) {
+          <!-- The line is always there (just invisible) so ticking a box doesn't make the panel jump. -->
+          <p class="text-xs text-muted-foreground" [class.invisible]="!dirty()" [attr.role]="dirty() ? 'status' : null">The map still shows the earlier selection.</p>
+        }
+        <button hlmBtn type="submit" class="h-8 w-full" [disabled]="!canSubmit() || unchanged()">{{ unchanged() ? 'Up to date' : shownHere() ? 'Update map' : 'Show on map' }}</button>
+      </div>
     </form>
   `,
 })

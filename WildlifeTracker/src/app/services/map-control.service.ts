@@ -67,7 +67,7 @@ export class MapControlService {
     if (this.layout.isMobile()) {
       // A hint across the top of the screen would hide the edge of the tracks.
       const top = margin + (this.hints.current() ? 90 : 0);
-      return { top, right: margin, left: margin, bottom: margin + (panels > 0 ? window.innerHeight * 0.55 : 0) };
+      return { top, right: margin, left: margin, bottom: margin + (panels > 0 ? window.innerHeight * 0.5 + 56 : 0) };
     }
     // The rail is about 70px wide and each panel 350px with its gap.
     return { top: margin, right: margin + 50, bottom: margin, left: margin + 70 + panels * 350 };
