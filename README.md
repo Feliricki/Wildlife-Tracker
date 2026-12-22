@@ -52,23 +52,24 @@ Prerequisites: [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js
 Run the startup script from the repository root. It works the same on Windows, macOS, Linux and WSL2, and needs nothing beyond Node.js (no `npm install` at the root). It starts the API on `https://localhost:40443` and the frontend on `https://localhost:4200`; the frontend proxies `/api` calls to the API and waits for it to be up before serving.
 
 ```bash
-node scripts/dev.js --dummy          # both services in this terminal (Ctrl+C stops both)
-node scripts/dev.js --dummy --tab    # each service in its own tab
+node scripts/dev.js                  # both services, generated data (Ctrl+C stops both)
+node scripts/dev.js --tab            # each service in its own tab
+node scripts/dev.js --real           # real MoveBank data (needs secrets)
 node scripts/dev.js --help           # all options
 ```
 
-npm shortcuts: `npm run dev`, `dev:dummy`, `dev:tab`, `dev:dummy:tab`, `dev:window` and `dev:dummy:window`. Other combinations can be passed after `--` (`npm run dev -- --dummy --no-watch`), except in PowerShell, which can drop the `--`; use `node scripts/dev.js ...` there.
+npm shortcuts: `npm run dev`, `dev:real`, `dev:tab`, `dev:real:tab`, `dev:window` and `dev:real:window`. Other combinations can be passed after `--` (`npm run dev -- --no-watch`), except in PowerShell, which can drop the `--`; use `node scripts/dev.js ...` there.
 
 | Option | Effect |
 |---|---|
-| `--dummy` | Serve generated data: no MoveBank account, AWS, SQL Server or secrets needed |
+| `--real` | Use real MoveBank data (needs MoveBank, AWS and SQL Server secrets). The default is generated data, which needs none |
 | `--tab` | Run each service in its own new tab |
 | `--window` | Run each service in its own new window |
 | `--backend-only` | Start only the API |
 | `--frontend-only` | Start only the frontend |
 | `--no-watch` | Run the API without `dotnet watch` (no hot reload) |
 
-`--tab` works in Windows Terminal (including from WSL2), iTerm2 and Ghostty. Terminal.app can't open tabs from a script reliably, so it gets separate windows instead, and Windows without Windows Terminal gets separate console windows. Without `--dummy`, the API needs real MoveBank, AWS and database configuration.
+`--tab` works in Windows Terminal (including from WSL2), iTerm2 and Ghostty. Terminal.app can't open tabs from a script reliably, so it gets separate windows instead, and Windows without Windows Terminal gets separate console windows. With `--real`, the API needs real MoveBank, AWS and database configuration.
 
 On macOS/Linux, `./start-dev.sh` takes the same options and works the same way.
 

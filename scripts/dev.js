@@ -6,7 +6,7 @@
 // (https://localhost:4200). The frontend proxies /api to the API and waits for
 // it to be listening before serving (see WildlifeTracker/aspnetcore-https.js).
 //
-//   node scripts/dev.js [--dummy] [--tab | --window] [--backend-only |
+//   node scripts/dev.js [--real] [--tab | --window] [--backend-only |
 //                        --frontend-only] [--no-watch] [--help]
 //
 // Only Node built-ins are used, so this runs without `npm install` at the root.
@@ -49,7 +49,8 @@ function fail(msg) {
 const HELP = `Usage: node scripts/dev.js [OPTIONS]   (or: npm run dev -- [OPTIONS])
 
 Options:
-  --dummy          Use generated data (no MoveBank, AWS, database or secrets)
+  --real           Use real MoveBank data (needs MoveBank, AWS and database secrets).
+                   The default is generated data. --dummy is accepted and does nothing.
   --tab            Run each service in its own new tab
                    (Windows Terminal incl. from WSL2, iTerm2, Ghostty)
   --window         Run each service in its own new window
@@ -59,10 +60,11 @@ Options:
   --no-watch       Run the API without dotnet watch (no hot reload)
   --help           Show this help message`;
 
-const opts = { dummy: false, mode: 'inline', backendOnly: false, frontendOnly: false, noWatch: false };
+const opts = { dummy: true, mode: 'inline', backendOnly: false, frontendOnly: false, noWatch: false };
 for (const arg of process.argv.slice(2)) {
   switch (arg) {
     case '--dummy': opts.dummy = true; break;
+    case '--real': opts.dummy = false; break;
     case '--backend-only': opts.backendOnly = true; break;
     case '--frontend-only': opts.frontendOnly = true; break;
     case '--no-watch': opts.noWatch = true; break;
@@ -81,7 +83,7 @@ for (const arg of process.argv.slice(2)) {
   }
 }
 if (opts.backendOnly && opts.frontendOnly) fail('use only one of --backend-only and --frontend-only.');
-if (opts.dummy && opts.frontendOnly) fail("--dummy configures the backend, so it can't be combined with --frontend-only.");
+
 
 // ----------------------------------------------------------------------------
 // Helpers

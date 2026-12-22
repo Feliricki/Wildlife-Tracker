@@ -100,7 +100,8 @@ export function mergeAnimals(individuals: readonly IndividualJsonDTO[], tags: re
     const identifier = readText(individual.local_identifier);
     if (!identifier) continue;
     const animal = toAnimal(individual, identifier);
-    const deployment = deployed.get(String(individual.id));
+    // Movebank's deployment table has no individual id, so fall back to an exact local identifier match (only some studies name them alike).
+    const deployment = deployed.get(String(individual.id)) ?? deployed.get(`name:${identifier}`);
     if (deployment !== undefined) {
       const lifeStage = readText(deployment.animal_life_stage);
       const condition = readText(deployment.animal_reproductive_condition);
@@ -127,10 +128,13 @@ function firstDeployments(deployments: readonly DeploymentJsonDTO[]): Map<string
   const first = new Map<string, DeploymentJsonDTO>();
   const started = (deployment: DeploymentJsonDTO) => readTimestamp(deployment.deploy_on_timestamp) ?? Infinity;
   for (const deployment of deployments) {
-    const owner = readText(deployment.individual_id);
-    if (owner === undefined) continue;
-    const known = first.get(owner);
-    if (known === undefined || started(deployment) < started(known)) first.set(owner, deployment);
+    const id = readText(deployment.individual_id);
+    const name = readText(deployment.local_identifier);
+    for (const owner of [id, name === undefined ? undefined : `name:${name}`]) {
+      if (owner === undefined) continue;
+      const known = first.get(owner);
+      if (known === undefined || started(deployment) < started(known)) first.set(owner, deployment);
+    }
   }
   return first;
 }
