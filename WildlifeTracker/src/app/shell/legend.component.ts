@@ -34,15 +34,26 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
   viewProviders: [provideIcons({ lucideSearch, lucideVideo, lucideChevronDown, lucideChevronRight, lucideChevronUp, lucideCrosshair, lucideEye, lucideEyeOff, lucideRotateCcw })],
   template: `
     @if (animals().length > 0) {
-      <section class="w-64 rounded-xl border bg-card text-xs shadow-xl shadow-black/25" aria-label="Animals on the map">
+      <section [class]="sectionClass()" aria-label="Animals on the map">
+        @if (sheet() && open()) {
+          <!-- On a phone the open legend is a sheet over the bottom of the map: pull this handle down (or tap it) to put it away. -->
+          <div role="separator" aria-orientation="horizontal" aria-label="Close the legend" tabindex="0"
+            class="flex h-5 shrink-0 cursor-grab touch-none items-center justify-center"
+            (pointerdown)="onSwipeStart($event)" (pointerup)="onSwipeEnd($event, 'down')" (pointercancel)="swipeFrom = null"
+            (keydown.enter)="open.set(false)" (keydown.escape)="open.set(false)" (keydown.arrowDown)="open.set(false)">
+            <span class="h-1 w-10 rounded-full bg-muted-foreground/40"></span>
+          </div>
+        }
         <header class="flex items-center gap-1 px-2.5 py-1.5">
           <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium" [attr.aria-expanded]="open()"
-            (click)="open.set(!open())">
-            <span class="truncate">Animals on the map</span>
+            [class.touch-none]="sheet() && !open()"
+            (pointerdown)="sheet() && !open() && onSwipeStart($event)" (pointerup)="sheet() && !open() && onSwipeEnd($event, 'up')" (pointercancel)="swipeFrom = null"
+            (click)="onToggle()">
+            <span class="truncate">{{ sheet() && !open() ? 'Animals' : 'Animals on the map' }}</span>
             <span class="text-muted-foreground">{{ visibleCount() }}/{{ animals().length }}</span>
             <ng-icon [name]="open() ? 'lucideChevronDown' : 'lucideChevronUp'" class="ml-auto shrink-0 text-muted-foreground" />
           </button>
-          <button type="button" class="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+          <button type="button" class="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground" [class.hidden]="sheet() && !open()"
             [attr.aria-label]="allHidden() ? 'Show every animal' : 'Hide every animal'" [title]="allHidden() ? 'Show all' : 'Hide all'"
             (click)="toggleAll()">
             <ng-icon [name]="allHidden() ? 'lucideEye' : 'lucideEyeOff'" />
@@ -160,7 +171,7 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone:
                 [value]="query()" (input)="query.set($any($event.target).value)" (keydown.enter)="flyToFirstMatch()" />
             </div>
           }
-          <div class="max-h-[max(8rem,min(38vh,calc(100vh-42rem)))] overflow-y-auto border-t px-1 py-1" (mouseleave)="state.setFocused(null)">
+          <div class="overflow-y-auto border-t px-1 py-1" [class.max-h-[max(8rem,min(38vh,calc(100vh-42rem)))]]="!sheet()" (mouseleave)="state.setFocused(null)">
             @for (group of groups(); track group.key) {
               @if (group.label) {
                 <div class="flex items-center justify-between px-1.5 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">
@@ -279,6 +290,34 @@ export class LegendComponent {
   private readonly stored = readStored<{ groupBy: GroupBy; sortBy: SortBy }>(STORAGE_KEY);
   /** Starts folded on a phone, where the map is small. */
   protected readonly open = signal(!this.layout.isMobile());
+  /** On a phone the legend is a chip that opens into a sheet from the bottom, instead of a card at the top. */
+  protected readonly sheet = this.layout.isMobile;
+  protected readonly sectionClass = computed(() => {
+    const base = 'rounded-xl border bg-card text-xs shadow-xl shadow-black/25';
+    if (!this.sheet()) return `w-64 ${base}`;
+    return this.open() ? `fixed inset-x-2 bottom-2 z-40 flex max-h-[72dvh] flex-col overflow-y-auto ${base}` : `w-fit ${base}`;
+  });
+
+  /** Where a swipe started, and whether the click that follows it should be ignored because it was one. */
+  protected swipeFrom: number | null = null;
+  private swiped = false;
+  protected onSwipeStart(event: PointerEvent): void {
+    this.swipeFrom = event.clientY;
+    this.swiped = false;
+  }
+  protected onSwipeEnd(event: PointerEvent, direction: 'up' | 'down'): void {
+    const from = this.swipeFrom;
+    this.swipeFrom = null;
+    if (from === null) return;
+    const moved = event.clientY - from;
+    if (direction === 'up' && moved < -24) { this.swiped = true; this.open.set(true); }
+    if (direction === 'down') this.open.set(false);
+  }
+  /** A tap opens or folds the legend, unless the same gesture was a swipe that has just done it. */
+  protected onToggle(): void {
+    if (this.swiped) { this.swiped = false; return; }
+    this.open.set(!this.open());
+  }
   protected readonly groupBy = signal<GroupBy>(GROUP_OPTIONS.some(o => o.value === this.stored.groupBy) ? this.stored.groupBy! : 'none');
   protected readonly sortBy = signal<SortBy>(SORT_OPTIONS.some(o => o.value === this.stored.sortBy) ? this.stored.sortBy! : 'name');
   protected readonly expanded = signal<string | null>(null);

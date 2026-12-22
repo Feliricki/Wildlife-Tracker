@@ -65,7 +65,7 @@ const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 
                   title="Back to when the animals last started moving ( [ )" (click)="playback.previousMovement()"><ng-icon name="lucideSkipBack" /></button>
                 <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md border hover:bg-muted" aria-label="Next movement"
                   title="Skip to the next time an animal moves ( ] )" (click)="playback.nextMovement()"><ng-icon name="lucideSkipForward" /></button>
-                <input type="range" class="h-1 min-w-0 flex-1 accent-[var(--highlight)]" aria-label="Playback position"
+                <input type="range" class="h-6 min-w-0 flex-1 cursor-pointer touch-none accent-[var(--highlight)]" aria-label="Playback position"
                   [min]="playback.range()?.[0] ?? 0" [max]="playback.range()?.[1] ?? 0" step="1" [value]="playback.time() ?? 0"
                   (input)="onSeek($event)" />
               </div>

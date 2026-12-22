@@ -23,7 +23,9 @@ namespace WildlifeTrackerAPI.Services
 {
     public interface IMoveBankService
     {
-        Task<PagedResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin);
+        Task<PagedResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin, string? taxon = null, string? sensor = null);
+        /// <summary>The species and sensors the studies a user may see have, with how many studies each is in, for the filters of the study list.</summary>
+        Task<StudyFacets> GetStudyFacetsAsync(bool isUserAdmin);
         Task<StudyDTO?> GetStudyAsync(long studyId, bool isUserAdmin);
         Task<bool> CanAccessStudyAsync(long studyId, bool isUserAdmin);
         Task<object> GetAllStudiesAsync(bool isUserAdmin, bool geojsonFormat);
@@ -102,9 +104,9 @@ namespace WildlifeTrackerAPI.Services
             });
         }
 
-        public async Task<PagedResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin)
+        public async Task<PagedResult<StudyDTO>> GetStudiesAsync(int pageIndex, int pageSize, string? sortColumn, string? sortOrder, string? filterColumn, string? filterQuery, bool isUserAdmin, string? taxon = null, string? sensor = null)
         {
-            var cacheKey = $"GetStudies:{isUserAdmin}-{pageIndex}-{pageSize}-{sortColumn}-{sortOrder}-{filterColumn}-{filterQuery}";
+            var cacheKey = $"GetStudies:{isUserAdmin}-{pageIndex}-{pageSize}-{sortColumn}-{sortOrder}-{filterColumn}-{filterQuery}-{taxon}-{sensor}";
 
             return await _cachingService.GetOrCreateAsync(cacheKey, async () =>
             {
@@ -115,6 +117,10 @@ namespace WildlifeTrackerAPI.Services
                 {
                     query = query.Where(StudyLicensePolicy.IsOpen);
                 }
+
+                // Both are literal pieces of the comma-separated lists the studies carry ("Aquila chrysaetos,Aquila heliaca").
+                if (!string.IsNullOrWhiteSpace(taxon)) query = query.Where(s => s.TaxonIds.Contains(taxon));
+                if (!string.IsNullOrWhiteSpace(sensor)) query = query.Where(s => s.SensorTypeIds.Contains(sensor));
 
                 var dtoQuery = query.ProjectToType<StudyDTO>();
 
@@ -127,6 +133,21 @@ namespace WildlifeTrackerAPI.Services
                     filterColumn,
                     filterQuery);
             });
+        }
+
+        public async Task<StudyFacets> GetStudyFacetsAsync(bool isUserAdmin)
+        {
+            return await _cachingService.GetOrCreateAsync($"StudyFacets:{isUserAdmin}", async () =>
+            {
+                var query = _studyRepository.GetStudiesQuery().Where(s => s.IHaveDownloadAccess);
+                if (!isUserAdmin)
+                {
+                    query = query.Where(StudyLicensePolicy.IsOpen);
+                }
+
+                var rows = await query.Select(s => new { s.TaxonIds, s.SensorTypeIds }).ToListAsync();
+                return StudyFacets.From(rows.Select(row => (row.TaxonIds, row.SensorTypeIds)));
+            }, TimeSpan.FromHours(6));
         }
 
         // This method retrieves entity data from MoveBank API and returns it as JSON

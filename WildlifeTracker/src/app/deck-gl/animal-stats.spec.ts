@@ -37,3 +37,38 @@ describe('animal stats', () => {
     expect(stats.bars.reduce((a, b) => a + b, 0)).toBe(200);
   });
 });
+
+describe('altitude profile', () => {
+  const legs = [
+    { startMs: 0, endMs: D, km: 1 },
+    { startMs: D, endMs: 2 * D, km: 1 },
+    { startMs: 2 * D, endMs: 3 * D, km: 1 },
+  ];
+
+  it('is missing when the study records no altitude', () => {
+    expect(summarizeLegs(legs, null)!.altitude).toBeUndefined();
+  });
+
+  it('averages the readings in each slice and keeps the spread', () => {
+    const { altitude } = summarizeLegs(legs, null, [
+      { timeMs: 0, altitudeM: 100 }, { timeMs: H, altitudeM: 200 },
+      { timeMs: 2 * D, altitudeM: 400 },
+    ])!;
+    expect(altitude!.minM).toBe(100);
+    expect(altitude!.maxM).toBe(400);
+    expect(altitude!.meanM).toBeCloseTo(700 / 3, 5);
+    expect(altitude!.slices.length).toBe(3);
+    expect(altitude!.slices[0]).toBe(150);
+    expect(altitude!.slices[1]).toBeNull();
+    expect(altitude!.lows[0]).toBe(100);
+    expect(altitude!.highs[0]).toBe(200);
+    expect(altitude!.slices[2]).toBe(400);
+  });
+
+  it('ignores readings outside the window and readings that are not numbers', () => {
+    const { altitude } = summarizeLegs(legs, [0, D], [
+      { timeMs: 0, altitudeM: 10 }, { timeMs: 2 * D, altitudeM: 999 }, { timeMs: 1, altitudeM: NaN },
+    ])!;
+    expect(altitude!.maxM).toBe(10);
+  });
+});

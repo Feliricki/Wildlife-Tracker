@@ -39,7 +39,11 @@ const SHEET_MAX = 0.9;
       @if (layout.isMobile()) {
         <div class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col p-2 pt-0">
           <!-- The map controls ride on top of the sheet, so zoom, fit and the clean view are always at hand. -->
-          <div class="pointer-events-auto mb-2 flex justify-end"><app-map-controls orientation="horizontal" /></div>
+          <div class="mb-2 flex flex-wrap items-end justify-between gap-2">
+            <!-- The legend is a chip here that swipes up into a sheet. -->
+            <div class="pointer-events-auto" [class.hidden]="layout.cleanView()"><app-legend /></div>
+            <div class="pointer-events-auto ml-auto"><app-map-controls orientation="horizontal" /></div>
+          </div>
           <div class="pointer-events-auto mb-2 flex flex-col overflow-hidden rounded-xl border bg-card shadow-xl shadow-black/25"
             [class.hidden]="layout.visiblePanels().length === 0 || layout.cleanView()"
             [class.transition-[height]]="!dragging()" [class.duration-200]="!dragging()"
@@ -64,7 +68,6 @@ const SHEET_MAX = 0.9;
         <div class="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-center gap-2">
           <div class="pointer-events-auto"><app-load-progress /></div>
           <div class="pointer-events-auto"><app-pinned-card /></div>
-          <div class="pointer-events-auto" [class.hidden]="layout.cleanView()"><app-legend /></div>
           <div class="pointer-events-auto w-full max-w-md"><app-timeline /></div>
           @if (layout.visiblePanels().length === 0 && !layout.cleanView()) {
             <div class="pointer-events-auto"><app-hint /></div>

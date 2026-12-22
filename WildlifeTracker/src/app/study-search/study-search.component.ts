@@ -1,27 +1,34 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { LoadFailure, describeLoadError } from '../shared/load-errors';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
-  lucideArrowDownAZ, lucideArrowUpAZ, lucideChevronLeft, lucideChevronRight, lucideChevronDown, lucideSearch, lucideX,
+  lucideArrowDownAZ, lucideArrowUpAZ, lucideChevronLeft, lucideChevronRight, lucideChevronDown, lucideSearch, lucideSlidersHorizontal, lucideX,
 } from '@ng-icons/lucide';
 import { toast } from '@spartan-ng/brain/sonner';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
-import { catchError, debounceTime, EMPTY, Subject, switchMap } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { catchError, debounceTime, EMPTY, first, of, Subject, switchMap, tap } from 'rxjs';
 import { readStored, writeStored } from '../services/persistence';
 import { LayoutStateService } from '../services/layout-state.service';
 import { MapStateService } from '../services/map-state.service';
 import { StudyDTO } from '../studies/study';
-import { StudyService } from '../studies/study.service';
+import { cachePage, pageKey, readPage, savedAgo } from '../studies/study-cache';
+import { StudyFacets, StudyService } from '../studies/study.service';
 import { StudyDetailsComponent } from './study-details.component';
-import { Suggestion, buildSuggestionIndex, suggest } from './study-suggestions';
+import { MIN_QUERY_LENGTH, Suggestion, buildSuggestionIndex, suggest } from './study-suggestions';
 
 const PAGE_SIZE_OPTIONS = [20, 30, 50];
 const MAX_SUGGESTIONS = 6;
+const MAX_SPECIES_SUGGESTIONS = 3;
+
+interface Entry extends Suggestion {
+  kind: 'study' | 'species';
+}
 
 type SortOrder = 'asc' | 'desc';
 
@@ -38,7 +45,7 @@ interface Stored {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, NgIcon, HlmButton, HlmInput, HlmSpinner, HlmTooltip, StudyDetailsComponent, FormsModule],
   viewProviders: [
-    provideIcons({ lucideArrowDownAZ, lucideArrowUpAZ, lucideChevronLeft, lucideChevronRight, lucideChevronDown, lucideSearch, lucideX }),
+    provideIcons({ lucideArrowDownAZ, lucideArrowUpAZ, lucideChevronLeft, lucideChevronRight, lucideChevronDown, lucideSearch, lucideSlidersHorizontal, lucideX }),
   ],
   template: `
     <form class="flex items-center gap-1.5" role="search" (ngSubmit)="search()">
@@ -56,21 +63,61 @@ interface Stored {
         }
         @if (open()) {
           <ul id="study-suggestions" role="listbox" class="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-lg border bg-popover p-1 shadow-lg" aria-label="Suggestions">
-            @for (item of suggestions(); track item.name; let i = $index) {
+            @for (item of entries(); track item.kind + item.name; let i = $index) {
               <li role="option" [id]="'study-suggestion-' + i" [attr.aria-selected]="i === active()">
-                <button type="button" class="w-full truncate rounded-md px-2 py-1.5 text-left hover:bg-accent" [class.bg-accent]="i === active()"
-                  tabindex="-1" (mousedown)="$event.preventDefault()" (mouseenter)="active.set(i)" (click)="selectSuggestion(item.name)">{{ item.name.slice(0, item.start) }}<mark class="rounded-sm bg-primary/25 text-inherit">{{ item.name.slice(item.start, item.start + item.length) }}</mark>{{ item.name.slice(item.start + item.length) }}</button>
+                <button type="button" class="flex w-full items-baseline gap-1.5 rounded-md px-2 py-1.5 text-left hover:bg-accent" [class.bg-accent]="i === active()"
+                  tabindex="-1" (mousedown)="$event.preventDefault()" (mouseenter)="active.set(i)" (click)="selectEntry(item)">
+                  <span class="min-w-0 flex-1 truncate" [class.italic]="item.kind === 'species'">{{ item.name.slice(0, item.start) }}<mark class="rounded-sm bg-primary/25 text-inherit">{{ item.name.slice(item.start, item.start + item.length) }}</mark>{{ item.name.slice(item.start + item.length) }}</span>
+                  @if (item.kind === 'species') { <span class="shrink-0 text-[11px] text-muted-foreground">species</span> }
+                </button>
               </li>
             }
           </ul>
         }
       </div>
+      <button hlmBtn variant="ghost" size="icon-sm" type="button" class="relative" (click)="filtersOpen.set(!filtersOpen())"
+        [attr.aria-expanded]="filtersOpen()" aria-controls="study-filters" [attr.aria-label]="filterCount() > 0 ? 'Filters, ' + filterCount() + ' on' : 'Filters'">
+        <ng-icon name="lucideSlidersHorizontal" />
+        @if (filterCount() > 0) { <span class="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary"></span> }
+      </button>
       <button hlmBtn variant="ghost" size="icon-sm" type="button" (click)="toggleSortOrder()"
         [hlmTooltip]="sortOrder() === 'asc' ? 'Sorted A to Z' : 'Sorted Z to A'"
         [attr.aria-label]="sortOrder() === 'asc' ? 'Sorted A to Z. Sort Z to A' : 'Sorted Z to A. Sort A to Z'">
         <ng-icon [name]="sortOrder() === 'asc' ? 'lucideArrowDownAZ' : 'lucideArrowUpAZ'" />
       </button>
     </form>
+
+    @if (filtersOpen() || filterCount() > 0) {
+      <div id="study-filters" class="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Filter studies">
+        <div class="flex flex-col gap-1">
+          <label class="wt-field-label" for="filter-taxon">Species</label>
+          <input id="filter-taxon" hlmInput class="h-8 text-[13px]" type="text" list="taxa" placeholder="Any species" autocomplete="off"
+            [value]="taxon()" (change)="setTaxon($any($event.target).value)" (keydown.enter)="setTaxon($any($event.target).value)" />
+          <datalist id="taxa">
+            @for (item of facets()?.taxa ?? []; track item.name) { <option [value]="item.name">{{ item.studies }} studies</option> }
+          </datalist>
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="wt-field-label" for="filter-sensor">Sensor</label>
+          <select id="filter-sensor" class="wt-select" (change)="setSensor($any($event.target).value)">
+            <option value="" [selected]="sensor() === ''">Any sensor</option>
+            @for (item of facets()?.sensors ?? []; track item.name) {
+              <option [value]="item.name" [selected]="sensor() === item.name">{{ item.name }} ({{ item.studies }})</option>
+            }
+          </select>
+        </div>
+        @if (filterCount() > 0) {
+          <button hlmBtn variant="ghost" size="sm" type="button" class="col-span-2 h-6 justify-self-start px-1.5 text-xs" (click)="clearFilters()">Clear filters</button>
+        }
+      </div>
+    }
+
+    @if (savedAt(); as at) {
+      <p class="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs" role="status">
+        <span class="flex-1">The server could not be reached, so this is the list as it was {{ ago(at) }}. It may be out of date.</span>
+        <button hlmBtn variant="outline" size="sm" type="button" class="h-6 shrink-0 px-2 text-xs" (click)="search()">Try again</button>
+      </p>
+    }
 
     @if (studies(); as list) {
       <ul class="mt-2 flex flex-col">
@@ -104,7 +151,7 @@ interface Stored {
             </li>
           } @else {
             <li class="py-6 text-center text-xs text-muted-foreground">
-              {{ query.value ? 'No studies match "' + query.value + '". Try fewer words.' : 'No studies found.' }}
+              {{ query.value || filterCount() > 0 ? 'No studies match' + (query.value ? ' "' + query.value + '"' : '') + (filterCount() > 0 ? ' with these filters' : '') + '. Try fewer words or clear the filters.' : 'No studies found.' }}
             </li>
           }
         }
@@ -151,6 +198,21 @@ export class StudySearchComponent {
   readonly pageIndex = signal(0);
   private readonly stored = readStored<Stored>(STORAGE_KEY);
   readonly pageSize = signal(PAGE_SIZE_OPTIONS.find(size => size === this.stored.pageSize) ?? PAGE_SIZE_OPTIONS[0]);
+  /** When the list on screen was saved, if the server could not be reached and a saved page stands in; null for a fresh list. */
+  readonly savedAt = signal<number | null>(null);
+  protected ago(at: number): string { return savedAgo(at); }
+  readonly filtersOpen = signal(false);
+  readonly taxon = signal('');
+  readonly sensor = signal('');
+  readonly filterCount = computed(() => (this.taxon() ? 1 : 0) + (this.sensor() ? 1 : 0));
+  /** The species and sensors that studies have. Asked once, when the filters are first looked at (or one is already set). */
+  readonly facets = toSignal(
+    toObservable(computed(() => this.filtersOpen() || this.filterCount() > 0 || this.typedText().trim().length >= MIN_QUERY_LENGTH)).pipe(
+      first(wanted => wanted),
+      switchMap(() => this.studyService.getStudyFacets().pipe(catchError(() => of(null as StudyFacets | null)))),
+    ),
+    { initialValue: null as StudyFacets | null },
+  );
   readonly sortOrder = signal<SortOrder>(this.stored.sortOrder === 'desc' ? 'desc' : 'asc');
 
   readonly rangeLabel = computed(() => {
@@ -174,9 +236,15 @@ export class StudySearchComponent {
 
   /** Names that contain what has been typed, the closest matches first (see study-suggestions.ts). */
   readonly suggestions = computed<Suggestion[]>(() => suggest(this.nameIndex(), this.typedText(), MAX_SUGGESTIONS));
+  private readonly taxaIndex = computed(() => buildSuggestionIndex((this.facets()?.taxa ?? []).map(item => item.name)));
+  /** Study names first, then up to three species that contain the text: choosing one filters the list by it. */
+  readonly entries = computed<Entry[]>(() => [
+    ...this.suggestions().map(item => ({ ...item, kind: 'study' as const })),
+    ...suggest(this.taxaIndex(), this.typedText(), MAX_SPECIES_SUGGESTIONS).map(item => ({ ...item, kind: 'species' as const })),
+  ]);
   /** The suggestion the arrow keys are on, or -1. */
   readonly active = signal(-1);
-  readonly open = computed(() => this.focused() && this.suggestions().length > 0);
+  readonly open = computed(() => this.focused() && this.entries().length > 0);
 
   private readonly pageRequests = new Subject<{ pageIndex: number; pageSize: number }>();
 
@@ -186,7 +254,7 @@ export class StudySearchComponent {
   constructor() {
     // A new list of suggestions starts with none chosen.
     effect(() => {
-      this.suggestions();
+      this.entries();
       untracked(() => this.active.set(-1));
     });
 
@@ -210,9 +278,22 @@ export class StudySearchComponent {
     this.pageRequests
       .pipe(
         // A newer request replaces an older one still in flight, so a slow response can't overwrite a fast one.
-        switchMap(({ pageIndex, pageSize }) =>
-          this.studyService.getStudies(pageIndex, pageSize, 'name', this.sortOrder(), 'name', this.query.value).pipe(
+        switchMap(({ pageIndex, pageSize }) => {
+          const key = pageKey({ pageIndex, pageSize, sortOrder: this.sortOrder(), query: this.query.value, taxon: this.taxon(), sensor: this.sensor() });
+          return this.studyService.getStudies(pageIndex, pageSize, 'name', this.sortOrder(), 'name', this.query.value, { taxon: this.taxon(), sensor: this.sensor() }).pipe(
+            tap(result => cachePage(key, { data: result.data, totalCount: result.totalCount, pageIndex: result.pageIndex, pageSize: result.pageSize })),
             catchError(error => {
+              // The last list received for this very question stands in, marked as old, so a browse is not lost to a bad moment.
+              const saved = readPage(key);
+              if (saved !== null && !(error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429)) {
+                this.loadFailed.set(false);
+                this.savedAt.set(saved.savedAt);
+                this.studies.set(saved.data as StudyDTO[]);
+                this.totalCount.set(saved.totalCount);
+                this.pageIndex.set(saved.pageIndex);
+                this.mapState.setStudies(new Map((saved.data as StudyDTO[]).map(study => [study.id, study])));
+                return EMPTY;
+              }
               const failure = describeLoadError(error, 'The studies');
               this.failure.set(failure);
               // A list that is already on screen stays, so the reason comes as a message; an empty one says it in place.
@@ -221,12 +302,13 @@ export class StudySearchComponent {
               this.studies.update(current => current ?? []);
               return EMPTY;
             }),
-          ),
-        ),
+          );
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(result => {
         this.loadFailed.set(false);
+        this.savedAt.set(null);
         this.studies.set(result.data);
         this.totalCount.set(result.totalCount);
         this.pageIndex.set(result.pageIndex);
@@ -269,13 +351,35 @@ export class StudySearchComponent {
     this.search();
   }
 
-  selectSuggestion(name: string): void {
-    this.query.setValue(name);
+  selectEntry(entry: Entry): void {
+    if (entry.kind === 'species') {
+      this.taxon.set(entry.name);
+      this.query.setValue('');
+    } else {
+      this.query.setValue(entry.name);
+    }
+    this.search();
+  }
+
+  setTaxon(value: string): void {
+    if (value.trim() === this.taxon()) return;
+    this.taxon.set(value.trim());
+    this.search();
+  }
+
+  setSensor(value: string): void {
+    this.sensor.set(value);
+    this.search();
+  }
+
+  clearFilters(): void {
+    this.taxon.set('');
+    this.sensor.set('');
     this.search();
   }
 
   onKey(event: KeyboardEvent): void {
-    const count = this.suggestions().length;
+    const count = this.entries().length;
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp':
@@ -287,7 +391,7 @@ export class StudySearchComponent {
         // With a suggestion chosen, Enter takes it; otherwise it submits the typed text as before.
         if (this.open() && this.active() >= 0) {
           event.preventDefault();
-          this.selectSuggestion(this.suggestions()[this.active()].name);
+          this.selectEntry(this.entries()[this.active()]);
         }
         break;
       case 'Escape':

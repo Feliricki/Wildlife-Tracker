@@ -4,7 +4,7 @@ import { Interval, movementIntervals } from '../shell/movement';
 type SegmentMode = Extract<ColorBy, 'speed' | 'deviceSpeed' | 'altitude' | 'month' | 'hour'>;
 import { toEventPoints, toSegmentDetails, toTrackLines } from './track-decoder';
 import type { TimeSpan } from '../events/event-summary';
-import { summarizeLegs, type AnimalStats, type Leg } from './animal-stats';
+import { summarizeLegs, type AltitudeSample, type AnimalStats, type Leg } from './animal-stats';
 import type { TimeWindow } from './time-filter';
 import type { ExportEvent } from '../studies/track-export';
 import { toTripUnits } from './trip-units';
@@ -210,14 +210,18 @@ export class TrackStore {
   /** Distance, speed and movement over time for one animal, from its legs inside the window. */
   stats(individual: string, window: TimeWindow | null): AnimalStats | null {
     const legs: Leg[] = [];
+    const altitudes: AltitudeSample[] = [];
     this.chunks.forEach((chunk, index) => {
       const details = this.details[index];
       if (chunk.individualLocalIdentifier !== individual || !details) return;
       for (let i = 0; i < chunk.length; i++) {
-        legs.push({ startMs: details.sourceTimestamps[i * 2], endMs: details.destinationTimestamps[i * 2], km: details.distanceKm[i * 2] });
+        const startMs = details.sourceTimestamps[i * 2];
+        legs.push({ startMs, endMs: details.destinationTimestamps[i * 2], km: details.distanceKm[i * 2] });
+        const altitudeM = finiteOrUndefined(details.altitudeM?.[i * 2]);
+        if (altitudeM !== undefined) altitudes.push({ timeMs: startMs, altitudeM });
       }
     });
-    return summarizeLegs(legs, window);
+    return summarizeLegs(legs, window, altitudes);
   }
 
   /** Where each animal that is not hidden moves, as stretches of time (see shell/movement.ts). */

@@ -10,6 +10,28 @@ import { TagJsonDTO } from './json-results/tag-json-dto';
 import { DeploymentJsonDTO } from './json-results/deployment-json-dto';
 import { Animal, mergeAnimals } from './animal';
 
+/** What the list of studies can be narrowed by besides the name. */
+export interface StudyFilters {
+  taxon?: string;
+  sensor?: string;
+}
+
+export interface FacetValue {
+  name: string;
+  studies: number;
+}
+
+export interface StudyFacets {
+  taxa: FacetValue[];
+  sensors: FacetValue[];
+}
+
+/** What a study records besides where and when. */
+export interface EventAttributes {
+  groundSpeed: boolean;
+  altitude: boolean;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -27,13 +49,20 @@ export class StudyService {
     return this.httpClient.get<StudyDTO>(url, { params: parameters });
   }
 
+  /** Which optional columns the study's events have (the server keeps the answer for hours). */
+  getEventAttributes(studyId: bigint): Observable<EventAttributes> {
+    const url = environment.baseUrl + "api/MoveBank/GetEventAttributes";
+    return this.httpClient.get<EventAttributes>(url, { params: new HttpParams().set("studyId", studyId.toString()) });
+  }
+
   getStudies(
     pageIndex: number,
     pageSize: number,
     sortColumn: string,
     sortOrder: string,
     filterColumn?: string,
-    filterQuery?: string
+    filterQuery?: string,
+    filters: StudyFilters = {},
   ): Observable<PagedResult<StudyDTO>> {
     console.log(`Searching with filterQuery ${filterQuery} and filterColumn ${filterColumn}`);
     const url = environment.baseUrl + "api/MoveBank/GetStudies";
@@ -48,7 +77,14 @@ export class StudyService {
         .set("filterColumn", filterColumn)
         .set("filterQuery", filterQuery);
     }
+    if (filters.taxon) parameters = parameters.set("taxon", filters.taxon);
+    if (filters.sensor) parameters = parameters.set("sensor", filters.sensor);
     return this.httpClient.get<PagedResult<StudyDTO>>(url, { params: parameters });
+  }
+
+  /** The species and sensors studies have, with the number of studies each is in; the server keeps the answer for hours. */
+  getStudyFacets(): Observable<StudyFacets> {
+    return this.httpClient.get<StudyFacets>(environment.baseUrl + "api/MoveBank/GetStudyFacets");
   }
 
   /** Every study the user may see, without paging. The GeoJSON variant below returns the same studies as points. */

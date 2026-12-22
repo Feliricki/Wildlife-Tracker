@@ -16,7 +16,7 @@ import { OverlayStateService } from '../services/overlay-state.service';
 import { Animal } from '../studies/animal';
 import { filterForLocationsSensors } from '../studies/location-sensors';
 import { cacheAnimals, readCachedAnimals } from '../studies/study-cache';
-import { StudyService } from '../studies/study.service';
+import { EventAttributes, StudyService } from '../studies/study.service';
 import { TrackRequest, selectsEvery } from '../studies/track-request';
 
 /** The animals of the selected study, and how far loading them has got. */
@@ -56,6 +56,8 @@ const NONE: ReadonlySet<string> = new Set();
             <ng-icon name="lucideX" />
           </button>
         </div>
+
+        <p class="-mt-1 mb-3 text-[11px] text-muted-foreground" data-testid="study-facts">{{ facts() }}</p>
 
         @if (onMap(); as summary) {
           <p class="tint-animals wt-tint mb-3 rounded-lg px-2.5 py-1.5 text-xs" role="status">
@@ -129,6 +131,33 @@ export class AnimalsPanelComponent {
   protected readonly loadState = computed(() => this.animalList().state);
   protected readonly sensors = computed(() => filterForLocationsSensors(this.study()?.sensorTypeIds));
 
+  /**
+   * What the study's events record besides place and time, asked once its animals are known (so the requests to Movebank
+   * stay one after another). `null` while unknown, and when the question could not be answered.
+   */
+  private readonly recorded = toSignal(
+    toObservable(computed(() => { const list = this.animalList(); return list.state === 'loaded' ? (list.studyId ?? null) : null; })).pipe(
+      switchMap(id => id === null ? of(null) : this.studyService.getEventAttributes(BigInt(id)).pipe(catchError(() => of(null)), startWith(null))),
+    ),
+    { initialValue: null as EventAttributes | null },
+  );
+
+  /** One line about the selected study, from what is known before any events are loaded. */
+  protected readonly facts = computed(() => {
+    const study = this.study();
+    if (!study) return '';
+    const parts: string[] = [];
+    const years = yearRange(study.timestampFirstDeployedLocation, study.timestampLastDeployedLocation);
+    if (years) parts.push(`Tracked ${years}`);
+    if (study.numberOfIndividuals > 0) parts.push(`${study.numberOfIndividuals.toLocaleString()} animals`);
+    const recorded = this.recorded();
+    if (recorded !== null && this.animalList().studyId === String(study.id)) {
+      const extras = [recorded.altitude ? 'altitude' : null, recorded.groundSpeed ? 'tag speed' : null].filter(Boolean);
+      parts.push(extras.length > 0 ? `records ${extras.join(' and ')}` : 'no altitude or tag speed');
+    }
+    return parts.join(' · ');
+  });
+
   private isSubmitting = false;
   private handledAttempt = 0;
   private readonly share = inject(ShareViewService);
@@ -198,4 +227,13 @@ export class AnimalsPanelComponent {
     this.overlayState.requestEvents(request);
     setTimeout(() => (this.isSubmitting = false), 1000);
   }
+}
+
+/** "2019–2022", "2020", or null when the study has no dates. */
+function yearRange(first?: Date | string, last?: Date | string): string | null {
+  const year = (value?: Date | string) => (value ? new Date(value).getUTCFullYear() : NaN);
+  const a = year(first), b = year(last);
+  if (Number.isNaN(a) && Number.isNaN(b)) return null;
+  if (Number.isNaN(a) || Number.isNaN(b) || a === b) return String(Number.isNaN(a) ? b : a);
+  return `${a}–${b}`;
 }

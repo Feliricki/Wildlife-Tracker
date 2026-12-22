@@ -10,6 +10,8 @@ const ANIMALS_KEY = 'wt.animals2';
 const SELECTIONS_KEY = 'wt.selections';
 const MAX_ANIMAL_LISTS = 8;
 const MAX_SELECTIONS = 30;
+const PAGES_KEY = 'wt.studypages';
+const MAX_PAGES = 6;
 /** An animal list is trusted for this long; the "Refresh" button asks again sooner. */
 export const ANIMALS_MAX_AGE_MS = 3 * 24 * 3_600_000;
 
@@ -28,6 +30,44 @@ export interface StoredSelection {
 }
 
 type Store<T> = Record<string, T>;
+
+/** A page of the study list as it was last received, for showing when the server cannot be reached. */
+export interface SavedPage {
+  savedAt: number;
+  data: unknown[];
+  totalCount: number;
+  pageIndex: number;
+  pageSize: number;
+}
+
+/** What identifies a page of the list: the same key is the same question. */
+export function pageKey(parts: { pageIndex: number; pageSize: number; sortOrder: string; query: string; taxon?: string; sensor?: string }): string {
+  return JSON.stringify([parts.pageIndex, parts.pageSize, parts.sortOrder, parts.query, parts.taxon ?? '', parts.sensor ?? '']);
+}
+
+export function cachePage(key: string, page: Omit<SavedPage, 'savedAt'>, now = Date.now()): void {
+  const all = readStored<Store<SavedPage>>(PAGES_KEY) as Store<SavedPage>;
+  all[key] = { ...page, savedAt: now };
+  writeStored(PAGES_KEY, newest(all, MAX_PAGES));
+}
+
+/** The page last received for this question, however old: an old list is better than none when the server is down. */
+export function readPage(key: string): SavedPage | null {
+  const entry = readStored<Store<SavedPage>>(PAGES_KEY)[key];
+  if (!entry || typeof entry.savedAt !== 'number' || !Array.isArray(entry.data) || typeof entry.totalCount !== 'number') return null;
+  return entry;
+}
+
+/** "5 minutes ago", "3 hours ago", "2 days ago", for how fresh something saved is. */
+export function savedAgo(savedAt: number, now = Date.now()): string {
+  const minutes = Math.max(0, Math.round((now - savedAt) / 60_000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} days ago`;
+}
 
 /** The animals saved for a study, or null when there are none or they are too old. */
 export function readCachedAnimals(studyId: string | number | bigint, now = Date.now()): Animal[] | null {
