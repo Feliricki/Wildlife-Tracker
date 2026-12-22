@@ -37,7 +37,7 @@ public sealed class StudyAccessFactory : WebApplicationFactory<Hubs.MoveBankHub>
         {
             Interlocked.Increment(ref owner._moveBankCalls);
 
-            var body = request.RequestUri!.AbsolutePath.EndsWith("direct-read")
+            var body = request.RequestUri!.Query.Contains("entity_type=event")
                 ? "individual_local_identifier,timestamp,location_long,location_lat\n"
                   + "A,2024-01-01 00:00:00.000,1,2\n"
                   + "A,2024-01-02 00:00:00.000,3,4\n"

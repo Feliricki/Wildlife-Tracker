@@ -84,8 +84,8 @@ namespace WildlifeTrackerAPI.Hubs
             }
 
             logger.LogInformation(
-                "Streaming events for study {StudyId} ({Count} individuals).",
-                request.StudyId, request.LocalIdentifiers!.Count);
+                "Streaming events for study {StudyId} ({Count}).",
+                request.StudyId, request.AllIndividuals ? "all individuals" : $"{request.LocalIdentifiers!.Count} individuals");
 
             var isAdmin = Context.User?.IsInRole(RoleNames.Administrator) ?? false;
             if (!await moveBankService.CanAccessStudyAsync(request.StudyId, isAdmin))

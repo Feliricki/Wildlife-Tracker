@@ -12,9 +12,14 @@ using WildlifeTrackerAPI.Models;
 
 namespace WildlifeTrackerAPI.Tests;
 
-// The dummy data host, with a MoveBank that answers admins and anonymous users differently.
+// The dummy data host, with a MoveBank that counts the requests that reach it.
 public sealed class CacheIsolationFactory : WebApplicationFactory<Hubs.MoveBankHub>
 {
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _calls = new();
+
+    /// <summary>How many requests reached MoveBank for a study.</summary>
+    public int CallsFor(long studyId) => _calls.GetValueOrDefault(studyId.ToString());
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -22,18 +27,19 @@ public sealed class CacheIsolationFactory : WebApplicationFactory<Hubs.MoveBankH
         builder.ConfigureTestServices(services =>
         {
             services.ConfigureHttpClientDefaults(client =>
-                client.ConfigurePrimaryHttpMessageHandler(() => new RoleAwareMoveBank()));
+                client.ConfigurePrimaryHttpMessageHandler(() => new CountingMoveBank(_calls)));
             // Dummy mode forces no-store, which would hide the headers under test.
             services.RemoveAll<IStartupFilter>();
         });
     }
 
-    private sealed class RoleAwareMoveBank : HttpMessageHandler
+    private sealed class CountingMoveBank(System.Collections.Concurrent.ConcurrentDictionary<string, int> calls) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var name = request.RequestUri!.AbsolutePath.EndsWith("json-auth") ? "private" : "public";
-            var json = $$"""[{"id":1,"local_identifier":"{{name}}-a"},{"id":2,"local_identifier":"{{name}}-b"}]""";
+            var study = System.Web.HttpUtility.ParseQueryString(request.RequestUri!.Query)["study_id"] ?? "";
+            calls.AddOrUpdate(study, 1, (_, count) => count + 1);
+            var json = """[{"id":1,"local_identifier":"public-a"},{"id":2,"local_identifier":"public-b"}]""";
             return Task.FromResult(new HttpResponseMessage { Content = new StringContent(json) });
         }
     }
@@ -51,22 +57,20 @@ public class CacheIsolationTests(CacheIsolationFactory factory) : IClassFixture<
     private readonly HttpClient _client = factory.CreateClient(
         new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
+    // Admins and anonymous users are cached apart: one's answer is never replayed to the other, but each is cached for itself.
     [Fact]
-    public async Task AdminAnimalsAreNotServedToAnonymousUsers()
+    public async Task EachRoleHasItsOwnCachedAnimals()
     {
-        var url = AnimalsUrl(await AddStudy("CC_0"));
+        var id = await AddStudy("CC_0");
+        var url = AnimalsUrl(id);
 
-        Assert.Contains("private-a", await Read(url, admin: true));
-        Assert.DoesNotContain("private-a", await Read(url, admin: false));
-    }
+        await Read(url, admin: true);
+        await Read(url, admin: false);
+        Assert.Equal(2, factory.CallsFor(id));
 
-    [Fact]
-    public async Task AnonymousAnimalsAreNotServedToAdmins()
-    {
-        var url = AnimalsUrl(await AddStudy("CC_0"));
-
-        Assert.Contains("public-a", await Read(url, admin: false));
-        Assert.Contains("private-a", await Read(url, admin: true));
+        await Read(url, admin: true);
+        await Read(url, admin: false);
+        Assert.Equal(2, factory.CallsFor(id));
     }
 
     [Fact]

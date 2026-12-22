@@ -17,7 +17,7 @@ import { Animal } from '../studies/animal';
 import { filterForLocationsSensors } from '../studies/location-sensors';
 import { cacheAnimals, readCachedAnimals } from '../studies/study-cache';
 import { StudyService } from '../studies/study.service';
-import { TrackRequest } from '../studies/track-request';
+import { TrackRequest, selectsEvery } from '../studies/track-request';
 
 /** The animals of the selected study, and how far loading them has got. */
 interface AnimalList {
@@ -164,6 +164,7 @@ export class AnimalsPanelComponent {
     const request: TrackRequest = {
       StudyId: study.id,
       LocalIdentifiers: selection.identifiers as NonEmptyArray<string>,
+      AllIndividuals: selectsEvery(selection.identifiers, this.animals().map(animal => animal.localIdentifier)),
       SensorType: selection.sensor,
       GeometryType: 'linestring',
       Options: { EventProfile: selection.profile, TimestampStart: selection.start, TimestampEnd: selection.end },

@@ -24,7 +24,7 @@ public class FakeMoveBankHandler : HttpMessageHandler
         {
             "json" or "json-auth" => EntityJson(entity, study),
             "direct-read" when entity == "event" => EventCsv(query, study, cancellationToken),
-            "direct-read" when entity == "deployment" => EntityJson(entity, study),
+            "direct-read" => EntityJson(entity, study),
             _ => null,
         };
 

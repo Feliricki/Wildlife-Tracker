@@ -52,8 +52,9 @@ namespace WildlifeTrackerAPI.Services
             // The time range is applied by the hub after download. MoveBank's timestamp_start/timestamp_end
             // use their own date format, which has not been verified against the live service, so they are not forwarded.
 
-            // Without individuals MoveBank would return all publicly available event data.
-            if (request.LocalIdentifiers is { Count: > 0 })
+            // Without individuals MoveBank returns every animal of the study, which is exactly what "all" asks for,
+            // so the (possibly very long) list is not sent.
+            if (!request.AllIndividuals && request.LocalIdentifiers is { Count: > 0 })
             {
                 parameters.Add("individual_local_identifier", string.Join(",", request.LocalIdentifiers));
             }

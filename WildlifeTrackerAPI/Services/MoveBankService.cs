@@ -173,24 +173,24 @@ namespace WildlifeTrackerAPI.Services
                 return bytes.Length > 0 ? bytes : throw new UnauthorizedAccessException("Did not receive valid response from external API");
             }
 
-            // Try JSON request first
-            var response = await _client.JsonRequest(studyId, entityType.ToLower(), parameters, isUserAdmin);
-            var responseContentArray = await response.Content.ReadAsByteArrayAsync();
-            if (responseContentArray.Length > 0)
+            // The direct (CSV) service is the one that works for every study; the JSON one rarely does.
+            // The JSON service is only worth a second request for administrators, who have access it cannot get otherwise.
+            var contentArray = await TryDirectAsync(entityType, studyId, parameters);
+            if (contentArray.Length == 0 && isUserAdmin)
             {
-                return responseContentArray;
+                var json = await _client.JsonRequest(studyId, entityType.ToLower(), parameters, isUserAdmin);
+                contentArray = await json.Content.ReadAsByteArrayAsync();
             }
 
-            // Fallback to direct request if JSON request fails or returns empty content
-            response = await _client.DirectRequest(entityType.ToLower(), studyId, parameters);
+            return contentArray.Length > 0
+                ? contentArray
+                : throw new UnauthorizedAccessException("Did not receive valid response from external API");
+        }
 
-            var contentArray = await response.Content.ReadAsByteArrayAsync();
-            if (contentArray.Length == 0)
-            {
-                throw new UnauthorizedAccessException("Did not receive valid response from external API");
-            }
-
-            return contentArray;
+        private async Task<byte[]> TryDirectAsync(string entityType, long studyId, Dictionary<string, string?> parameters)
+        {
+            var response = await _client.DirectRequest(entityType.ToLower(), studyId, parameters);
+            return await response.Content.ReadAsByteArrayAsync();
         }
 
         private static object ParseResponseContent(string entityType, byte[] content) =>
