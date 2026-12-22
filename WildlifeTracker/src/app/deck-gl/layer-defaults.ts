@@ -25,6 +25,20 @@ export const CONTOUR_PRESETS: Readonly<Record<'sparse' | 'medium' | 'dense', rea
   ],
 };
 
+/** Line colors that stay apart for every common kind of color blindness (Okabe-Ito), from few events to many. Width grows alongside. */
+const SAFE_LINE_COLORS: readonly Color[] = [[86, 180, 233], [240, 228, 66], [230, 159, 0], [204, 121, 167], [255, 255, 255]];
+
+/** A contour preset with the lines recolored so they can be told apart without telling red from green. */
+function colorBlindSafe(preset: readonly Contour[]): readonly Contour[] {
+  return preset.map((line, i) => ({ ...line, color: SAFE_LINE_COLORS[Math.min(i, SAFE_LINE_COLORS.length - 1)] }));
+}
+
+export const CONTOUR_PRESETS_SAFE = {
+  sparse: colorBlindSafe(CONTOUR_PRESETS.sparse),
+  medium: colorBlindSafe(CONTOUR_PRESETS.medium),
+  dense: colorBlindSafe(CONTOUR_PRESETS.dense),
+} as const;
+
 /**
  * The values each layer is drawn with until the user changes them.
  * The layer factory starts from these, and the visualization controls show them, so what the sliders say is what is drawn.
@@ -47,6 +61,6 @@ export const LAYER_DEFAULTS: Readonly<Record<LayerType, Readonly<Record<string, 
   [LayerType.Heatmap]: { aggregation: 'SUM', radiusPixels: 30, intensity: 1, threshold: 0.3 },
   [LayerType.Contour]: { aggregation: 'SUM', cellSize: 5000, contours: CONTOUR_PRESETS.medium },
   // Columns standing on hexagonal bins: how tall and how colored depends on how many events fall in each. They are 3D, so the map tilts when it is chosen.
-  [LayerType.Hexagon]: { radius: 5000, coverage: 0.9, extruded: true, elevationScale: 40, colorAggregation: 'SUM', elevationAggregation: 'SUM', opacity: 0.85 },
+  [LayerType.Hexagon]: { radius: 5000, coverage: 0.9, extruded: true, elevationScale: 1, colorAggregation: 'SUM', elevationAggregation: 'SUM', opacity: 0.85 },
   [LayerType.ScreenGrid]: { aggregation: 'SUM', cellSizePixels: 20, opacity: 0.8 },
 };

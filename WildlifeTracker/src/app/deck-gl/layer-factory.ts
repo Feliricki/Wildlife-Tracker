@@ -33,6 +33,8 @@ interface LayerInput {
   window?: TimeWindow | null;
   /** The highest level of detail the dots are drawn at, from the map's zoom (see point-lod.ts). Everything when absent. */
   lod?: number;
+  /** A size for the hexagons that suits the map's extent, used until the user picks one. */
+  hexagonRadius?: number;
   /** Playback, for the trips layer. Without it the trips layer shows only the faint tracks. */
   playback?: TripsPlayback;
 }
@@ -88,7 +90,7 @@ export function createLayers(type: LayerType, input: LayerInput, overrides: Laye
   if (isAggregationLayer(type)) {
     // Hiding someone changes which points count, so the incremental update no longer applies.
     const points = visiblePoints(input.points, hidden, input.window ?? null);
-    return [createAggregationLayer(type, points, hidden.size === 0 && !input.window ? input.lastAddedRows : undefined, userOptions)];
+    return [createAggregationLayer(type, points, hidden.size === 0 && !input.window ? input.lastAddedRows : undefined, userOptions, input.hexagonRadius)];
   }
   // Hidden animals keep their layers (so picking indexes stay valid); the layers just aren't drawn.
   return input.chunks.map((chunk, index) =>
@@ -285,7 +287,7 @@ function createTrackLayer(type: LayerType, lines: TrackLines, index: number, use
   }
 }
 
-function createAggregationLayer(type: LayerType, data: EventPoint[], rows: RowRange | undefined, userOptions: object): Layer {
+function createAggregationLayer(type: LayerType, data: EventPoint[], rows: RowRange | undefined, userOptions: object, hexagonRadius?: number): Layer {
   const id = layerId(type, 0);
   const dataDiff = rows === undefined ? undefined : () => [rows];
 
@@ -311,16 +313,18 @@ function createAggregationLayer(type: LayerType, data: EventPoint[], rows: RowRa
         ...LAYER_DEFAULTS[type],
         ...userOptions,
       });
-    case LayerType.Hexagon:
+    case LayerType.Hexagon: {
+      const options = { ...LAYER_DEFAULTS[type], ...(hexagonRadius === undefined ? {} : { radius: hexagonRadius }), ...userOptions } as { radius: number };
       return new HexagonLayer<EventPoint>({
         id,
         data,
         getPosition: point => point.location,
         pickable: false,
-        // The bins are rebuilt from scratch each time, so there is no incremental update to offer.
-        ...LAYER_DEFAULTS[type],
-        ...userOptions,
+        ...options,
+        // The fullest bin always stands three hexagons high, however many events there are or how far the map is zoomed out; the Height control scales that.
+        elevationRange: [0, options.radius * 3],
       });
+    }
     case LayerType.ScreenGrid:
       return new ScreenGridLayer<EventPoint>({
         id,

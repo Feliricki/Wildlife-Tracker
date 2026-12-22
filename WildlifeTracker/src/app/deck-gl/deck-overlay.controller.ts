@@ -236,6 +236,10 @@ export class DeckOverlayController {
   changeLayer(layerType: LayerType): void {
     if (this.layerType === layerType) return;
     this.layerType = layerType;
+    if (layerType !== LayerType.Trips && this.following !== null) {
+      this.following = null;
+      this.onFollowEnded();
+    }
     // Columns are meant to be seen from the side.
     if (layerType === LayerType.Hexagon && this.map.getPitch() < 20) this.map.easeTo({ pitch: 50, duration: 600 });
     this.render();
@@ -277,11 +281,22 @@ export class DeckOverlayController {
       of: this.colorOf,
       segments: index => (this.colorMode === 'speed' || this.colorMode === 'month' ? this.store.segmentColors(index, this.colorMode) : undefined),
     };
-    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.renderWindow(), lod: this.lod, playback: this.tripsPlayback() }, this.overrides);
+    this.layers = this.store.isEmpty ? [] : createLayers(this.layerType, { chunks: this.store.chunks, points: this.store.points, lastAddedRows: this.store.lastAddedRows, hidden: this.hidden, colors, window: this.renderWindow(), lod: this.lod, hexagonRadius: this.layerType === LayerType.Hexagon ? this.hexagonRadius() : undefined, playback: this.tripsPlayback() }, this.overrides);
     this.markers = this.endMarkers && this._streamStatus() !== 'streaming' && !isAggregationLayer(this.layerType) && !this.store.isEmpty
       ? computeMarkers(this.store.points, this.hidden, this.window, this.mortality)
       : [];
     this.apply();
+  }
+
+  /** A hexagon about a sixtieth of the way across the events, so a continent-wide study and a single valley both come out with a readable number of bins. */
+  private hexagonRadius(): number | undefined {
+    const bounds = this.store.bounds();
+    if (bounds === null) return undefined;
+    const [[west, south], [east, north]] = bounds;
+    const latitude = ((south + north) / 2) * (Math.PI / 180);
+    const width = (east - west) * 111_320 * Math.cos(latitude);
+    const height = (north - south) * 110_540;
+    return Math.min(200_000, Math.max(500, Math.round(Math.hypot(width, height) / 60 / 500) * 500));
   }
 
   /** What the layers are limited to: the user's window, and for the heat layers during playback, only the moments just before the clock. */
